@@ -1077,7 +1077,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		baseForme: "Red",
 		types: ["Rock", "Flying"],
 		gender: "N",
-		baseStats: { hp: 60, atk: 100, def: 60, spa: 100, spd: 60, spe: 120 },
+		baseStats: { hp: 60, atk: 120, def: 60, spa: 120, spd: 60, spe: 120 },
 		abilities: { // ABILITY SET 1
             0: "Rock Body",
             1: "Shields Down",

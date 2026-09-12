@@ -82,7 +82,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if ((move.flags?.aura || move.flags?.lunar || move.flags?.solar) && target !== source) {
-				this.add('-immune', target, '[from] ability: Astral Aspect');
+				const flag = move.flags?.aura ? 'aura' : move.flags?.lunar ? 'lunar' : 'solar';
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity[flag])) {
+					this.registerAbilityImmunityBypass(move, flag, 'Astral Aspect');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Astral Aspect', { kind: 'flag', label: flag });
 				const oldhp = target.hp;
 				target.hp = Math.min(target.maxhp, target.hp + Math.floor(target.baseMaxhp / 4));
 				if (target.hp > oldhp) { this.add('-heal', target, target.getHealth); }
@@ -96,14 +101,16 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 1003,
 	},
 	auramaster: {
-		onBasePower(basePower, attacker, defender, move) { if (move.flags?.aura) return this.chainModify(1.5); },
-		onResidualOrder: 10,
-		onResidual(pokemon) { if (pokemon.status === 'aura' && pokemon.statusState.time !== undefined) { pokemon.statusState.time += 0.5; } },
+		onBasePower(basePower, attacker, defender, move) { if (move.flags?.aura || move.flags?.pulse) return this.chainModify(1.5); },
 		onFlinch(target) { return false; },
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if (move.flags?.aura && target !== source) {
-				this.add('-immune', target, '[from] ability: Aura Master');
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['aura'])) {
+					this.registerAbilityImmunityBypass(move, 'aura', 'Aura Master');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Aura Master', { kind: 'flag', label: 'aura' });
 				if (target.status === 'aura' && target.statusState.time !== undefined) {
 					target.statusState.time += 1;
 					this.heal(target.baseMaxhp / 4, target, target);
@@ -121,21 +128,59 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 						auraName: source.statusState?.auraName,
 						auraDuration: source.statusState?.auraDuration,
 					};
-					target.trySetStatus('aura', target, {status: 'aura', id: 'auramaster', ...auraData} as Effect);
+					target.trySetStatus('aura', target, {status: 'aura', id: 'auramaster', ...auraData} as unknown as Effect);
 				}
 			}
 		},
+		onResidualOrder: 10,
+		onResidual(pokemon) { if (pokemon.status === 'aura' && pokemon.statusState.time !== undefined) { pokemon.statusState.time += 0.5; } },
 		flags: { breakable: 1 },
 		name: "Aura Master",
-		shortDesc: "1.5x power on Aura moves; Immune to Flinch and Aura moves, heal 25%HP and extend own aura 1 turn when hit by an Aura move. When another pokemon gains an Aura, copy it. User auras deplete at half the usual rate.",
+		shortDesc: "1.5x power on Aura and Pulse moves; Immune to Flinch and Aura moves, heal 25%HP and extend own aura 1 turn when hit by an Aura move. When another pokemon gains an Aura, copy it. User auras deplete at half the usual rate.",
 		rating: 3,
 		num: 1004,
+	},
+	auraguard: {
+		onBasePower(basePower, attacker, defender, move) { if (move.flags?.aura || move.flags?.dance || move.flags?.pulse) return this.chainModify(1.2); },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'aura' || type === 'contact' || type === 'pierce' || type === 'pulse' || type === 'sweep') return typeMod - 0.415;
+		},
+		onTryHit(target, source, move) { 
+			if (target !== source && target.isAlly(source) && move.category !== 'Status') { 
+				this.add('-activate', target, 'ability: Aura Guard');
+				return null;
+			}
+		},
+		onAfterHit(target, source, move) {
+			if (move.flags?.aura && target !== source) {
+				if (target.status === 'aura' && target.statusState.time !== undefined) {
+					target.statusState.time += 1;
+					this.heal(target.baseMaxhp / 4, target, target);
+					this.add('-heal', target, target.getHealth, '[from] ability: Aura Guard');
+				}
+				return null;
+			}
+		},
+		onTryBoost(boost, target, source, effect) { if (effect && effect.id === 'feint') { return null; } },
+		onFoeModifyMove(move) { if (move.pierce) { delete move.pierce; } },
+		onResidualOrder: 10,
+		onResidual(pokemon) { if (pokemon.status === 'aura' && pokemon.statusState.time !== undefined) { pokemon.statusState.time += 0.5; } },
+		name: "Aura Guard",
+		shortDesc: "1.2x damage on Aura, Dance, Pulse moves. User resists Aura, Contact, Pierce, Pulse, Sweep moves. User is immune to their ally's moves, and protection breaking effects. User's auras deplete at half the usual rate. Heal 25%HP and extend own aura 1 turn when hit by an Aura move.",
+		rating: 4,
+		num: 1114
 	},
 	balloonphysics: {
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if ((move.flags?.launch || move.flags?.sweep) && target !== source) {
-				this.add('-immune', target, '[from] ability: Balloon Physics');
+				const flag = move.flags?.launch ? 'launch' : 'sweep';
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity[flag])) {
+					this.registerAbilityImmunityBypass(move, flag, 'Balloon Physics');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Balloon Physics', { kind: 'flag', label: flag });
 				target.addVolatile('balloonphysics');
 				return null;
 			}
@@ -143,9 +188,9 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onAfterMove(source, target, move) { if (move.flags?.airborne) { source.addVolatile('balloonphysics'); } },
 		condition: {
 			duration: 2,
-			onStart(target) { this.add('-start', target, 'Balloon Physics (Airborne)'); },
+			onStart(target) { this.add('-start', target, 'ability: Balloon Physics'); },
 			onImmunity(type) { if (type === 'Ground') return false; },
-			onEnd(target) { this.add('-end', target, 'Balloon Physics (Airborne)'); },
+			onEnd(target) { this.add('-end', target, 'ability: Balloon Physics'); },
 		},
 		flags: { breakable: 1 },
 		name: "Balloon Physics",
@@ -288,10 +333,10 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		rating: 2.5,
 		num: 1011,
 	},
-	cargoflier: { // airborneness and grounding immunity implemented in sim/pokemon.js:Pokemon#isGrounded
+	cargoflier: { // airborneness and grounding immunity implemented in sim/pokemon.js:Pokemon#isGrounded; weight-fail bypass implemented on Sky Drop/Abduct themselves in data/moves.ts
 		flags: {},
 		name: "Cargo Flier",
-		shortDesc: "User becomes airborne, and is immune to grounding effects (Gravity, Ingrain, Smack Down, Iron Ball, terrain, Ground) except Roost.",
+		shortDesc: "User becomes airborne, and is immune to grounding effects (Gravity, Ingrain, Smack Down, Iron Ball, terrain, Ground) except Roost. Sky Drop and Abduct never fail due to weight when this Pokemon is the user or the target.",
 		rating: 2,
 		num: 1012,
 	},
@@ -348,10 +393,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 1015,
 	},
 	dreamer: {
-	onStart(pokemon) {
-		this.add('-ability', pokemon, 'Dreamer');
-		this.effectState.dreams = '';
-	},
+	onStart(pokemon) { this.add('-ability', pokemon, 'Dreamer'); },
 	onSetStatus(status, target, source, effect) {
 		if ((effect as Move)?.status) { this.add('-immune', target, '[from] ability: Dreamer'); }
 		return false;
@@ -360,23 +402,15 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	onResidualSubOrder: 2,
 	onResidual(pokemon) {
 		if (!pokemon.hp) return;
+		// Same recuperation real sleep gets (slp's own onResidual) - real 'slp' status never
+		// applies here, so this has to be granted separately.
+		this.heal(pokemon.baseMaxhp / 8);
 		for (const target of pokemon.foes()) {
-			if (target.status !== 'slp') continue;
+			if (target.status !== 'slp' && !target.hasAbility('comatose') && !target.hasAbility('dreamer')) continue;
 			const dmg = target.baseMaxhp / 12;
 			this.damage(dmg, target, pokemon);
 			this.heal(dmg, pokemon, pokemon);
-			const dreams = this.effectState.dreams ? this.effectState.dreams.split(',').filter(Boolean) : [];
-			dreams.push(target.species.id);
-			if (dreams.length === 3) {
-				const counts: Record<string, number> = {};
-				for (const speciesId of dreams) { counts[speciesId] = (counts[speciesId] || 0) + 1; }
-				const maxCount = Math.max(...Object.values(counts));
-				const candidates = Object.keys(counts).filter(speciesId => counts[speciesId] === maxCount);
-				const cloneSpecies = candidates.length === 1 ? candidates[0] : this.sample(candidates);
-				this.effectState.cloneSpecies = cloneSpecies;
-				this.effectState.dreams = '';
-				// Shadow Clone creation goes here.
-			} else { this.effectState.dreams = dreams.join(','); }
+			pokemon.collectDream(target, this.effect);
 		}
 	},
 	flags: { failroleplay: 1, noreceiver: 1, noentrain: 1, notrace: 1, failskillswap: 1, cantsuppress: 1, },
@@ -395,12 +429,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 					const dmg = target.baseMaxhp / 12;
 					this.damage(dmg, target, pokemon);
 					this.heal(dmg, pokemon, pokemon);
+					pokemon.collectDream(target, this.effect);
 				}
 			}
 		},
 		flags: {},
 		name: "Dream Eater",
-		shortDesc: "At end of turn, damages sleeping foes for 1/12 max HP and heals this Pokemon by the same amount.",
+		shortDesc: "At end of turn, damages sleeping foes for 1/12 max HP and heals this Pokemon by the same amount. Every 3 dreams consumed, create a Shadow Clone of the most common species consumed, or a random species if tied.",
 		rating: 2.5,
 		num: 1016,
 	},
@@ -530,7 +565,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		},
 		onDamage(damage, target, source, effect) { 
 			if (effect && (effect.id === 'recoil' || effect.id === 'crash')) { 
-				this.debug('Reckless halves recoil/crash damage');
+				this.debug('Flame Emperor halves recoil/crash damage');
 				return Math.floor(damage / 2);
 			}
 		},
@@ -597,9 +632,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 1020,
 	},
 	forestscurse: {
-		onStart(source) { this.field.addPseudoWeather('forestscurse', source); },
+		onStart(source) {
+			const slot = source.ability1 === 'forestscurse' ? 1 : 2;
+			this.field.addPseudoWeather('forestscurse', source, source.getAbility(slot as 1 | 2));
+		},
 		onEnd(pokemon) {
-			console.log('FORESTSCURSE onEnd called for', pokemon.name, 'current source:', this.field.pseudoWeather['forestscurse']?.source?.name);
 			if (this.field.pseudoWeather['forestscurse']?.source !== pokemon) return;
 			this.field.removePseudoWeather('forestscurse');
 		},
@@ -647,9 +684,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	},
 	hardtopcarapace: {
 		onTryHitPriority: 1,
-		onTryHit(target, source, move) { 
-			if (move && (move.flags?.bomb || move.flags?.crush)) { 
-				this.add('-immune', target, '[from] ability: Hardtop Carapace');
+		onTryHit(target, source, move) {
+			if (move && (move.flags?.bomb || move.flags?.crush)) {
+				const flag = move.flags?.bomb ? 'bomb' : 'crush';
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity[flag])) {
+					this.registerAbilityImmunityBypass(move, flag, 'Hardtop Carapace');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Hardtop Carapace', { kind: 'flag', label: flag });
 				return null;
 			}
 		},
@@ -863,7 +905,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if (move.flags?.lunar && target !== source) {
-				this.add('-immune', target, '[from] ability: Lunar Aspect');
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['lunar'])) {
+					this.registerAbilityImmunityBypass(move, 'lunar', 'Lunar Aspect');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Lunar Aspect', { kind: 'flag', label: 'lunar' });
 				const oldhp = target.hp;
 				target.hp = Math.min(target.maxhp, target.hp + Math.floor(target.baseMaxhp / 4));
 				if (target.hp > oldhp) { this.add('-heal', target, target.getHealth); }
@@ -987,13 +1033,18 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				}
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) { 
-			if (!target.mossArmorBroken) { 
-				if (move.type === 'Electric' || move.type === 'Ground' || move.type === 'Water') { 
-					this.debug('Moss Armor resist');
-					return this.chainModify(0.5);
-				}
-			}
+		// A real onEffectiveness hook (not chainModify) - this is folded directly into the same
+		// type-chart total Pokemon#runEffectiveness already computes, so it's real damage math AND
+		// gets the existing quirk-badge/caption treatment for free via getEffectivenessSourceLabel,
+		// the same pathway Bitter Extract's resistance-cancelling already uses. Guarded to fire on
+		// only one of the (possibly two) defending-type iterations per hit - the resistance isn't
+		// tied to either of the holder's own types, so without this a dual-type holder would have it
+		// applied twice.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (target.mossArmorBroken) return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Electric' || move.type === 'Ground' || move.type === 'Water') return typeMod - 1;
 		},
 		flags: { breakable: 1 },
 		name: "Moss Armor",
@@ -1011,13 +1062,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				}
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) { 
-			if (!target.mudArmorBroken) { 
-				if (move.type === 'Electric' || move.type === 'Fire' || move.type === 'Rock') { 
-					this.debug('Mud Armor resist');
-					return this.chainModify(0.5);
-				}
-			}
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (target.mudArmorBroken) return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Electric' || move.type === 'Fire' || move.type === 'Rock') return typeMod - 1;
 		},
 		flags: { breakable: 1 },
 		name: "Mud Armor",
@@ -1095,7 +1145,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if (target !== source && move.flags?.lunar) {
-				this.add('-immune', target, '[from] ability: Nightbloom');
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['lunar'])) {
+					this.registerAbilityImmunityBypass(move, 'lunar', 'Nightbloom');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Nightbloom', { kind: 'flag', label: 'lunar' });
 				const boosted = target.boostBy({spe: 1});
 				if (boosted) { this.add('-boost', target, 'spe', 1); }
 				const oldhp = target.hp;
@@ -1129,13 +1183,38 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		rating: 2.5,
 		num: 1091,
 	},
+	noquarter: {
+		onUpdate(pokemon) {
+			if (pokemon.status === 'fear') {
+				this.add('-activate', pokemon, 'ability: No Quarter');
+				pokemon.cureStatus();
+			}
+		},
+		onSetStatus(status, target, source, effect) {
+			if (status.id !== 'fear') return;
+			if ((effect as Move)?.status) { this.add('-immune', target, '[from] ability: No Quarter'); }
+			return false;
+		},
+		onDamagingHit(damage, target, source, move) { this.field.setRoom('rageroom', target, this.effect); },
+		flags: { breakable: 1 },
+		name: "No Quarter",
+		shortDesc: "Immune to Fear. Sets Rage Room after taking a hit.",
+		rating: 4,
+		num: 1113,
+	},
 	oreeater: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Steel') { 
-				if (!this.heal(target.baseMaxhp / 4)) { this.add('-immune', target, '[from] ability: Ore Eater'); }
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Steel') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Steel'])) {
+					this.registerAbilityImmunityBypass(move, 'Steel', 'Ore Eater');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Ore Eater', { kind: 'type', label: 'Steel' });
+				this.heal(target.baseMaxhp / 4);
 				return null;
 			}
 		},
+		onSwitchInPriority: 1,
 		onSwitchIn(pokemon) { // Absorb Caltrops on entry (like Poison types absorb Toxic Spikes)
 			const side = pokemon.side;
 			const caltrops = side.sideConditions['caltrops'];
@@ -1197,6 +1276,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				return this.chainModify(2);
 			}
 		},
+		// Registration-only - onModifyDamage above fires after Pokemon#runEffectiveness already read
+		// the chain for this hit, so a note registered there never makes it in. onModifyAtk/SpA (this
+		// is the attacker's own ability, so the plain, non-"Source" variant) run earlier in the same
+		// hit's damage calc, before the chain is built.
+		onModifyAtkPriority: 6,
+		onModifyAtk(atk, attacker, defender, move) { if (move.type === 'Ice' && defender.hasType('Fire')) { this.registerEffectivenessNote(move, move.type, 'Phantom Frost', 1); } },
+		onModifySpAPriority: 5,
+		onModifySpA(spa, attacker, defender, move) { if (move.type === 'Ice' && defender.hasType('Fire')) { this.registerEffectivenessNote(move, move.type, 'Phantom Frost', 1); } },
 		flags: {},
 		name: "Phantom Frost",
 		shortDesc: "This pokemon's Ice Type moves ignore Fire resistance, and gain Ghost Type as Type 2.",
@@ -1240,9 +1327,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onBasePower(basePower, attacker, defender, move) { if (move.flags?.pierce) { return this.chainModify(1.1); } },
 		onModifyMove(move, pokemon) {
 			if (move.pierce) {
+				this.add('-activate', pokemon, 'ability: Piercing Drill');
+				this.add('-message', `${move.name}'s pierce damage increased by 1/4 the usual damage!`);
 				const [num, denom] = move.pierce;
 				move.pierce = (num * 2 >= denom) ? [1, 1] : [num * 2, denom];
 			} else if (move.flags?.contact) {
+				this.add('-activate', pokemon, 'ability: Piercing Drill');
+				this.add('-message', `${move.name} can pierce through!`);
 				move.flags.pierce = 1;
 				move.pierce = [1, 4];
 			}
@@ -1271,10 +1362,15 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 1045,
 	},
 	pressurizedgas: {
-		onDamagingHit(damage, target, source, move) { this.field.setTerrain('mistyterrain'); },
+		onDamagingHit(damage, target, source, move) {
+			this.field.setTerrain('mistyterrain');
+			// Always both actual sides of the field, not "target's side and source's side" -
+			// those collapse to the same side if source is an ally (e.g. an ally's spread move).
+			for (const side of [target.side, target.side.foe]) { side.addSideCondition('magicdust', target); }
+		},
 		flags: {},
 		name: "Pressurized Gas",
-		shortDesc: "When this Pokemon is hit by a damaging move, sets Misty Terrain.",
+		shortDesc: "When this Pokemon is hit by a damaging move, sets 2-turn Misty Terrain and applies Magic Dust to both sides.",
 		rating: 2.5,
 		num: 1046,
 	},
@@ -1331,7 +1427,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if (move.flags?.pierce || move.breaksProtect) {
-				this.add('-immune', target, '[from] ability: Ramparts');
+				const flag = move.flags?.pierce ? 'pierce' : 'breaksProtect';
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity[flag])) {
+					this.registerAbilityImmunityBypass(move, flag, 'Ramparts');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Ramparts', { kind: 'flag', label: flag });
 				return null;
 			}
 		},
@@ -1353,7 +1454,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if (move.flags?.sound || move.flags?.wind) {
-				this.add('-immune', target, '[from] ability: Resonance');
+				const flag = move.flags?.sound ? 'sound' : 'wind';
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity[flag])) {
+					this.registerAbilityImmunityBypass(move, flag, 'Resonance');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Resonance', { kind: 'flag', label: flag });
 				if (move.flags?.wind && move.category !== 'Status') {
 					this.add('-activate', target, 'ability: Resonance');
 					const resonanceMove = this.dex.getActiveMove('resonance');
@@ -1376,10 +1482,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onImmunity(type) { if (type === 'sandstorm') return false; },
 		onTryHit(target, source, move) {
 			if (target !== source && move.type === 'Rock') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Rock'])) {
+					this.registerAbilityImmunityBypass(move, 'Rock', 'Rock Body');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Rock Body', { kind: 'type', label: 'Rock' });
 				const oldhp = target.hp;
 				target.hp = Math.min(target.maxhp, target.hp + Math.floor(target.baseMaxhp / 4));
-				if (target.hp > oldhp) { this.add('-heal', target, target.getHealth, '[from] ability: Rock Body'); } 
-				else { this.add('-immune', target, '[from] ability: Rock Body'); }
+				if (target.hp > oldhp) { this.add('-heal', target, target.getHealth, '[from] ability: Rock Body'); }
 				return null;
 			}
 		},
@@ -1396,7 +1506,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				auraName: 'Mental Surge',
 				auraDuration: 1, 
 			};
-			pokemon.trySetStatus('aura', pokemon, { status: 'aura', id: 'seaguardianscurse', ...auraData } as Effect);
+			pokemon.trySetStatus('aura', pokemon, { status: 'aura', id: 'seaguardianscurse', ...auraData } as unknown as Effect);
 		},
 		onDeductPP(target, source) {
 			if (target.isAlly(source)) return;
@@ -1488,6 +1598,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		},
 		flags: {},
 		name: "Shell Sword",
+		shortDesc: "User's Slicing moves lose the contact flag, but gain weapon",
 		rating: 3,
 		num: 1056,
 	},
@@ -1502,9 +1613,15 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		},
 		onBeforeMovePriority: 11,
 		onBeforeMove(pokemon, target, move) { if (pokemon.status === 'slp') { move.sleepUsable = true; } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'punch') return typeMod - 0.415;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Ice' || move.type === 'Fire') return typeMod - 1;
+		},
 		flags: {},
 		name: "Six Minded",
-		shortDesc: "Breath moves are split into 6 hits with Smart Target, each hit deals 1/5 damage. Can use moves while asleep.",
+		shortDesc: "Resist Fire, Ice type, and Punching moves. Breath moves are split into 6 hits with Smart Target, each hit deals 1/5 damage. Can use moves while asleep.",
 		rating: 4,
 		num: 1095,
 	},
@@ -1519,7 +1636,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
 			if (move.flags?.solar && target !== source) {
-				this.add('-immune', target, '[from] ability: Solar Aspect');
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['solar'])) {
+					this.registerAbilityImmunityBypass(move, 'solar', 'Solar Aspect');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Solar Aspect', { kind: 'flag', label: 'solar' });
 				const oldhp = target.hp;
 				target.hp = Math.min(target.maxhp, target.hp + Math.floor(target.baseMaxhp / 4));
 				if (target.hp > oldhp) { this.add('-heal', target, target.getHealth); }
@@ -1568,6 +1689,47 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		shortDesc: "When opposing Pokemon faints, holder heals 1/4 max HP.",
 		rating: 3.5,
 		num: 1058,
+	},
+	spectralpassage: {
+		onAnyFaintPriority: 1,
+		onAnyFaint() {
+			const target = this.effectState.target;
+			if (target && target.hp > 0 && !target.fainted) { this.heal(target.maxhp / 4, target, null, this.effect); }
+		},
+		onStart(pokemon) { this.field.setRoom('escaperoom', pokemon, this.effect); },
+		flags: {},
+		name: "Spectral Passage",
+		shortDesc: "On switch-in, sets Escape Room. When opposing Pokemon faints, holder heals 1/4 max HP.",
+		rating: 4,
+		num: 1111,
+	},
+	stormswrath: { // Airborne-ness  is implemented in sim/pokemon.ts:Pokemon#isGrounded,
+		onStart(pokemon) {
+			if (this.field.isWeather('raindance')) {
+				if (this.field.setRoom('rageroom', pokemon, this.effect)) {
+					const state: any = this.field.pseudoWeather['rageroom'];
+					if (state) state.stormsWrath = true;
+				}
+			}
+		},
+		onWeatherChange(pokemon) { // Reacts to rain starting or ending anytime the user is on the field 
+			if (this.field.isWeather('raindance')) {
+				if (!this.field.pseudoWeather['rageroom']) {
+					if (this.field.setRoom('rageroom', pokemon, this.effect)) {
+						const state: any = this.field.pseudoWeather['rageroom'];
+						if (state) state.stormsWrath = true;
+					}
+				}
+			} else {
+				const state: any = this.field.pseudoWeather['rageroom'];
+				if (state && state.stormsWrath) { this.field.removePseudoWeather('rageroom'); }
+			}
+		},
+		flags: { breakable: 1 },
+		name: "Storm's Wrath",
+		shortDesc: "User becomes airborne. Sets Rage Room while Rain is active; ends it the moment Rain does.",
+		rating: 4,
+		num: 1112,
 	},
 	soothingfeelers: {
 		onDamagingHit(damage, target, source, move) { 
@@ -1718,9 +1880,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 1064,
 	},
 	stormseye: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.flags?.wind) { 
-				if (!this.boost({ def: 1, spe: 1 })) { this.add('-immune', target, '[from] ability: Storms Eye'); }
+		onTryHit(target, source, move) {
+			if (target !== source && move.flags?.wind) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['wind'])) {
+					this.registerAbilityImmunityBypass(move, 'wind', "Storm's Eye");
+					return;
+				}
+				this.abilityImmuneMessage(target, move, "Storm's Eye", { kind: 'flag', label: 'wind' });
+				this.boost({ def: 1, spe: 1 });
 				return null;
 			}
 		},
@@ -1741,9 +1908,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	},
 	superconductor: {
 		onModifySpe(spe, pokemon) { if (this.field.isWeather(['hail', 'snowscape'])) { return this.chainModify(1.25); } },
-		onTryHit(target, source, move) { 
-			if (this.field.isWeather(['hail', 'snowscape']) && move.type === 'Electric') { 
-				this.add('-immune', target, '[from] ability: Superconducto');
+		onTryHit(target, source, move) {
+			if (this.field.isWeather(['hail', 'snowscape']) && move.type === 'Electric') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Electric'])) {
+					this.registerAbilityImmunityBypass(move, 'Electric', 'Superconductor');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Superconductor', { kind: 'type', label: 'Electric' });
 				return null;
 			}
 		},
@@ -1754,12 +1925,9 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		},
 		condition: {
 			noCopy: true,
-			onStart(target) {
-				this.add('-start', target, 'Superconducto');
-				this.add('-message', `${target.name} became airborne!`);
-			},
+			onStart(target) { this.add('-start', target, 'ability: Superconductor'); },
 			onImmunity(type) { if (type === 'Ground') return false; },
-			onEnd(target) { this.add('-end', target, 'Superconducto'); },
+			onEnd(target) { this.add('-end', target, 'ability: Superconductor'); },
 		},
 		flags: {},
 		name: "Superconductor",
@@ -1810,7 +1978,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 1102,
 	},
 	teraformblade: {
-		onModifyMove(move) { if (move.flags?.slicing) { move.infiltrates = true; } },
+		onModifyMove(move) {
+			if (move.flags?.slicing) {
+				move.infiltrates = true;
+				(move as any).ignoresTera = true;
+				(move as any).ignoresTeraSource = 'Teraform Blade';
+			}
+		},
 		onBasePowerPriority: 19,
 		onBasePower(basePower, attacker, defender, move) { 
 			if (move.flags['slicing']) { 
@@ -1927,6 +2101,16 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		rating: 3,
 		num: 1079,
 	},
+	unbounddomain: {
+		onModifyMove(move) { move.infiltrates = true; },
+		onBasePower(basePower, attacker, defender, move) { if (attacker.hasAbility(['unbounddomain']) && move.flags && move.flags.pierce) { return this.chainModify([5325, 4096]); } },
+		onStart(pokemon) { this.field.setRoom('escaperoom', pokemon, this.effect); },
+		flags: {},
+		name: "Unbound Domain",
+		shortDesc: "On switch-in, sets Escape Room for 5 turns; 1.3x power on Pierce moves; Bypass screens and substitutes.",
+		rating: 4,
+		num: 1110,
+	},
 	volvation: {
 		onBasePower(basePower, attacker, defender, move) { if (move.flags?.spin) { return this.chainModify(1.5); } },
 		onSourceModifyAtkPriority: 6,
@@ -2038,7 +2222,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onStart(pokemon) {
 			if (this.field.isTerrain('psychicterrain')) {
 				this.field.terrainState.boostedpsyparticle = true;
-				this.add('-fieldactivate', 'Psychic Terrain particles boosted');
+				this.add('-fieldactivate', 'Psychic Terrain particles boosted', `[of] ${pokemon}`);
 			}
 		},
 		flags: {},
@@ -2159,12 +2343,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			}
 			if (this.field.isTerrain('psychicterrain')) {
 				this.field.terrainState.boostedpsyparticle = true;
-				this.add('-fieldactivate', 'Psychic Terrain particles boosted');
+				this.add('-fieldactivate', 'Psychic Terrain particles amplified', `[of] ${pokemon}`);
 			}
 		},
 		flags: {},
 		name: "Mental Surge",
-		shortDesc: "On switch-in, sets Psychic Terrain with enhanced psychic particles for 5 turns.",
+		shortDesc: "On switch-in, sets Psychic Terrain for 4 turns [11 if Terrain Extender is held], with enhanced psychic particles.",
 		rating: 4.5,
 		num: -8,
 	},
@@ -2617,8 +2801,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	flashfire: {
 		onTryHit(target, source, move) {
 			if (target !== source && move.type === 'Fire') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Fire'])) {
+					this.registerAbilityImmunityBypass(move, 'Fire', 'Flash Fire');
+					return;
+				}
 				move.accuracy = true;
-				if (!target.addVolatile('flashfire')) { this.add('-immune', target, '[from] ability: Flash Fire'); }
+				this.abilityImmuneMessage(target, move, 'Flash Fire', { kind: 'type', label: 'Fire' });
+				target.addVolatile('flashfire');
 				return null;
 			}
 		},
@@ -2731,7 +2920,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		},
 		onModifyAccuracy(accuracy) { if (typeof accuracy === 'number') { return this.chainModify([4506, 4096]); } },
 		onBasePower(basePower, attacker, defender, move) { if (move.flags && move.flags.light) { return this.chainModify(1.5); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Dark' || (move.flags && move.flags.shadow)) { return this.chainModify(0.5); } },
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'shadow') return typeMod - 0.415;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Dark') return typeMod - 1;
+		},
 		onTrapPokemonPriority: -10,
 		onTrapPokemon(pokemon) { if (pokemon.adjacentFoes().some(foe => foe.hasAbility('shadowtag'))) { pokemon.trapped = false; } },
 		onMaybeTrapPokemonPriority: -10,
@@ -2847,9 +3042,15 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	},
 	lightningrod: {
 		onTryHit(target, source, move) {
-			if (target !== source && move.type === 'Electric') { 
-				if (!this.boost({ spa: 1 })) { this.add('-immune', target, '[from] ability: Lightning Rod'); }
-				return null; }
+			if (target !== source && move.type === 'Electric') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Electric'])) {
+					this.registerAbilityImmunityBypass(move, 'Electric', 'Lightning Rod');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Lightning Rod', { kind: 'type', label: 'Electric' });
+				this.boost({ spa: 1 });
+				return null;
+			}
 		},
 		onAnyRedirectTarget(target, source, source2, move) {
 			if (move.type !== 'Electric' || move.flags['pledgecombo']) return;
@@ -2918,18 +3119,24 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			return false;
 		},
 		onImmunity(type, pokemon) { if (type === 'Water') return false; },
-		onSourceModifyDamage(damage, source, target, move) { 
-			if (move.type === 'Fire' || move.type === 'Ice') { 
-				this.debug('Magma Armor resistance to Fire/Ice');
-				return this.chainModify(0.5);
-			}
-			if (move.type === 'Water') { 
-				this.debug('Magma Armor immunity to Water');
-				return this.chainModify(0);
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Water') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Water'])) {
+					this.registerAbilityImmunityBypass(move, 'Water', 'Magma Armor');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Magma Armor', { kind: 'type', label: 'Water' });
+				this.boost({ def: 1 }, target, target, null, true);
+				return null;
 			}
 		},
-		onDamagingHit(damage, target, source, move) { 
-			if (move.type === 'Water') { this.boost({def: 1}, target, target, null, true); }
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Fire' || move.type === 'Ice') return typeMod - 1;
+		},
+		onDamagingHit(damage, target, source, move) {
 			if (move.flags && move.flags.contact && this.randomChance(1, 10)) { source.trySetStatus('brn', target); }
 		},
 		flags: { breakable: 1 },
@@ -2969,11 +3176,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				this.add( '-start', source, 'typechange', source.getTypes().join('/'), '[from] ability: Magnetic Pulse', '[of] ' + target);
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) { 
-			if (move.type === 'Electric') { 
-				this.debug('Magnetic Pulse resistance to Electric');
-				return this.chainModify(0.5);
-			}
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Electric') return typeMod - 1;
 		},
 		onTrapPokemonPriority: -10,
 		onTrapPokemon(pokemon) { if (pokemon.adjacentFoes().some(foe => foe.hasAbility('magnetpull'))) { pokemon.trapped = false; } },
@@ -3107,7 +3314,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	overgrow: {
 		onBasePowerPriority: 6,
 		onBasePower(basePower, attacker, defender, move) {
-			if (move.name && move.name.includes('Solar')) { 
+			if (move.flags.solar) { 
 				this.debug('Overgrow Solar boost');
 				return this.chainModify([1200, 1000]);
 			}
@@ -3133,7 +3340,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			}
 		},
 		onTryAddVolatile(status, pokemon) { if (status.id === 'confusion') return null; },
-		onHit(target, source, move) {
+		onTryHit(target, source, move) {
 			if (move?.volatileStatus === 'confusion') { this.add('-immune', target, 'confusion', '[from] ability: Own Tempo'); }
 			if (move?.priority && move.priority > 0) { 
 				this.add('-immune', target, '[from] ability: Own Tempo');
@@ -3187,7 +3394,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onTryHit(target, source, move) {
 			const hasPlusMinus = source.hasAbility(['minus', 'plus']) ||  source.allies().some(ally => ally.hasAbility(['minus', 'plus']));
 			if (hasPlusMinus && target !== source && move.type === 'Electric') {
-				if (!this.heal(target.baseMaxhp / 4)) { this.add('-immune', target, '[from] ability: Plus'); }
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Electric'])) {
+					this.registerAbilityImmunityBypass(move, 'Electric', 'Plus');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Plus', { kind: 'type', label: 'Electric' });
+				this.heal(target.baseMaxhp / 4);
 				return null;
 			}
 		},
@@ -3261,6 +3473,10 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				this.debug('Rock Head crush resist');
 				return this.chainModify(0.5);
 			}
+		},
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'crush') return typeMod - 0.415;
 		},
 		onDamage(damage, target, source, effect) { 
 			if (effect.id === 'recoil') {
@@ -3406,13 +3622,25 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 19,
 	},
 	soundproof: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.flags['sound']) { 
-				this.add('-immune', target, '[from] ability: Soundproof');
+		onTryHit(target, source, move) {
+			if (target !== source && move.flags['sound']) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['sound'])) {
+					this.registerAbilityImmunityBypass(move, 'sound', 'Soundproof');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Soundproof', { kind: 'flag', label: 'sound' });
 				return null;
 			}
 		},
-		onAllyTryHitSide(target, source, move) { if (move.flags['sound']) { this.add('-immune', this.effectState.target, '[from] ability: Soundproof'); } },
+		onAllyTryHitSide(target, source, move) {
+			if (move.flags['sound']) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['sound'])) {
+					this.registerAbilityImmunityBypass(move, 'sound', 'Soundproof');
+					return;
+				}
+				this.abilityImmuneMessage(this.effectState.target, move, 'Soundproof', { kind: 'flag', label: 'sound' });
+			}
+		},
 		flags: { breakable: 1 },
 		name: "Soundproof",
 		shortDesc: "Immune to Sound moves.",
@@ -3570,23 +3798,15 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 28,
 	},
 	thickfat: {
-		onSourceModifyAtkPriority: 6,
-		onSourceModifyAtk(atk, attacker, defender, move) { 
-			if (move.type === 'Ice' || move.type === 'Fire' || (move.flags && move.flags.punch)) { 
-				this.debug('Thick Fat weaken'); 
-				return this.chainModify(0.5); 
-			} 
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'punch') return typeMod - 0.415;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Ice' || move.type === 'Fire') return typeMod - 1;
 		},
-		onSourceModifySpAPriority: 5,
-		onSourceModifySpA(atk, attacker, defender, move) { 
-			if (move.type === 'Ice' || move.type === 'Fire' || (move.flags && move.flags.punch)) { 
-				this.debug('Thick Fat weaken');
-				return this.chainModify(0.5);
-			}
-		},
-		onDamage(damage, target, source, effect) { 
+		onDamage(damage, target, source, effect) {
 			if (effect && (effect.id === 'recoil' || effect.id === 'crash')) { 
-				this.debug('Reckless halves recoil/crash damage');
+				this.debug('Thick Fat halves recoil/crash damage');
 				return Math.floor(damage / 2);
 			}
 		},
@@ -3630,7 +3850,17 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			const copiedSlot = targetSlots[0];
 			if (copiedSlot.id === 'noability' || copiedSlot.effect.flags['notrace']) return;
 			const traceSlot = pokemon.ability1 === 'trace' ? 1 : 2;
-			pokemon.setAbility(copiedSlot.effect, target, null, true, false, traceSlot);
+			const oldAbilityName = pokemon.getAbility(traceSlot).name;
+			const changed = pokemon.setAbility(copiedSlot.effect, target, null, true, false, traceSlot);
+			// setAbility's own auto-message is suppressed here (isFromFormeChange=true is used
+			// to also skip the SetAbility-block event, since Trace should always succeed once
+			// it's gotten this far) - so the reveal has to be sent explicitly instead, with the
+			// old ability included so the client can show the swap.
+			if (changed) {
+				const slotTag = traceSlot === 2 ? '[slot]2' : null;
+				if (slotTag) { this.add('-ability', pokemon, copiedSlot.effect, oldAbilityName, slotTag, `[of] ${target}`); }
+				else { this.add('-ability', pokemon, copiedSlot.effect, oldAbilityName, `[of] ${target}`); }
+			}
 		},
 		flags: { failroleplay: 1, noentrain: 1, notrace: 1 },
 		name: "Trace",
@@ -3695,11 +3925,15 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 72,
 	},
 	voltabsorb: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Electric') { 
-				if (!this.heal(target.baseMaxhp / 4)) { 
-					this.add('-immune', target, '[from] ability: Volt Absorb'); }
-					return null;
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Electric') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Electric'])) {
+					this.registerAbilityImmunityBypass(move, 'Electric', 'Volt Absorb');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Volt Absorb', { kind: 'type', label: 'Electric' });
+				this.heal(target.baseMaxhp / 4);
+				return null;
 			}
 		},
 		flags: { breakable: 1 },
@@ -3709,11 +3943,15 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 10,
 	},
 	waterabsorb: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Water') { 
-				if (!this.heal(target.baseMaxhp / 4)) { 
-					this.add('-immune', target, '[from] ability: Water Absorb'); }
-					return null;
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Water') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Water'])) {
+					this.registerAbilityImmunityBypass(move, 'Water', 'Water Absorb');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Water Absorb', { kind: 'type', label: 'Water' });
+				this.heal(target.baseMaxhp / 4);
+				return null;
 			}
 		},
 		flags: { breakable: 1 },
@@ -3827,13 +4065,24 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	angerpoint: {
 		onHit(target, source, move) {
 			if (!target.hp) return;
-			if (move?.effectType === 'Move' && target.getMoveHitData(move).crit) { this.boost({atk: 3}, target, target); }
+			if (move?.effectType === 'Move' && target.getMoveHitData(move).crit) {
+				this.boost({atk: 3}, target, target);
+				this.field.setRoom('rageroom', target, this.effect);
+			}
 		},
-		onAfterMove(source, target, move) { if (source.moveThisTurnResult === false) { this.boost({atk: 3}, source, source); } },
-		onMoveAborted(source, target, move) { this.boost({atk: 3}, source, source); },
+		onAfterMove(source, target, move) {
+			if (source.moveThisTurnResult === false) {
+				this.boost({atk: 3}, source, source);
+				this.field.setRoom('rageroom', source, this.effect);
+			}
+		},
+		onMoveAborted(source, target, move) {
+			this.boost({atk: 3}, source, source);
+			this.field.setRoom('rageroom', source, this.effect);
+		},
 		flags: {},
 		name: "Anger Point",
-		shortDesc: "When user misses a move, fails a move, or is hit by a critical hit: boost Attack +3 stages.",
+		shortDesc: "When user misses a move, fails a move, or is hit by a critical hit: boost Attack +3 stages and set Rage Room.",
 		rating: 1,
 		num: 83,
 	},
@@ -3908,9 +4157,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: -1006,
 	},
 	dryskin: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Water') { 
-				if (!this.heal(target.baseMaxhp / 4)) { this.add('-immune', target, '[from] ability: Dry Skin'); }
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Water') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Water'])) {
+					this.registerAbilityImmunityBypass(move, 'Water', 'Dry Skin');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Dry Skin', { kind: 'type', label: 'Water' });
+				this.heal(target.baseMaxhp / 4);
 				return null;
 			}
 		},
@@ -3936,9 +4190,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				return this.chainModify(0.75);
 			}
 		},
-		onTryHit(target, source, move) { 
-			if (move.flags && move.flags['powder']) { 
-				this.add('-immune', target, '[from] ability: Filter');
+		onTryHit(target, source, move) {
+			if (move.flags && move.flags['powder']) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['powder'])) {
+					this.registerAbilityImmunityBypass(move, 'powder', 'Filter');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Filter', { kind: 'flag', label: 'powder' });
 				return null;
 			}
 		},
@@ -4066,21 +4324,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 82,
 	},
 	heatproof: {
-		onSourceModifyAtkPriority: 6,
-		onSourceModifyAtk(atk, attacker, defender, move) { 
-			if (move.type === 'Fire' || move.type === 'Ice') { 
-				this.debug('Heatproof Atk weaken');
-				return this.chainModify(0.5);
-			} 
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Fire' || move.type === 'Ice') return typeMod - 1;
 		},
-		onSourceModifySpAPriority: 5,
-		onSourceModifySpA(atk, attacker, defender, move) { 
-			if (move.type === 'Fire' || move.type === 'Ice') { 
-				this.debug('Heatproof SpA weaken');
-				return this.chainModify(0.5);
-			} 
-		},
-		onDamage(damage, target, source, effect) { if (effect && effect.id === 'brn') { return damage / 2; } 
+		onDamage(damage, target, source, effect) { if (effect && effect.id === 'brn') { return damage / 2; }
 		},
 		flags: { breakable: 1 },
 		name: "Heatproof",
@@ -4115,10 +4365,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onImmunity(type, pokemon) { if (type === 'hail') return false; },
 		onTryHit(target, source, move) {
 			if (target !== source && move.type === 'Ice') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Ice'])) {
+					this.registerAbilityImmunityBypass(move, 'Ice', 'Ice Body');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Ice Body', { kind: 'type', label: 'Ice' });
 				const oldhp = target.hp;
 				target.hp = Math.min(target.maxhp, target.hp + Math.floor(target.baseMaxhp / 4));
-				if (target.hp > oldhp) { this.add('-heal', target, target.getHealth, '[from] ability: Ice Body'); } 
-				else { this.add('-immune', target, '[from] ability: Ice Body'); }
+				if (target.hp > oldhp) { this.add('-heal', target, target.getHealth, '[from] ability: Ice Body'); }
 				return null;
 			}
 		},
@@ -4232,9 +4486,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 104,
 	},
 	motordrive: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Electric') { 
-				if (!this.boost({ spe: 1 })) { this.add('-immune', target, '[from] ability: Motor Drive'); }
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Electric') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Electric'])) {
+					this.registerAbilityImmunityBypass(move, 'Electric', 'Motor Drive');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Motor Drive', { kind: 'type', label: 'Electric' });
+				this.boost({ spe: 1 });
 				return null;
 			}
 		},
@@ -4507,9 +4766,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			this.add('-immune', target, '[from] ability: Solid Rock');
 			return false;
 		},
-		onTryHit(target, source, move) { 
-			if (move && move.flags && move.flags.slicing) { 
-				this.add('-immune', target, '[from] ability: Solid Rock');
+		onTryHit(target, source, move) {
+			if (move && move.flags && move.flags.slicing) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['slicing'])) {
+					this.registerAbilityImmunityBypass(move, 'slicing', 'Solid Rock');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Solid Rock', { kind: 'flag', label: 'slicing' });
 				return null;
 			}
 		},
@@ -4544,12 +4807,16 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 80,
 	},
 	stormdrain: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Water') { 
-				if (!this.boost({ spa: 1 })) { 
-					this.add('-immune', target, '[from] ability: Storm Drain'); }
-					return null;
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Water') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Water'])) {
+					this.registerAbilityImmunityBypass(move, 'Water', 'Storm Drain');
+					return;
 				}
+				this.abilityImmuneMessage(target, move, 'Storm Drain', { kind: 'type', label: 'Water' });
+				this.boost({ spa: 1 });
+				return null;
+			}
 		},
 		onAnyRedirectTarget(target, source, source2, move) {
 			if (move.type !== 'Water' || move.flags['pledgecombo']) return;
@@ -4791,10 +5058,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onModifySpA(spa, pokemon) { if (pokemon.status === 'brn') { return this.chainModify(1.5); } },
 		onModifySpePriority: 5,
 		onModifySpe(spe, pokemon) { if (pokemon.status === 'brn') { return this.chainModify(1.5); } },
-		onSourceModifyAtkPriority: 6,
-		onSourceModifyAtk(atk, attacker, defender, move) {  if (move.type === 'Fire') {  return this.chainModify(0.5);  }  },
-		onSourceModifySpAPriority: 5,
-		onSourceModifySpA(atk, attacker, defender, move) {  if (move.type === 'Fire') {  return this.chainModify(0.5); } },
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Fire') return typeMod - 1;
+		},
 		onDamagingHit(damage, target, source, move) { if (target !== source && move.type === 'Fire') { this.boost({spa: 1, spe: 1}, target, target); } },
 		flags: {},
 		name: "Flare Boost",
@@ -4937,7 +5206,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	},
 	infiltrator: {
 		onModifyMove(move) { move.infiltrates = true; },
-		onBasePower(basePower, attacker, defender, move) { if (attacker.hasAbility('infiltrator') && move.flags && move.flags.pierce) { return this.chainModify([5325, 4096]); } },
+		onBasePower(basePower, attacker, defender, move) { if (attacker.hasAbility(['unbounddomain']) && move.flags && move.flags.pierce) { return this.chainModify([5325, 4096]); } },
 		flags: {},
 		name: "Infiltrator",
 		shortDesc: "1.3x power on Pierce moves; Bypass screens and substitutes.",
@@ -4953,10 +5222,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 160,
 	},
 	justified: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Dark') { 
-				this.add('-immune', target, '[from] ability: Justified'); 
-				this.boost({ atk: 1 }, target, source, null, true); 
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Dark') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Dark'])) {
+					this.registerAbilityImmunityBypass(move, 'Dark', 'Justified');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Justified', { kind: 'type', label: 'Dark' });
+				this.boost({ atk: 1 }, target, source, null, true);
 				return null;
 			}
 		},
@@ -4994,7 +5267,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	magicbounce:{
 		onTryHitPriority: 1,
 		onTryHit(target, source, move) {
-			if (target === source || (move as any).bouncedTargets?.has(target) || target.isSemiInvulnerable()) return;
+			if (move.hasBounced || target === source || (move as any).bouncedTargets?.has(target) || target.isSemiInvulnerable()) return;
 			if (!move.flags?.reflectable && !move.flags?.magic) return;
 			const newMove = this.dex.getActiveMove(move.id);
 			newMove.hasBounced = true;
@@ -5009,7 +5282,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onAllyTryHitPriority: 1,
 		onAllyTryHit(target, source, move) {
 			const holder = this.effectState.target;
-			if (!holder || target === holder || source.side === holder.side || (move as any).bouncedTargets?.has(target) || target.isSemiInvulnerable()) return;
+			if (move.hasBounced || !holder || target === holder || source.side === holder.side || (move as any).bouncedTargets?.has(target) || target.isSemiInvulnerable()) return;
 			if (!move.flags?.reflectable && !move.flags?.magic) return;
 			const newMove = this.dex.getActiveMove(move.id);
 			newMove.hasBounced = true;
@@ -5068,9 +5341,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	overcoat: {
 		onImmunity(type, pokemon) { if (type === 'sandstorm' || type === 'hail' || type === 'powder') return false; },
 		onTryHitPriority: 1,
-		onTryHit(target, source, move) { 
-			if (move.flags['powder'] && target !== source && this.dex.getImmunity('powder', target)) { 
-				this.add('-immune', target, '[from] ability: Overcoat');
+		// Magic only affects TYPE immunities, not ability-granted ones - but move.ignoreImmunity does.
+		onTryHit(target, source, move) {
+			if (move.flags['powder'] && target !== source) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['powder'])) {
+					this.registerAbilityImmunityBypass(move, 'powder', 'Overcoat');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Overcoat', { kind: 'flag', label: 'powder' });
 				return null;
 			}
 		},
@@ -5136,8 +5414,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 158,
 	},
 	rattled: {
-		onDamagingHit(damage, target, source, move) { if (['Dark', 'Bug', 'Ghost'].includes(move.type) ||  (move.flags && (move.flags.explosive || move.flags.sound || move.flags.shadow))) { this.boost({ spe: 1 }); } },
-		onTryAddVolatile(status, target) { if (status.id === 'fear') { this.boost({ spe: 1 }); } },
+		onDamagingHit(damage, target, source, move) { if (['Dark', 'Bug', 'Ghost'].includes(move.type) || (move.flags && (move.flags.explosive || move.flags.sound || move.flags.shadow))) { this.boost({ spe: 1 }); } },
+		onAfterSetStatus(status, target, source, effect) {
+			this.add('-activate', target, 'ability: Rattled');
+			if (status.id === 'fear') { this.boost({ spe: 1 }); }
+		},
 		onAfterBoost(boost, target, source, effect) { if (effect?.name === 'Intimidate' && boost.atk) { this.boost({ spe: 1 }); } },
 		flags: {},
 		name: "Rattled",
@@ -5181,9 +5462,19 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	},
 	sapsipper: {
 		onTryHitPriority: 1,
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Grass') { 
-				if (!this.boost({ atk: 1 })) { this.add('-immune', target, '[from] ability: Sap Sipper'); }
+		onTryHit(target, source, move) {
+			// A move's ignoreImmunity only patches the type-chart check in Pokemon#runImmunity -
+			// Sap Sipper's block happens earlier, in its own onTryHit, so it never even looks at
+			// that flag on its own. Checking it here too is what actually lets a move like Sour
+			// Extract ({ ignoreImmunity: { Grass: true } }) bypass this ability's immunity instead
+			// of only ever bypassing a plain type-chart Grass immunity that doesn't exist anyway.
+			if (move.ignoreImmunity && (move.ignoreImmunity === true || move.ignoreImmunity['Grass'])) {
+				this.registerAbilityImmunityBypass(move, 'Grass', 'Sap Sipper');
+				return;
+			}
+			if (target !== source && move.type === 'Grass') {
+				this.abilityImmuneMessage(target, move, 'Sap Sipper', { kind: 'type', label: 'Grass' });
+				this.boost({ atk: 1 });
 				return null;
 			}
 		},
@@ -5259,7 +5550,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			}
 		},
 		onTryHit(target, source, move) { if (target.volatiles['overdrive'] && move.type === 'Fire') {
-				this.add('-immune', target, '[from] ability: Teravolt [Overdrive]');
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Fire'])) {
+					this.registerAbilityImmunityBypass(move, 'Fire', 'Teravolt');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Teravolt', { kind: 'type', label: 'Fire' });
 				this.boost({ atk: 1 }, target, target);
 				return null;
 			}
@@ -5302,7 +5597,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			}
 		},
 		onTryHit(target, source, move) { if (target.volatiles['overdrive'] && move.type === 'Electric') {
-				this.add('-immune', target, '[from] ability: Turboblaze [Overdrive]');
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Electric'])) {
+					this.registerAbilityImmunityBypass(move, 'Electric', 'Turboblaze');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Turboblaze', { kind: 'type', label: 'Electric' });
 				this.boost({ spa: 1 }, target, target);
 				return null;
 			}
@@ -5506,7 +5805,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				this.boost({ spa: -1 }, target);
 				this.add('-message', `${target.name}'s Soul Heart was inverted!`);
 			}
-			if (target.hasAbility('souleater')) {  this.damage(target.maxhp / 4, target, null, this.effect); }
+			if (target.hasAbility(['souleater', 'spectralpassage'])) {  this.damage(target.maxhp / 4, target, null, this.effect); }
 		},
 		onSuppressAbility(pokemon) {
 			const suppressedAbilities = [
@@ -5524,7 +5823,16 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 188,
 	},
 	bulletproof: {
-		onTryHit(pokemon, target, move) { if (move.flags['bullet']) { this.add('-immune', pokemon, '[from] ability: Bulletproof'); return null; } },
+		onTryHit(pokemon, target, move) {
+			if (move.flags['bullet']) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['bullet'])) {
+					this.registerAbilityImmunityBypass(move, 'bullet', 'Bulletproof');
+					return;
+				}
+				this.abilityImmuneMessage(pokemon, move, 'Bulletproof', { kind: 'flag', label: 'bullet' });
+				return null;
+			}
+		},
 		flags: { breakable: 1 },
 		name: "Bulletproof",
 		shortDesc: "Immune to Bullet and Bomb moves.",
@@ -6060,10 +6368,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	},
 	comatose: {
 		onStart(pokemon) { this.add('-ability', pokemon, 'Comatose'); },
-		onSetStatus(status, target, source, effect) { 
+		onSetStatus(status, target, source, effect) {
 			if ((effect as Move)?.status) { this.add('-immune', target, '[from] ability: Comatose'); }
 			return false;
 		}, // Permanent sleep "status" implemented in the relevant sleep-checking effects
+		onResidualOrder: 9,
+		// Same recuperation real sleep gets (slp's own onResidual) - real 'slp' status never
+		// applies here, so this has to be granted separately.
+		onResidual(pokemon) { this.heal(pokemon.baseMaxhp / 8); },
 		flags: {},
 		name: "Comatose",
 		shortDesc: "User is treated as asleep.",
@@ -6114,7 +6426,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onCriticalHit(target, source, move) {
 			if (!target) return;
 			if (!['mimikyu', 'mimikyutotem'].includes(target.species.id)) { return; }
-			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 			if (hitSub) return;
 			if (!target.runImmunity(move)) return;
 			return false;
@@ -6122,7 +6434,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onEffectiveness(typeMod, target, type, move) {
 			if (!target || move.category === 'Status') return;
 			if (!['mimikyu', 'mimikyutotem'].includes(target.species.id)) { return; }
-			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 			if (hitSub) return;
 			if (!target.runImmunity(move)) return;
 			return 0;
@@ -6161,11 +6473,12 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 194,
 	},
 	fluffy: {
-		onSourceModifyDamage(damage, source, target, move) {
-			let mod = 1;
-			if (move.type === 'Fire') mod *= 2;
-			if (move.flags['contact']) mod /= 2;
-			return this.chainModify(mod);
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'contact') return typeMod - 0.415;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Fire') return typeMod + 1;
 		},
 		flags: { breakable: 1 },
 		name: "Fluffy",
@@ -6281,7 +6594,6 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			if (pokemon.species.id === 'zygardecomplete' || pokemon.hp > pokemon.maxhp / 2) return;
 			this.add('-activate', pokemon, 'ability: Power Construct');
 			pokemon.formeChange('Zygarde-Complete', this.effect, true);
-			pokemon.canMegaEvo = pokemon.canMegaEvo === false ? false : this.actions.canMegaEvo(pokemon);
 			pokemon.formeRegression = true;
 		},
 		flags: { failroleplay: 1, noreceiver: 1, noentrain: 1, notrace: 1, failskillswap: 1, cantsuppress: 1 },
@@ -6296,7 +6608,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			const ability = target.getAbility(1); // always copy Slot 1
 			if (ability.flags['noreceiver'] || ability.id === 'noability') return;
 			const slot = holder.ability1 === 'powerofalchemy' ? 1 : 2; // replace the slot PoA was in
-			holder.setAbility(ability, target, null, true, false, slot);
+			const oldAbilityName = holder.getAbility(slot).name;
+			const changed = holder.setAbility(ability, target, null, true, false, slot);
+			// See Trace's identical comment - isFromFormeChange also suppresses the auto-message.
+			if (changed) {
+				const slotTag = slot === 2 ? '[slot]2' : null;
+				if (slotTag) { this.add('-ability', holder, ability, oldAbilityName, slotTag, `[of] ${target}`); }
+				else { this.add('-ability', holder, ability, oldAbilityName, `[of] ${target}`); }
+			}
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.flags?.magic) {
@@ -6317,9 +6636,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				return this.chainModify(0.75);
 			}
 		},
-		onTryHit(target, source, move) { 
-			if (move.flags && (move.flags.beam || move.flags.light)) { 
-				this.add('-immune', target, '[from] ability: Prism Armor');
+		onTryHit(target, source, move) {
+			if (move.flags && (move.flags.beam || move.flags.light)) {
+				const flag = move.flags.beam ? 'beam' : 'light';
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity[flag])) {
+					this.registerAbilityImmunityBypass(move, flag, 'Prism Armor');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Prism Armor', { kind: 'flag', label: flag });
 				return null;
 			}
 		},
@@ -6362,15 +6686,17 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			}
 		},
 		onTryHit(target, source, move) {
-			if (move.flags && move.flags.throw && !(move.id === 'fling')) { 
+			if (move.flags && move.flags.throw && !(move.id === 'fling')) {
+				if (move.hasBounced) return;
 				const newMove = this.dex.getActiveMove(move.id);
+				newMove.hasBounced = true;
 				this.add('-ability', target, 'Receiver');
-				this.actions.useMove(newMove, target, {target: source});
+				this.actions.useMove(newMove, target, { target: source, sourceEffect: this.dex.abilities.get('receiver'), });
 				return null;
 			}
 			if (move.id === 'fling') { // Handle Fling: catch the item if user has no item
 				const sourceItem = source.getItem();
-				if (sourceItem && !target.item) { 
+				if (sourceItem && !target.item) {
 					this.add('-activate', target, 'ability: Receiver');
 					target.setItem(sourceItem);
 					source.setItem('');
@@ -6384,7 +6710,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			const ability = target.getAbility(1); // always copy Slot 1
 			if (ability.flags['noreceiver'] || ability.id === 'noability') return;
 			const slot = holder.ability1 === 'receiver' ? 1 : 2; // replace the slot Receiver was in
-			holder.setAbility(ability, target, null, true, false, slot);
+			const oldAbilityName = holder.getAbility(slot).name;
+			const changed = holder.setAbility(ability, target, null, true, false, slot);
+			// See Trace's identical comment - isFromFormeChange also suppresses the auto-message.
+			if (changed) {
+				const slotTag = slot === 2 ? '[slot]2' : null;
+				if (slotTag) { this.add('-ability', holder, ability, oldAbilityName, slotTag, `[of] ${target}`); }
+				else { this.add('-ability', holder, ability, oldAbilityName, `[of] ${target}`); }
+			}
 		},
 		flags: { failroleplay: 1, noreceiver: 1, noentrain: 1 },
 		name: "Receiver",
@@ -6398,24 +6731,28 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		rating: 4,
 		num: 225,
 	},
-	shadowshield: {
+	shadowshield: { //shadow tag immunity implemented in shadow tag itself
 		onSourceModifyDamage(damage, source, target, move) { 
 			if (target.hp >= target.maxhp) { 
 				this.debug('Shadow Shield weaken');
 				return this.chainModify(0.5);
 			}
 		},
-		onTryHit(target, source, move) { 
-			if (move.flags && move.flags.shadow) { 
-				this.add('-immune', target, '[from] ability: Shadow Shield');
+		onTryHit(target, source, move) {
+			if (move.flags && move.flags.shadow && target.hp >= target.maxhp) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['shadow'])) {
+					this.registerAbilityImmunityBypass(move, 'shadow', 'Shadow Shield');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Shadow Shield', { kind: 'flag', label: 'shadow' });
 				return null;
 			}
 		},
 		onTrapPokemonPriority: -10,
-		onTrapPokemon(pokemon) { if (pokemon.adjacentFoes().some(foe => foe.hasAbility('shadowtag'))) { pokemon.trapped = false; } },
+		onTrapPokemon(pokemon) { if (pokemon.hp >= pokemon.maxhp) { pokemon.trapped = false; } },
 		onMaybeTrapPokemonPriority: -10,
-		onMaybeTrapPokemon(pokemon) { if (pokemon.adjacentFoes().some(foe => foe.hasAbility('shadowtag'))) { pokemon.maybeTrapped = false; } },
-		flags: {},
+		onMaybeTrapPokemon(pokemon) { if (pokemon.hp >= pokemon.maxhp) { pokemon.maybeTrapped = false; } },
+		flags: { breakable: 1 },
 		name: "Shadow Shield",
 		shortDesc: "When user is at 100%HP: Half damage from damaging moves; While active: Immune to Shadow moves and Shadow Tag.",
 		rating: 4,
@@ -6580,10 +6917,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 205,
 	},
 	waterbubble: {
-		onSourceModifyAtkPriority: 5,
-		onSourceModifyAtk(atk, attacker, defender, move) { if ( move.type === 'Fire' || move.flags?.crush || move.flags?.explosive || move.flags?.sound )  { return this.chainModify(0.5); } },
-		onSourceModifySpAPriority: 5,
-		onSourceModifySpA(atk, attacker, defender, move) { if ( move.type === 'Fire' || move.flags?.crush || move.flags?.explosive || move.flags?.sound )  { return this.chainModify(0.5); } },
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'crush' || type === 'explosive' || type === 'sound') return typeMod - 0.415;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Fire') return typeMod - 1;
+		},
 		onModifyAtk(atk, attacker, defender, move) { if (move.type === 'Water') { return this.chainModify(2); } },
 		onModifySpA(atk, attacker, defender, move) { if (move.type === 'Water') { return this.chainModify(2); } },
 		onUpdate(pokemon) { 
@@ -6604,9 +6944,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 199,
 	},
 	watercompaction: {
-		onTryHit(target, source, move) { 
-			if (move.type === 'Water' && target !== source) { 
-				this.add('-immune', target, '[from] ability: Water Compaction');
+		onTryHit(target, source, move) {
+			if (move.type === 'Water' && target !== source) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Water'])) {
+					this.registerAbilityImmunityBypass(move, 'Water', 'Water Compaction');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Water Compaction', { kind: 'type', label: 'Water' });
 				this.boost({ def: 2 }, target, target, this.effect);
 				return null;
 			}
@@ -6708,7 +7052,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	dragonsmaw: {
 		onModifyAtkPriority: 5,
 		onModifyAtk(atk, attacker, defender, move) { 
-			if (move.type === 'Dragon' || move.flags['bite']) { 
+			if (move.type === 'Dragon' || move.flags['bite'] || move.flags['breath']) { 
 				this.debug("Dragon's Maw boost");
 				return this.chainModify(1.5);
 			}
@@ -6716,7 +7060,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		},
 		onModifySpAPriority: 5,
 		onModifySpA(atk, attacker, defender, move) { 
-			if (move.type === 'Dragon' || move.flags['bite']) { 
+			if (move.type === 'Dragon' || move.flags['bite'] || move.flags['breath']) { 
 				this.debug("Dragon's Maw boost");
 				return this.chainModify(1.5);
 			}
@@ -6796,7 +7140,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		onEffectiveness(typeMod, target, type, move) {
 			if (!target) return;
 			if (move.category !== 'Physical' || target.species.id !== 'eiscue') return;
-			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 			if (hitSub) return;
 			if (!target.runImmunity(move)) return;
 			return 0;
@@ -7085,7 +7429,7 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		},
 		onFractionalPriorityPriority: -1,
 		onFractionalPriority(priority, pokemon, target, move) { 
-			if (move.category !== "Status" && this.randomChance(3, 10)) { 
+			if (move.category !== "Status" && this.randomChance(9, 10)) { 
 				this.add('-activate', pokemon, 'ability: Quick Draw');
 				return 0.1;
 			}
@@ -7398,19 +7742,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			if ((effect as Move)?.status) { this.add('-immune', target, '[from] ability: Dragon Skin'); }
 			return false;
 		},
-		onSourceModifyAtkPriority: 6,
-		onSourceModifyAtk(atk, attacker, defender, move) { 
-			if (move.type === 'Dragon' || move.type === 'Electric' || move.type === 'Fire' || move.type === 'Grass' || move.type === 'Water') { 
-				this.debug('Dragon Skin weaken'); 
-				return this.chainModify(0.5); 
-			} 
-		},
-		onSourceModifySpAPriority: 5,
-		onSourceModifySpA(atk, attacker, defender, move) { 
-			if (move.type === 'Dragon' || move.type === 'Electric' || move.type === 'Fire' || move.type === 'Grass' || move.type === 'Water') { 
-				this.debug('Dragon Skin weaken');
-				return this.chainModify(0.5);
-			}
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Dragon' || move.type === 'Electric' || move.type === 'Fire' || move.type === 'Grass' || move.type === 'Water') return typeMod - 1;
 		},
 		onModifyTypePriority: -1,
 		onModifyType(move, pokemon) {
@@ -7429,9 +7765,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 311,
 	},
 	eartheater: { //spikes immunity implemented in spikes move def
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Ground') { 
-				if (!this.heal(target.baseMaxhp / 4)) { this.add('-immune', target, '[from] ability: Earth Eater'); }
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Ground') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Ground'])) {
+					this.registerAbilityImmunityBypass(move, 'Ground', 'Earth Eater');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Earth Eater', { kind: 'type', label: 'Ground' });
+				this.heal(target.baseMaxhp / 4);
 				return null;
 			}
 		},
@@ -7794,19 +8135,11 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 				return null;
 			}
 		},
-		onSourceModifyAtkPriority: 6,
-		onSourceModifyAtk(atk, attacker, defender, move) { 
-			if (move.type === 'Ghost' || move.type === 'Water') { 
-				this.debug('Purifying Salt weaken');
-				return this.chainModify(0.5);
-			}
-		},
-		onSourceModifySpAPriority: 5,
-		onSourceModifySpA(spa, attacker, defender, move) { 
-			if (move.type === 'Ghost' || move.type === 'Water') { 
-				this.debug('Purifying Salt weaken');
-				return this.chainModify(0.5);
-			}
+		// Real onEffectiveness hook - see Moss Armor's note above for why.
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Ghost' || move.type === 'Water') return typeMod - 1;
 		},
 		flags: { breakable: 1 },
 		name: "Purifying Salt",
@@ -8018,32 +8351,37 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 			const allTypes = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
 			const availableTypes = allTypes.filter(type => !usedTypes.includes(type) && !defender.hasType(type));
 			if (availableTypes.length === 0) return;
-			const resistTypes = availableTypes.filter(type => {
-				const effectiveness = this.dex.getEffectiveness(move.type, type);
-				return effectiveness === -1;
-			});
-			const immuneTypes = availableTypes.filter(type => {
-				const effectiveness = this.dex.getEffectiveness(move.type, type);
-				return effectiveness === -2;
-			});
-			const neutralTypes = availableTypes.filter(type => {
-				const effectiveness = this.dex.getEffectiveness(move.type, type);
-				return effectiveness === 0;
-			});
-			const weakTypes = availableTypes.filter(type => {
-				const effectiveness = this.dex.getEffectiveness(move.type, type);
-				return effectiveness > 0;
-			});
+			// A dual-typed move (e.g. Tera Cannon: Stellar/Rock) needs BOTH components weighed, not
+			// just move.type - picking purely against the primary type let Stellar (near-universally
+			// neutral in the type chart) mask a genuinely resistible/immune secondary type like Rock.
+			const moveTypes = move.type2 && move.type2 !== move.type ? [move.type, move.type2] : [move.type];
+			const isImmuneTo = (candidateType: string) => {
+				const typeData = this.dex.types.get(candidateType);
+				return moveTypes.some(t => typeData?.damageTaken[t] === 3);
+			};
+			// getEffectiveness() only ever returns -1/0/1 per type pair (it doesn't represent hard
+			// immunity - that's the separate isImmuneTo check above), so summing it across both of the
+			// move's types still lands in a plain -2..2 range.
+			const totalEffectiveness = (candidateType: string) =>
+				moveTypes.reduce((sum, t) => sum + this.dex.getEffectiveness(t, candidateType), 0);
+			const immuneTypes = availableTypes.filter(type => isImmuneTo(type));
+			const resistTypes = availableTypes.filter(type => !isImmuneTo(type) && totalEffectiveness(type) < 0);
+			const neutralTypes = availableTypes.filter(type => !isImmuneTo(type) && totalEffectiveness(type) === 0);
+			const weakTypes = availableTypes.filter(type => !isImmuneTo(type) && totalEffectiveness(type) > 0);
 			let selectedType;
-			if (resistTypes.length > 0) { selectedType = this.sample(resistTypes); } 
-			else if (immuneTypes.length > 0) { selectedType = this.sample(immuneTypes); } 
-			else if (neutralTypes.length > 0) { selectedType = this.sample(neutralTypes); } 
-			else if (weakTypes.length > 0) { selectedType = this.sample(weakTypes); } 
+			if (immuneTypes.length > 0) { selectedType = this.sample(immuneTypes); }
+			else if (resistTypes.length > 0) { selectedType = this.sample(resistTypes); }
+			else if (neutralTypes.length > 0) { selectedType = this.sample(neutralTypes); }
+			else if (weakTypes.length > 0) { selectedType = this.sample(weakTypes); }
 			else { return; }
 			usedTypes.push(selectedType);
 			this.effectState.activatedFor = move.id;
 			this.add('-activate', defender, 'ability: Tera Shell');
-			defender.setType([defender.getTypes()[0], selectedType]);
+			// getTypes() collapses a Terastallized Pokemon down to just its Tera type, ignoring
+			// setType() entirely - teraShellAddedType is the one thing getTypes() still layers on
+			// top of that, so it actually changes the real defending type instead of being a no-op.
+			if (defender.terastallized) { defender.teraShellAddedType = selectedType; }
+			else { defender.setType([defender.getTypes()[0], selectedType]); }
 			this.add('-start', defender, 'typechange', defender.getTypes().join('/'), '[from] ability: Tera Shell');
 		},
 		flags: { failroleplay: 1, noreceiver: 1, noentrain: 1, notrace: 1, failskillswap: 1, breakable: 1 },
@@ -8132,9 +8470,14 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 		num: 284,
 	},
 	wellbakedbody: {
-		onTryHit(target, source, move) { 
-			if (target !== source && move.type === 'Fire') { 
-				if (!this.boost({ def: 2 })) { this.add('-immune', target, '[from] ability: Well-Baked Body'); }
+		onTryHit(target, source, move) {
+			if (target !== source && move.type === 'Fire') {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['Fire'])) {
+					this.registerAbilityImmunityBypass(move, 'Fire', 'Well-Baked Body');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Well-Baked Body', { kind: 'type', label: 'Fire' });
+				this.boost({ def: 2 });
 				return null;
 			}
 		},
@@ -8168,8 +8511,13 @@ export const Abilities: import('../sim/dex-abilities').AbilityDataTable = {
 	windrider: {
 		onStart(pokemon) { if (pokemon.side.sideConditions['tailwind']) { this.boost({ atk: 1 }, pokemon, pokemon); } },
 		onTryHit(target, source, move) {
-			if (target !== source && move.flags['wind']) { 
-				if (!this.boost({ atk: 1 }, target, target)) { this.add('-immune', target, '[from] ability: Wind Rider'); }
+			if (target !== source && move.flags['wind']) {
+				if (move.ignoreImmunity === true || (move.ignoreImmunity && move.ignoreImmunity['wind'])) {
+					this.registerAbilityImmunityBypass(move, 'wind', 'Wind Rider');
+					return;
+				}
+				this.abilityImmuneMessage(target, move, 'Wind Rider', { kind: 'flag', label: 'wind' });
+				this.boost({ atk: 1 }, target, target);
 				return null;
 			}
 		},

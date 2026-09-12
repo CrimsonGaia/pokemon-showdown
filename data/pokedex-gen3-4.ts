@@ -2869,6 +2869,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		baseStats: { hp: 70, atk: 110, def: 70, spa: 115, spd: 95, spe: 90 },
 		abilities: { // ABILITY SET 1
             0: "Aura Master",
+			1: "Justified",
                     // ABILITY SET 2
             H: "Iron Fist",
             S: "Justified",
@@ -2881,8 +2882,8 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		evoType: "levelFriendship",
 		evoCondition: "during the day",
 		eggGroups: ["Field", "Human-Like"],
-		otherFormes: ["Lucario-Mega"],
-		formeOrder: ["Lucario", "Lucario-Mega"],
+		otherFormes: ["Lucario-Mega-X", "Lucario-Mega-Z"],
+		formeOrder: ["Lucario", "Lucario-Mega-X", "Lucario-Mega-Z"],
 		tags: ["2nd Stage", "Fully Evolved"],
 	},
 	hippopotas: {

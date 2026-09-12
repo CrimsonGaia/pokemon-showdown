@@ -135,6 +135,10 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 		name: "Ball Fetch",
 		shortDesc: "No competitive use.",
 	},
+	balloonphysics: {
+		start: "  [POKEMON] floated into the air!",
+		end: "  [POKEMON] drifted back down.",
+	},
 	battery: {
 		name: "Battery",
 		shortDesc: "This Pokemon's allies have the power of their special attacks multiplied by 1.3.",
@@ -1862,6 +1866,10 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 		shortDesc: "This Pokemon cannot be forced to switch out by another Pokemon's attack or item.",
 
 		block: "  [POKEMON] is anchored in place with its suction cups!",
+	},
+	superconductor: {
+		start: "  [POKEMON] became airborne!",
+		end: "  [POKEMON] settled back to the ground.",
 	},
 	superluck: {
 		name: "Super Luck",

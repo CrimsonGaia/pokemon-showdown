@@ -2452,35 +2452,29 @@ export const Chat = new class {
 			}
 		}
 		buf += '</span> ';
-		if (gen >= 3) {
-			buf += '<span style="float:left;min-height:26px">';
-			if (species.abilities['1'] && (gen >= 4 || Dex.abilities.get(species.abilities['1']).gen === 3)) {
-				buf += `<span class="col twoabilitycol">${species.abilities['0']}<br />${species.abilities['1']}</span>`;
-			} else {
-				buf += `<span class="col abilitycol">${species.abilities['0']}</span>`;
-			}
-			if (species.abilities['H'] && species.abilities['S']) {
-				buf += `<span class="col twoabilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}<br />(${species.abilities['S']})</em></span>`;
-			} else if (species.abilities['H']) {
-				buf += `<span class="col abilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}</em></span>`;
-			} else if (species.abilities['S']) {
-				// special case for Zygarde
-				buf += `<span class="col abilitycol"><em>(${species.abilities['S']})</em></span>`;
-			} else {
-				buf += '<span class="col abilitycol"></span>';
-			}
-			buf += '</span>';
+		buf += '<span style="float:left;min-height:26px">';
+		if (species.abilities['1']) {
+			buf += `<span class="col twoabilitycol">${species.abilities['0']}<br />${species.abilities['1']}</span>`;
+		} else {
+			buf += `<span class="col abilitycol">${species.abilities['0']}</span>`;
 		}
+		if (species.abilities['H'] && species.abilities['S']) {
+			buf += `<span class="col twoabilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}<br />(${species.abilities['S']})</em></span>`;
+		} else if (species.abilities['H']) {
+			buf += `<span class="col abilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}</em></span>`;
+		} else if (species.abilities['S']) {
+			// special case for Zygarde
+			buf += `<span class="col abilitycol"><em>(${species.abilities['S']})</em></span>`;
+		} else {
+			buf += '<span class="col abilitycol"></span>';
+		}
+		buf += '</span>';
 		buf += '<span style="float:left;min-height:26px">';
 		buf += `<span class="col statcol"><em>HP</em><br />${species.baseStats.hp}</span> `;
 		buf += `<span class="col statcol"><em>Atk</em><br />${species.baseStats.atk}</span> `;
 		buf += `<span class="col statcol"><em>Def</em><br />${species.baseStats.def}</span> `;
-		if (gen <= 1) {
-			buf += `<span class="col statcol"><em>Spc</em><br />${species.baseStats.spa}</span> `;
-		} else {
-			buf += `<span class="col statcol"><em>SpA</em><br />${species.baseStats.spa}</span> `;
-			buf += `<span class="col statcol"><em>SpD</em><br />${species.baseStats.spd}</span> `;
-		}
+		buf += `<span class="col statcol"><em>SpA</em><br />${species.baseStats.spa}</span> `;
+		buf += `<span class="col statcol"><em>SpD</em><br />${species.baseStats.spd}</span> `;
 		buf += `<span class="col statcol"><em>Spe</em><br />${species.baseStats.spe}</span> `;
 		buf += `<span class="col bstcol"><em>BST<br />${species.bst}</em></span> `;
 		buf += '</span>';

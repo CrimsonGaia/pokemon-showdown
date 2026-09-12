@@ -59,14 +59,6 @@ export const Tags: { [id: IDEntry]: TagData } = {
 		speciesFilter: species => species.tags.includes("Restricted Paradox"),
 	},
 	// region Move tags
-	zmove: {
-		name: "Z-Move",
-		moveFilter: move => !!move.isZ,
-	},
-	maxmove: {
-		name: "Max Move",
-		moveFilter: move => !!move.isMax,
-	},
 	contact: {
 		name: "Contact",
 		desc: "Affected by a variety of moves, abilities, and items. Moves affected by contact moves include: Spiky Shield, King's Shield. Abilities affected by contact moves include: Iron Barbs, Rough Skin, Gooey, Flame Body, Static, Tough Claws. Items affected by contact moves include: Rocky Helmet, Sticky Barb.",
@@ -251,10 +243,6 @@ export const Tags: { [id: IDEntry]: TagData } = {
 		name: "Bypass Substitute",
 		desc: "Bypasses but does not break a Substitute.",
 		moveFilter: move => 'bypasssub' in move.flags,
-	},
-	gmaxmove: {
-		name: "G-Max Move",
-		moveFilter: move => typeof move.isMax === 'string',
 	},
 	// region Tiers
 	uber: {

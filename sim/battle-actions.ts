@@ -41,7 +41,7 @@ export class BattleActions {
 			if (sourceEffect && typeof (sourceEffect as Move).selfSwitch === 'string') { switchCopyFlag = (sourceEffect as Move).selfSwitch!; }
 			if (!oldActive.skipBeforeSwitchOutEventFlag && !isDrag) {
 				this.battle.runEvent('BeforeSwitchOut', oldActive);
-				if (this.battle.gen >= 5) { this.battle.eachEvent('Update'); }
+				this.battle.eachEvent('Update');
 			}
 			oldActive.skipBeforeSwitchOutEventFlag = false;
 			if (!this.battle.runEvent('SwitchOut', oldActive)) {
@@ -58,11 +58,11 @@ export class BattleActions {
 			this.battle.singleEvent('End', oldActive.getItem(), oldActive.itemState, oldActive);
 			// if a pokemon is forced out by Whirlwind/etc or Eject Button/Pack, it can't use its chosen move
 			this.battle.queue.cancelAction(oldActive);
-			let newMove = null;
-			if (this.battle.gen === 4 && sourceEffect) { newMove = oldActive.lastMove; }
+			const newMove = null;
 			if (switchCopyFlag) { pokemon.copyVolatileFrom(oldActive, switchCopyFlag); }
 			if (newMove) pokemon.lastMove = newMove;
 			oldActive.clearVolatile();
+			oldActive.announceSize();
 		}
 		if (oldActive) {
 			oldActive.isActive = false;
@@ -85,11 +85,11 @@ export class BattleActions {
 		pokemon.abilityState2 = this.battle.initEffectState({ id: pokemon.ability2, target: pokemon });
 		pokemon.itemState = this.battle.initEffectState({ id: pokemon.item, target: pokemon });
 		this.battle.runEvent('BeforeSwitchIn', pokemon);
-		if (sourceEffect) { this.battle.add(isDrag ? 'drag' : 'switch', pokemon, pokemon.getFullDetails, `[from] ${sourceEffect}`); } 
+		if (sourceEffect) { this.battle.add(isDrag ? 'drag' : 'switch', pokemon, pokemon.getFullDetails, `[from] ${sourceEffect}`); }
 		else { this.battle.add(isDrag ? 'drag' : 'switch', pokemon, pokemon.getFullDetails); }
-		if (isDrag && this.battle.gen === 2) pokemon.draggedIn = this.battle.turn;
+		pokemon.announceSize();
 		pokemon.previouslySwitchedIn++;
-		if (isDrag && this.battle.gen >= 5) { this.runSwitch(pokemon); } // runSwitch happens immediately so that Mold Breaker can make hazards bypass Clear Body and Levitate
+		if (isDrag) { this.runSwitch(pokemon); } // runSwitch happens immediately so that Mold Breaker can make hazards bypass Clear Body and Levitate
 		else { this.battle.queue.insertChoice({ choice: 'runSwitch', pokemon }); }
 		return true;
 	}
@@ -117,6 +117,10 @@ export class BattleActions {
 			if (!poke.hp) continue;
 			poke.isStarted = true;
 			poke.draggedIn = null;
+			// boosts.crit reset to 0 with the rest of this Pokemon's boosts on switch-out - restore
+			// Dragon Cheer's contribution to it from the persistent stack count that survived that.
+			if (poke.m.dragoncheer) poke.syncDragonCheerCrit();
+			if (poke.m.stockpile) poke.restoreStockpile();
 		}
 		return true;
 	}
@@ -344,7 +348,7 @@ export class BattleActions {
 		this.battle.addMove('move', pokemon, movename, `${target}${attrs}`);
 		if (!target) {
 			this.battle.attrLastMove('[notarget]');
-			this.battle.add(this.battle.gen >= 5 ? '-fail' : '-notarget', pokemon);
+			this.battle.add('-fail', pokemon);
 			return false;
 		}
 		const { targets, pressureTargets } = pokemon.getMoveTargets(move, target);
@@ -365,7 +369,7 @@ export class BattleActions {
 		}
 		this.battle.singleEvent('UseMoveMessage', move, null, pokemon, target, move);
 		if (move.ignoreImmunity === undefined) { move.ignoreImmunity = false; }
-		if (this.battle.gen !== 4 && move.selfdestruct === 'always') { this.battle.faint(pokemon, pokemon, move); }
+		if (move.selfdestruct === 'always') { this.battle.faint(pokemon, pokemon, move); }
 		let damage: number | false | undefined | '' = false;
 		if (move.target === 'all' || move.target === 'foeSide' || move.target === 'allySide' || move.target === 'allyTeam') {
 			damage = this.tryMoveHit(targets, pokemon, move);
@@ -374,7 +378,7 @@ export class BattleActions {
 		} else {
 			if (!targets.length) {
 				this.battle.attrLastMove('[notarget]');
-				this.battle.add(this.battle.gen >= 5 ? '-fail' : '-notarget', pokemon);
+				this.battle.add('-fail', pokemon);
 				return false;
 			}
 			moveResult = this.trySpreadMoveHit(targets, pokemon, move);
@@ -455,7 +459,7 @@ export class BattleActions {
 		const hitResults: boolean[] = [];
 		for (const [i, target] of targets.entries()) {
 			if (target.volatiles['commanding']) { hitResults[i] = false; } 
-			else if (this.battle.gen >= 8 && move.id === 'toxic' && pokemon.hasType('Poison')) { hitResults[i] = true; } 
+			else if (move.id === 'toxic' && pokemon.hasType('Poison')) { hitResults[i] = true; }
 			else { hitResults[i] = this.battle.runEvent('Invulnerability', target, pokemon, move); }
 			if (hitResults[i] === false) {
 				if (move.smartTarget) { move.smartTarget = false; } 
@@ -487,7 +491,11 @@ export class BattleActions {
 		}
 		for (let i = 0; i < targets.length; i++) {
 			if (hitResults[i] !== this.battle.NOT_FAIL) hitResults[i] = hitResults[i] || false;
-			if (hitResults[i] === false) targets[i].tryLightCharge(pokemon, move);
+			if (hitResults[i] === false) { targets[i].tryLightCharge(pokemon, move); }
+			// a self-targeted light move (e.g. Moonlight) never deals damage to reach the
+			// DamagingHit-based trigger below, and never gets blocked to reach the line above -
+			// count it here instead, regardless of whether its own effect (the heal) succeeds.
+			else if (move.target === 'self') { targets[i].tryLightCharge(pokemon, move); }
 		}
 		return hitResults;
 	}
@@ -502,7 +510,14 @@ export class BattleActions {
 			let flagImmune = false;
 			if (!move.ignoreImmunity && target !== pokemon) {
 				for (const flag in move.flags) {
-					if (!this.dex.getImmunity(flag, target)) {
+					// Flag-based immunity is a base-type property (see Pokemon#runEffectiveness/
+					// runImmunity) - never affected by whatever type Terastallizing currently overlays.
+					if (!this.dex.getImmunity(flag, target.getTypes(false, true))) {
+						// Mirrors runImmunity's magic bypass: this flag-based immunity check
+						// (Dex.getImmunity, keyed on move flags like Flying's `sweep: 3`) is a
+						// separate hit-step gate from runImmunity, so magic/magicdust has to be
+						// re-checked here too or it stays hard-blocked even after runImmunity lets it through.
+						if (move.flags?.magic || target.side.getSideCondition('magicdust')) continue;
 						this.battle.debug(`natural ${flag} immunity`);
 						this.battle.add('-immune', target);
 						hitResults[i] = false;
@@ -528,12 +543,22 @@ export class BattleActions {
 	hitStepAccuracy(targets: Pokemon[], pokemon: Pokemon, move: ActiveMove) {
 		const hitResults = [];
 		for (const [i, target] of targets.entries()) {
+			if (move.smartTarget) {
+				// smartTarget's `targets` array is a pool of candidates for future hits, not a
+				// simultaneous spread-hit - rolling accuracy for all of them right now (before it's
+				// even a given target's turn to be hit) would let a miss on target B silently cancel
+				// smartTarget and strand every hit on target A. Defer entirely to the independent
+				// per-hit roll in hitStepMoveHitLoop, which checks accuracy against whichever target
+				// is actually chosen for that specific hit.
+				hitResults[i] = true;
+				continue;
+			}
 			this.battle.activeTarget = target;
 			let accuracy = move.accuracy;
 			if (move.ohko) { // bypasses accuracy modifiers
 				if (!target.isSemiInvulnerable()) {
 					accuracy = 30;
-					if (move.ohko === 'Ice' && this.battle.gen >= 7 && !pokemon.hasType('Ice')) { accuracy = 20; }
+					if (move.ohko === 'Ice' && !pokemon.hasType('Ice')) { accuracy = 20; }
 					if (pokemon.level >= target.level && (move.ohko === true || !target.hasType(move.ohko))) { accuracy += (pokemon.level - target.level); } 
 					else {
 						this.battle.add('-immune', target, '[ohko]');
@@ -557,14 +582,18 @@ export class BattleActions {
 					else if (boost < 0) { accuracy = this.battle.trunc(accuracy * 3 / (3 - boost)); }
 				}
 			}
-			if ( move.alwaysHit || (move.id === 'toxic' && this.battle.gen >= 8 && pokemon.hasType('Poison')) || (move.target === 'self' && move.category === 'Status' && !target.isSemiInvulnerable()))  { accuracy = true; } 
+			if ( move.alwaysHit || (move.id === 'toxic' && pokemon.hasType('Poison')) || (move.target === 'self' && move.category === 'Status' && !target.isSemiInvulnerable()))  { accuracy = true; }
 			else { accuracy = this.battle.runEvent('Accuracy', target, pokemon, move, accuracy); }
 			if (accuracy !== true && !this.battle.randomChance(accuracy, 100)) {
 				if (move.smartTarget) { move.smartTarget = false; } 
 				else {
 					if (!move.spreadHit) this.battle.attrLastMove('[miss]');
+					// runEvent defaults to `true` when nothing handles 'Miss' (or a handler runs
+					// without returning anything, e.g. Double Team's onMiss below) - only an
+					// explicit `false` return means a handler is showing its own message in
+					// place of the default '-miss' line, so gate on that instead of truthiness.
 					const missHandled = this.battle.runEvent('Miss', target, pokemon, move);
-					if (!missHandled) this.battle.add('-miss', pokemon, target);
+					if (missHandled !== false) this.battle.add('-miss', pokemon, target);
 				}
 				if (!move.ohko && pokemon.hasItem('blunderpolicy') && pokemon.useItem()) { this.battle.boost({ spe: 2 }, pokemon); }
 				hitResults[i] = false;
@@ -579,11 +608,11 @@ export class BattleActions {
 			for (const target of targets) {
 				let broke = false;
 				for (const effectid of [ 'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield', 'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2' ]) { if (target.removeVolatile(effectid)) broke = true; }
-				if (this.battle.gen >= 6 || !target.isAlly(pokemon)) { for (const effectid of ['craftyshield', 'matblock', 'quickguard', 'wideguard']) { if (target.side.removeSideCondition(effectid)) broke = true; } }
+				for (const effectid of ['craftyshield', 'matblock', 'quickguard', 'wideguard']) { if (target.side.removeSideCondition(effectid)) broke = true; }
 				if (broke) {
-					if (move.id === 'feint') { this.battle.add('-activate', target, 'move: Feint'); } 
+					if (move.id === 'feint') { this.battle.add('-activate', target, 'move: Feint'); }
 					else { this.battle.add('-activate', target, `move: ${move.name}`, '[broken]'); }
-					if (this.battle.gen >= 6) delete target.volatiles['stall'];
+					delete target.volatiles['stall'];
 					if (move.pierce) { target.getMoveHitData(move).pierced = move.pierce; } // breaksProtect is still fully removed, but this hit isn't full damage for free
 				}
 			}
@@ -671,22 +700,45 @@ export class BattleActions {
 		let moveDamage: (number | boolean | undefined)[] = [];
 		const isSleepUsable = move.sleepUsable || this.dex.moves.get(move.sourceEffect).sleepUsable;
 		let targetsCopy: (Pokemon | false | null)[] = targets.slice(0);
+		// For move.smartTarget, tracks which actual Pokemon was hit on each iteration (1:1 with
+		// moveDamage) - needed because hit count can exceed targets.length (e.g. Triple Kick's 3
+		// hits vs. 2 possible foes), so `targets[i]`/flat damage[i] indexing isn't safe to reuse.
+		const smartTargetLog: Pokemon[] = [];
 		let hit: number;
 		for (hit = 1; hit <= targetHits; hit++) {
 			if (damage.includes(false)) break;
-			if (hit > 1 && pokemon.status === 'slp' && (!isSleepUsable || this.battle.gen === 4)) break;
+			if (hit > 1 && pokemon.status === 'slp' && !isSleepUsable) break;
 			if (targets.every(target => !target?.hp)) break;
 			move.hit = hit;
-			if ((move.smartTarget || move.multihitType === 'betterthanone') && targets.length > 1) {
+			if (move.multihitType === 'betterthanone' && targets.length > 1) {
 				targetsCopy = [targets[hit - 1]];
 				damage = [damage[hit - 1]];
+			} else if (move.smartTarget && targets.length > 1) {
+				// smartTarget's `targets` array only ever holds the (at most 2) foes returned by
+				// getSmartTargets, regardless of how many hits the move has - a flat `targets[hit - 1]`
+				// index goes out of bounds for any move with more hits than targets (e.g. Triple Kick's
+				// 3 hits vs. 2 possible foes), handing spreadMoveHit an undefined target and crashing.
+				// Cycling through the alive, non-protecting subset instead fixes the crash and also
+				// implements "redirect to the survivor if one faints" and "avoid protecting foes".
+				const protectEffects = [
+					'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield',
+					'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2',
+				];
+				const aliveTargets = targets.filter(t => t?.hp);
+				const nonProtecting = aliveTargets.filter(t => !protectEffects.some(id => t.volatiles[id]));
+				const pool = nonProtecting.length ? nonProtecting : aliveTargets;
+				const smartTargetMon = pool[(hit - 1) % pool.length];
+				targetsCopy = [smartTargetMon];
+				smartTargetLog.push(smartTargetMon);
 			} else { targetsCopy = targets.slice(0); }
 			const target = targetsCopy[0]; // some relevant-to-single-target-moves-only things are hardcoded
 			if (target && (typeof move.smartTarget === 'boolean' || move.multihitType === 'betterthanone')) {
 				if (hit > 1) { this.battle.addMove('-anim', pokemon, move.name, target); } 
 				else { this.battle.retargetLastMove(target); }
 			}
-			if (target && move.multiaccuracy && hit > 1) { // like this (Triple Kick)
+			if (target && (move.smartTarget || (move.multiaccuracy && hit > 1))) { // like this (Triple Kick)
+				// smartTarget defers ALL accuracy checks here (see hitStepAccuracy) so every hit,
+				// including the first, rolls independently against whichever target it actually hits.
 				let accuracy = move.accuracy;
 				const boostTable = [1, 4 / 3, 5 / 3, 2, 7 / 3, 8 / 3, 3];
 				if (accuracy !== true) {
@@ -707,7 +759,9 @@ export class BattleActions {
 				if (!move.alwaysHit) {
 					accuracy = this.battle.runEvent('Accuracy', target, pokemon, move, accuracy);
 					if (accuracy !== true && !this.battle.randomChance(accuracy, 100)) {
-						this.battle.runEvent('Miss', target, pokemon, move);
+						if (!move.spreadHit) this.battle.attrLastMove('[miss]');
+						const missHandled = this.battle.runEvent('Miss', target, pokemon, move);
+						if (missHandled !== false) this.battle.add('-miss', pokemon, target);
 						break;
 					}
 				}
@@ -765,30 +819,51 @@ export class BattleActions {
 		}
 		if (move.struggleRecoil) {
 			const hpBeforeRecoil = pokemon.hp;
-			let recoilDamage;
-			if (this.dex.gen >= 5) { recoilDamage = this.battle.clampIntRange(Math.round(pokemon.baseMaxhp / 4), 1); } 
-			else { recoilDamage = this.battle.clampIntRange(this.battle.trunc(pokemon.maxhp / 4), 1); }
+			const recoilDamage = this.battle.clampIntRange(Math.round(pokemon.baseMaxhp / 4), 1);
 			this.battle.directDamage(recoilDamage, pokemon, pokemon, { id: 'strugglerecoil' } as Condition);
 			if (pokemon.hp <= pokemon.maxhp / 2 && hpBeforeRecoil > pokemon.maxhp / 2) { this.battle.runEvent('EmergencyExit', pokemon, pokemon); }
 		}
-		if (move.smartTarget) { targetsCopy = targets.slice(0); }
-		for (const [i, target] of targetsCopy.entries()) {
-			if (target && pokemon !== target) {
-				target.gotAttacked(move, moveDamage[i] as number | false | undefined, pokemon);
-				if (typeof moveDamage[i] === 'number') { target.timesAttacked += move.smartTarget ? 1 : hit - 1; }
+		if (move.smartTarget) {
+			// smartTargetLog has one entry per hit actually taken (like moveDamage), which can
+			// exceed targets.length (Triple Kick's 3 hits vs. 2 possible foes) - tally per Pokemon
+			// identity instead of assuming a 1:1 hit-to-target correspondence.
+			const timesHit = new Map<Pokemon, number>();
+			for (const [i, hitTarget] of smartTargetLog.entries()) {
+				if (hitTarget && pokemon !== hitTarget) {
+					hitTarget.gotAttacked(move, moveDamage[i] as number | false | undefined, pokemon);
+					if (typeof moveDamage[i] === 'number') { timesHit.set(hitTarget, (timesHit.get(hitTarget) || 0) + 1); }
+				}
+			}
+			for (const [hitTarget, count] of timesHit) { hitTarget.timesAttacked += count; }
+		} else {
+			for (const [i, target] of targetsCopy.entries()) {
+				if (target && pokemon !== target) {
+					target.gotAttacked(move, moveDamage[i] as number | false | undefined, pokemon);
+					if (typeof moveDamage[i] === 'number') { target.timesAttacked += hit - 1; }
+				}
 			}
 		}
 		if (move.ohko && !targets[0].hp) this.battle.add('-ohko');
 		if (!damage.some(val => !!val || val === 0)) return damage;
 		this.battle.eachEvent('Update');
-		this.afterMoveSecondaryEvent(targetsCopy.filter(val => !!val), pokemon, move);
+		this.afterMoveSecondaryEvent((move.smartTarget ? smartTargetLog : targetsCopy).filter(val => !!val), pokemon, move);
 		if (!(move.hasSheerForce && pokemon.hasAbility('sheerforce'))) {
-			for (const [i, d] of damage.entries()) { // There are no multihit spread moves, so it's safe to use move.totalDamage for multihit moves
-				// The previous check was for `move.multihit`, but that fails for Dragon Darts
-				const curDamage = targets.length === 1 ? move.totalDamage : d;
-				if (typeof curDamage === 'number' && targets[i].hp) {
-					const targetHPBeforeDamage = (targets[i].hurtThisTurn || 0) + curDamage;
-					if (targets[i].hp <= targets[i].maxhp / 2 && targetHPBeforeDamage > targets[i].maxhp / 2) { this.battle.runEvent('EmergencyExit', targets[i], pokemon); }
+			if (move.smartTarget) {
+				for (const [i, d] of damage.entries()) {
+					const hitTarget = smartTargetLog[i];
+					if (typeof d === 'number' && hitTarget?.hp) {
+						const targetHPBeforeDamage = (hitTarget.hurtThisTurn || 0) + d;
+						if (hitTarget.hp <= hitTarget.maxhp / 2 && targetHPBeforeDamage > hitTarget.maxhp / 2) { this.battle.runEvent('EmergencyExit', hitTarget, pokemon); }
+					}
+				}
+			} else {
+				for (const [i, d] of damage.entries()) { // There are no multihit spread moves, so it's safe to use move.totalDamage for multihit moves
+					// The previous check was for `move.multihit`, but that fails for Dragon Darts
+					const curDamage = targets.length === 1 ? move.totalDamage : d;
+					if (typeof curDamage === 'number' && targets[i].hp) {
+						const targetHPBeforeDamage = (targets[i].hurtThisTurn || 0) + curDamage;
+						if (targets[i].hp <= targets[i].maxhp / 2 && targetHPBeforeDamage > targets[i].maxhp / 2) { this.battle.runEvent('EmergencyExit', targets[i], pokemon); }
+					}
 				}
 			}
 		}
@@ -916,7 +991,7 @@ export class BattleActions {
 						continue;
 					}
 					const amount = target.baseMaxhp * moveData.heal[0] / moveData.heal[1];
-					const d = this.battle.heal((this.battle.gen < 5 ? Math.floor : Math.round)(amount), target, source, move);
+					const d = this.battle.heal(Math.round(amount), target, source, move);
 					if (!d && d !== 0) {
 						if (d !== null) {
 							this.battle.add('-fail', source);
@@ -963,7 +1038,7 @@ export class BattleActions {
 					didSomething = this.combineResults(didSomething, hitResult);
 				}
 				if (moveData.pseudoWeather) { // Room effects: wonderroom, trickroom, magicroom, inverseroom should be mutually exclusive
-					const roomTypes = ['wonderroom', 'trickroom', 'magicroom', 'inverseroom'];
+					const roomTypes = ['wonderroom', 'trickroom', 'magicroom', 'inverseroom', 'escaperoom', 'rageroom'];
 					if (roomTypes.includes(moveData.pseudoWeather)) { hitResult = this.battle.field.setRoom(moveData.pseudoWeather, source, move); } 
 					else { hitResult = this.battle.field.addPseudoWeather(moveData.pseudoWeather, source, move); }
 					didSomething = this.combineResults(didSomething, hitResult);
@@ -1036,9 +1111,7 @@ export class BattleActions {
 			const secondaries: Dex.SecondaryEffect[] = this.battle.runEvent('ModifySecondaries', target, source, moveData, moveData.secondaries.slice());
 			for (const secondary of secondaries) {
 				const secondaryRoll = this.battle.random(100);
-				// User stat boosts or target stat drops can possibly overflow if it goes beyond 256 in Gen 8 or prior
-				const secondaryOverflow = (secondary.boosts || secondary.self) && this.battle.gen <= 8;
-				if (typeof secondary.chance === 'undefined' || secondaryRoll < (secondaryOverflow ? secondary.chance % 256 : secondary.chance)) { this.moveHit(target, source, move, secondary, true, isSelf); }
+				if (typeof secondary.chance === 'undefined' || secondaryRoll < secondary.chance) { this.moveHit(target, source, move, secondary, true, isSelf); }
 			}
 		}
 	}
@@ -1141,7 +1214,7 @@ export class BattleActions {
 		}
 		if (isFusionMode) return calculateFusionDamage();
 		if(!target.runImmunity(move,!suppressMessages))return false;
-		if (move.ohko) return this.battle.gen === 3 ? target.hp : target.maxhp;
+		if (move.ohko) return target.maxhp;
 		if (move.damageCallback) return move.damageCallback.call(this.battle, source, target);
 		if (move.damage === 'level') { return source.level; }
 		else if (move.damage) { return move.damage; }
@@ -1151,8 +1224,10 @@ export class BattleActions {
 		if (!basePower) return basePower === 0 ? undefined : basePower;
 		basePower = this.battle.clampIntRange(basePower, 1);
 		let critMult;
+		// Dragon Cheer's contribution lives in source.boosts.crit itself now (kept in sync by
+		// Pokemon#syncDragonCheerCrit), not hardcoded here - it goes through the same crit system
+		// every other crit-boosting effect in the game uses.
 		let critRatio = (move.critRatio || 0) + (source.boosts.crit || 0);
-		if (source.m.dragoncheer) { critRatio += source.m.dragoncheer * (source.hasType('Dragon') ? 5 : 2); }
 		critRatio = this.battle.runEvent('ModifyCritRatio', source, target, move, critRatio);
 		critMult = [96, 64, 48, 24, 16, 12, 8, 6, 4, 3, 2, 1.5, 1.333, 1.2, 1];
 		const moveHit = target.getMoveHitData(move);
@@ -1300,7 +1375,10 @@ export class BattleActions {
 			baseDamage = this.battle.modify(baseDamage, totalMultiplier);
 		}
 		// types
-		const effectivenessChain: { kind: 'type' | 'flag' | 'special', label: string, defendingType: string, mod: number, effectLabel?: string, immune?: boolean }[] = [];
+		const effectivenessChain: {
+			kind: 'type' | 'flag' | 'special', label: string, defendingType: string, mod: number,
+			effectLabel?: string, immune?: boolean, rawMod?: number,
+		}[] = [];
 		let typeMod = target.runEffectiveness(move, effectivenessChain);
 		// -99 is the "fully immune - 0x overall" sentinel from runEffectiveness - skip the normal
 		// clamp, which would otherwise crush it down to -6 and lose the distinction entirely.
@@ -1314,12 +1392,19 @@ export class BattleActions {
 		const multiplier = isFullyImmune ? 0 : typeMod === 0 ? 1 : Math.pow(2, typeMod);
 		if (!suppressMessages) {
 			const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
-			const targetTypes = target.getTypes();
+			// Show whichever type the computation above actually used - the target's pre-Tera type
+			// when this hit ignored Tera (Teraform Blade, Magic), its current (possibly Tera) type otherwise.
+			const ignoresTera = !!(move as any).ignoresTera || !!move.flags?.magic;
+			const targetTypes = ignoresTera ? target.getTypes(false, true) : target.getTypes();
 			const header = [
 				move.name, move.type, move.type2 || '', move.category, moveFlags.join(','),
 				target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', typeMod,
+				target.terastallized ? '1' : '0',
 			].join('~');
-			const entries = effectivenessChain.map(e => [e.kind, e.label, e.defendingType, e.mod, e.effectLabel || '', e.immune ? '1' : ''].join('~')).join(';');
+			const entries = effectivenessChain.map(e => [
+				e.kind, e.label, e.defendingType, e.mod, e.effectLabel || '', e.immune ? '1' : '',
+				e.rawMod !== undefined ? e.rawMod : '',
+			].join('~')).join(';');
 			const chainKwarg = ['[chain] ' + header + '##' + entries];
 			if (isFullyImmune) { this.battle.add('-resisted', target, "It's immune...", ...chainKwarg); } 
 			else if (multiplier > 1) {
@@ -1344,7 +1429,7 @@ export class BattleActions {
 		if (typeMod && multiplier !== 0) { baseDamage = tr(baseDamage * multiplier); }
 		else if (isFullyImmune) { baseDamage = 0; }
 		if (isCrit && !suppressMessages) this.battle.add('-crit', target);
-		if (pokemon.status === 'brn' && move.category === 'Physical' && !pokemon.hasAbility('guts')) { if (this.battle.gen < 6 || move.id !== 'facade') { baseDamage = this.battle.modify(baseDamage, 0.5); } }
+		if (pokemon.status === 'brn' && move.category === 'Physical' && !pokemon.hasAbility('guts')) { if (move.id !== 'facade') { baseDamage = this.battle.modify(baseDamage, 0.5); } }
 		// Final modifier. Modifiers that modify damage after min damage check, such as Life Orb.
 		baseDamage = this.battle.runEvent('ModifyDamage', pokemon, target, move, baseDamage);
 		const pierced = target.getMoveHitData(move).pierced;
@@ -1374,34 +1459,21 @@ export class BattleActions {
 		return Math.max(1, damage);
 	}
 	// #region MEGA EVOLUTION
-	canMegaEvo(pokemon: Pokemon) {
-		const species = pokemon.baseSpecies;
-		const altForme = species.otherFormes && this.dex.species.get(species.otherFormes[0]);
-		const item = pokemon.getItem();
-		// Mega Rayquaza
-		if ((this.battle.gen <= 7 || this.battle.ruleTable.has('+pokemontag:past') || this.battle.ruleTable.has('+pokemontag:future')) && altForme?.isMega && altForme?.requiredMove && pokemon.baseMoves.includes(toID(altForme.requiredMove))) { return altForme.name; }
-		return null;
-	}
 	// canUltraBurst is no longer surfaced to the player as a choice — it's used
-	// internally by the necrozma light-charge condition (data/conditions.ts) to check eligibility 
+	// internally by Pokemon#tryLightCharge to check eligibility once Light Charge maxes out.
+	// No item requirement: Light Charge replaced Ultranecrozium Z as the trigger.
 	canUltraBurst(pokemon: Pokemon) {
 		if (['Necrozma', 'Necrozma-Dawn-Wings', 'Necrozma-Dusk-Mane'].includes(pokemon.baseSpecies.name)) { return "Necrozma-Ultra"; }
 		return null;
-	}
-	runMegaEvo(pokemon: Pokemon) {
-		const speciesid = pokemon.canMegaEvo;
-		if (!speciesid) return false;
-		pokemon.formeChange(speciesid, pokemon.getItem(), true);
-		// Limit one mega evolution
-		for (const ally of pokemon.side.pokemon) { ally.canMegaEvo = false; }
-		this.battle.runEvent('AfterMega', pokemon);
-		return true;
 	}
 	// Triggered automatically by Pokemon#tryLightCharge, when necrozma is hit by 3 light moves over a battle
 	runUltraBurst(pokemon: Pokemon) {
 		const speciesid = this.canUltraBurst(pokemon);
 		if (!speciesid) return false;
-		pokemon.formeChange(speciesid, pokemon.getItem(), true);
+		// Flavor text still comes from the Ultranecrozium Z text entries, but the mon need not
+		// actually hold the item anymore - pokemon.getItem() would give an empty item and a
+		// broken "[from] item: " tag whenever it isn't held.
+		pokemon.formeChange(speciesid, this.dex.items.get('ultranecroziumz'), true);
 		this.battle.runEvent('AfterMega', pokemon);
 		return true;
 	}
@@ -1416,6 +1488,7 @@ export class BattleActions {
 	 * keyed off megaEvoOriginalSpecies/megaEvoLetter.
 	 */
 	megaLetterTarget(pokemon: Pokemon, letter: 'X' | 'Y' | 'Z' | 'A' | 'Q'): string | null {
+		if (pokemon.terastallized) return null;
 		const species = pokemon.baseSpecies;
 		const item = pokemon.getItem();
 		const targetName = item.megaStone?.[species.baseSpecies];
@@ -1467,7 +1540,6 @@ export class BattleActions {
 		p.megaEvoLetter = null;
 	}
 	canTerastallize(pokemon: Pokemon) {
-		if (pokemon.canMegaEvo || this.dex.gen !== 9) { return null; }
 		return pokemon.teraType;
 	}
 	terastallize(pokemon: Pokemon) {
@@ -1498,6 +1570,7 @@ export class BattleActions {
 		pokemon.terastallized = type;
 		// Reset Tera Shell type tracking when Terastallizing
 		if (pokemon.teraShellUsedTypes) {pokemon.teraShellUsedTypes = []; }
+		pokemon.teraShellAddedType = undefined;
 		pokemon.addedType = '';
 		pokemon.knownType = true;
 		pokemon.apparentType = type;
@@ -1511,7 +1584,26 @@ export class BattleActions {
 			pokemon.baseSpecies = pokemon.species;
 			pokemon.details = pokemon.getUpdatedDetails();
 		}
+		// Mega + Stellar-Tera combo formes (e.g. Glimmora-Mega-X-Stellar, Baxcalibur-Mega-Q/Y-Stellar):
+		// if currently Mega Evolved, check whether this exact Tera type unlocks a dedicated combo
+		// forme, and transform into it. unterastallize() reverts back to the plain Mega forme,
+		// since teraOriginalSpecies was snapshotted above, before this runs.
+		if ((pokemon as any).megaEvoOriginalSpecies) {
+			const comboForme = `${pokemon.species.forme}-${type}`;
+			const comboSpecies = this.dex.species.all().find(
+				s => s.baseSpecies === pokemon.species.baseSpecies && s.forme === comboForme
+			);
+			if (comboSpecies?.exists) {
+				// A real (Status-typed) source here - rather than null - is what actually makes
+				// formeChange() emit a visible -formechange line instead of staying silent; the
+				// client's battle-text-parser.ts then supplies the flavor text generically for any
+				// "...mega...stellar" species id (see megastellarcombo in data/text/default.ts).
+				const comboEffect = { effectType: 'Status', id: 'stellarmegaforme', name: 'Stellar Tera' } as Effect;
+				pokemon.formeChange(comboSpecies.id, comboEffect, true);
+			}
+		}
 		this.battle.runEvent('AfterTerastallization', pokemon);
+		if (pokemon.m.dragoncheer) pokemon.syncDragonCheerCrit();
 	}
 	unterastallize(pokemon: Pokemon) {
 		if (!pokemon.terastallized) return;
@@ -1527,6 +1619,7 @@ export class BattleActions {
 		const origSpecies = (pokemon as any).teraOriginalSpecies as string | undefined;
 		if (origSpecies && origSpecies !== pokemon.species.id) { pokemon.formeChange(origSpecies, null, true); }
 		(pokemon as any).teraOriginalSpecies = undefined;
+		if (pokemon.m.dragoncheer) pokemon.syncDragonCheerCrit();
 	}
 	/**
 	 * Guard Action: a standalone battle action, separate from the moveset, that runs
@@ -1549,12 +1642,31 @@ export class BattleActions {
 	 * @param pokemon - The Pokemon using its Guard Action
 	 */
 	useGuardAction(pokemon: Pokemon) {
-		const guardMove = pokemon.getGuardActionMove();
-		if (!guardMove) {
+		const guardMoveData = pokemon.getGuardActionMove();
+		if (!guardMoveData) {
 			this.battle.debug('Guard Action move not found');
 			return;
 		}
-		this.useMove(guardMove, pokemon, { sourceEffect: null });
+		// Guard Action normally calls useMove() directly, skipping runMove() and with it the
+		// 'BeforeMove' event - the same event sleep/freeze/paralysis/fear/flinch all hook to
+		// immobilize a Pokemon, so Guard Action ignored all of them. Run that check here too,
+		// mirroring runMove's own handling of a failed BeforeMove (no cooldown is spent, since
+		// the Pokemon never actually acted).
+		const guardMove = this.dex.getActiveMove(guardMoveData);
+		this.battle.setActiveMove(guardMove, pokemon, pokemon);
+		const willTryMove = this.battle.runEvent('BeforeMove', pokemon, pokemon, guardMove);
+		if (!willTryMove) {
+			this.battle.runEvent('MoveAborted', pokemon, pokemon, guardMove);
+			this.battle.clearActiveMove(true);
+			pokemon.moveThisTurnResult = willTryMove;
+			return;
+		}
+		pokemon.usingGuardAction = true;
+		try {
+			this.useMove(guardMove, pokemon, { sourceEffect: null });
+		} finally {
+			pokemon.usingGuardAction = false;
+		}
 		// Cooldown comes from the move itself; default to 2 if unset for safety.
 		pokemon.guardActionCooldown = guardMove.guardActionCD ?? 2;
 		this.battle.add('-message', `${pokemon.name} used ${guardMove.name}!`);

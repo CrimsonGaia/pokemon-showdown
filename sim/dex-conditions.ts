@@ -29,7 +29,7 @@ export interface EventMethods {
 	onAfterMoveSelf?: CommonHandlers['VoidSourceMove'];
 	onAttract?: (this: Battle, target: Pokemon, source: Pokemon) => void;
 	onAccuracy?: (this: Battle, accuracy: number, target: Pokemon, source: Pokemon, move: ActiveMove) => number | boolean | null | void;
-	onMiss?: (this: Battle, target: Pokemon, source: Pokemon, move: ActiveMove) => void;
+	onMiss?: (this: Battle, target: Pokemon, source: Pokemon, move: ActiveMove) => boolean | void;
 	onBasePower?: CommonHandlers['ModifierSourceMove'];
 	onBeforeFaint?: (this: Battle, pokemon: Pokemon, effect: Effect) => void;
 	onBeforeMove?: CommonHandlers['VoidSourceMove'];
@@ -388,6 +388,7 @@ export interface EventMethods {
 	onAllyModifyAtkPriority?: number;
 	onAllyModifySpAPriority?: number;
 	onAllyModifySpDPriority?: number;
+	onAllyTryHitPriority?: number;
 	onAttractPriority?: number;
 	onBasePowerPriority?: number;
 	onBeforeMovePriority?: number;

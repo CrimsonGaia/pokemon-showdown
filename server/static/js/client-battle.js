@@ -321,12 +321,21 @@
 			if (this.battle.ended) {
 				var replayDownloadButton = '<span style="float:right;"><a href="//' + Config.routes.replays + '/download" class="button replayDownloadButton"><i class="fa fa-download"></i> Download replay</a><br /><br /><button class="button" name="saveReplay"><i class="fa fa-upload"></i> Upload and share replay</button></span>';
 				// battle has ended
-								if (this.side) {
-					// was a player
+					if (this.side) { // was a player
 					this.closeNotification('choice');
-					var runbackButtons = this.mySeat ?
-						' <button class="button" name="runback" value="3"><strong>Runback</strong><br /><small>(best-of-3)</small></button>' +
-						' <button class="button" name="runback" value="5"><strong>Runback</strong><br /><small>(best-of-5)</small></button>' : '';
+					var runbackButtons = '';
+					if (this.mySeat) {
+						var curTestBestOf = this.testBattleBestOf || Storage.prefs('testBattleBestOf') || 1;
+						var nextTestBestOf = curTestBestOf === 1 ? 3 : (curTestBestOf === 3 ? 5 : null);
+						if (nextTestBestOf) {
+							runbackButtons = ' <button class="button" name="runback" value="' + nextTestBestOf + '"><strong>Runback</strong><br /><small>(best-of-' + nextTestBestOf + ')</small></button>';
+						}
+					} else if (this.battle && this.battle.bestOf) {
+						var nextBestOf = this.battle.bestOf === 1 ? 3 : (this.battle.bestOf === 3 ? 5 : null);
+						if (nextBestOf) {
+							runbackButtons = ' <button class="button" name="requestrunback" value="' + nextBestOf + '"><strong>Runback</strong><br /><small>(best-of-' + nextBestOf + ')</small></button>';
+						}
+					}
 					this.$controls.html('<div class="controls"><p>' + replayDownloadButton + '<button class="button" name="instantReplay"><i class="fa fa-undo"></i><br />Instant replay</button></p><p><button class="button" name="closeAndMainMenu"><strong>Main menu</strong><br /><small>(closes this battle)</small></button> <button class="button" name="closeAndRematch"><strong>Rematch</strong><br /><small>(closes this battle)</small></button>' + runbackButtons + '</p></div>');
 				} else { this.$controls.html('<div class="controls"><p>' + replayDownloadButton + '<button class="button" name="instantReplay"><i class="fa fa-undo"></i><br />Instant replay</button></p>' + switchViewpointButton + '</div>'); }
 			} else if (this.side) {
@@ -505,7 +514,9 @@
 			var d = this.getTeraChargeDisplay(rawCur, rawMax);
 			var mySide = this.battle && this.battle.mySide;
 			var alreadyTera = !!(mySide && mySide.pokemon && mySide.pokemon.some(function (p) { return !!p.terastallized; }));
-			var tooltipArgs = 'teracharge|' + rawCur + '|' + rawMax + (alreadyTera ? '|1' : '');
+			var tooltipArgs = 'teracharge|' + rawCur + '|' + rawMax + '|' + (alreadyTera ? '1' : '0') +
+				'|' + (this.canTerastallize || '') + '|' + (this.curActiveTeamIndex != null ? this.curActiveTeamIndex : '') +
+				'|' + (this.canTeraEmpower ? '1' : '0');
 			return '' +
 				'<button class="button terachargebutton has-tooltip" type="button" name="teracharge" ' +
 				'data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '" ' +
@@ -522,7 +533,7 @@
 					// Foreground content
 					'<span class="teracharge-left" style="position:relative;z-index:2;float:left;margin-right:-40px">' + d.cur + '</span>' +
 					'<span class="teracharge-text" style="position:relative;z-index:2;display:block;text-align:right; padding-right: 4px;">Tera</span>' +
-					'<span class="teracharge-typeicon" style="position:absolute;z-index:2;right:6px;top:50%;transform:translateY(-50%);display:none">' +
+					'<span class="teracharge-typeicon" style="position:absolute;z-index:2;left:6px;right:auto;top:50%;transform:translateY(-50%);display:none">' +
 					'<img class="teracharge-typeicon-img" alt="" style="height:25px;width:25px;margin-top:9px;" />' +
 					'</span>' +
 				'</button>';
@@ -542,7 +553,7 @@
 			if (!st) return '';
 			var letter = this.canMegaEvoLetter;
 			var cur = Math.max(0, Math.min(100, Math.round(st.cur / (st.max || 100) * 100)));
-			var tooltipArgs = 'megacharge|' + st.cur + '|' + st.max;
+			var tooltipArgs = 'megacharge|' + st.cur + '|' + st.max + '|' + (this.curActiveTeamIndex != null ? this.curActiveTeamIndex : '');
 			return '' +
 				'<button class="button megachargebutton has-tooltip" type="button" name="megacharge" ' +
 				'data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '" ' +
@@ -571,7 +582,7 @@
 			if (!isFull) this.megaEvoArmedIndex = null; // can't stay armed if charge dropped below full
 			$btn.toggleClass('megacharge-armed', this.megaEvoArmedIndex === this.getCurrentChoiceIndex());
 			$btn.attr('aria-label', 'Mega Charge: ' + st.cur + '/' + st.max + (isFull ? ' (click to Mega Evolve)' : ''));
-			$btn.attr('data-tooltip', 'megacharge|' + st.cur + '|' + st.max);
+			$btn.attr('data-tooltip', 'megacharge|' + st.cur + '|' + st.max + '|' + (this.curActiveTeamIndex != null ? this.curActiveTeamIndex : ''));
 		},
 		getCurrentChoiceIndex: function () {
 			return (this.choice && this.choice.choices) ? this.choice.choices.length : 0;
@@ -763,13 +774,17 @@
 			if (!$btn.length) return;
 			// what is currently shown (rounded, because cache may be float mid-animation)
 			var shownCur = (this._teraChargeDisplayCur == null) ? null : Math.round(this._teraChargeDisplayCur);
-			// If any of *your* Pokémon is currently terastallized (field OR back), you cannot arm Tera again.
+			// If any of *your* Pokémon is currently terastallized (field OR back), you cannot arm Tera again -
+			// but Tera Empower never actually Terastallizes its user, so it stays available for a different,
+			// not-yet-terastallized Pokémon with charge to spare even while alreadyTera is true.
 			var mySide = this.battle && this.battle.mySide;
 			var alreadyTera = !!(mySide && mySide.pokemon && mySide.pokemon.some(function (p) { return !!p.terastallized; }));
-			if (alreadyTera) {
-				this.terastallizeArmedIndex = null;
+			var canEmpowerNow = !!(this.canTeraEmpower && rawCur < rawMax && rawCur >= 10);
+			if (alreadyTera) { this.terastallizeArmedIndex = null; }
+			if (alreadyTera && !canEmpowerNow) {
 				$btn.attr('aria-label', 'Tera is already active (only one Pokémon may be Terastallized at a time).');
-				$btn.attr('data-tooltip', 'teracharge|' + rawCur + '|' + rawMax + '|1');
+				$btn.attr('data-tooltip', 'teracharge|' + rawCur + '|' + rawMax + '|1|' + (this.canTerastallize || '') +
+					'|' + (this.curActiveTeamIndex != null ? this.curActiveTeamIndex : '') + '|' + (this.canTeraEmpower ? '1' : '0'));
 				$btn.addClass('teracharge-disabled');
 				$btn.find('.teracharge-typeicon').hide();
 				if (this._teraChargeDisplayCur == null || this._teraChargeDisplayMax == null) {
@@ -796,10 +811,14 @@
 				$btn.find('.teracharge-left').text(shownCur);
 				}
 				return;
-			} else { $btn.removeClass('teracharge-disabled'); }
-			// Normal (not already tera)
-			$btn.attr('aria-label', 'Tera Charge: ' + cur + '/' + max);
-			$btn.attr('data-tooltip', 'teracharge|' + rawCur + '|' + rawMax);
+			}
+			$btn.removeClass('teracharge-disabled');
+			// Normal (not already tera), or alreadyTera but Empower is still usable
+			$btn.attr('aria-label', alreadyTera ?
+				'Tera Charge: ' + cur + '/' + max + ' (Terastallize unavailable - another Pokémon already is - but Tera Empower still works)' :
+				'Tera Charge: ' + cur + '/' + max);
+			$btn.attr('data-tooltip', 'teracharge|' + rawCur + '|' + rawMax + '|' + (alreadyTera ? '1' : '0') + '|' + (this.canTerastallize || '') +
+				'|' + (this.curActiveTeamIndex != null ? this.curActiveTeamIndex : '') + '|' + (this.canTeraEmpower ? '1' : '0'));
 			if (this._teraChargeDisplayCur == null || this._teraChargeDisplayMax == null) {
 				this._teraChargeDisplayCur = cur;
 				this._teraChargeDisplayMax = max;
@@ -844,34 +863,44 @@
 			var teraType = this.canTerastallize;
 			var isTeraArmed = (this.terastallizeArmedIndex === choiceIndex);
 			var isEmpowerArmed = (this.teraEmpowerArmedIndex === choiceIndex);
+			var typeColor = {
+				Normal:'#A8A878', Fire:'#F08030', Water:'#6890F0', Electric:'#F8D030', Grass:'#78C850',
+				Ice:'#98D8D8', Fighting:'#C03028', Poison:'#A040A0', Ground:'#E0C068',
+				Flying:'#A890F0', Psychic:'#F85888', Bug:'#A8B820', Rock:'#B8A038',
+				Ghost:'#705898', Dragon:'#7038F8', Dark:'#705848', Steel:'#B8B8D0', Fairy:'#EE99AC'
+			};
 			// Reset visuals every time
 			$fill.css({background: '', 'background-color': ''});
 			$iconWrap.hide();
-			if (isEmpowerArmed && !isTeraArmed) {
-				$fill.css({
-					'background-color': '#c0392b'
-				});
-				$iconWrap.hide();
+			$btn.find('.teracharge-left').show();
+			if (isEmpowerArmed && !isTeraArmed && teraType) {
+				// Empowering engages the same type-tinted/rainbow fill as a full Terastallize -
+				// just confined to however much of the bar is actually filled right now.
+				if (teraType === 'Stellar') {
+					$fill.css({
+						background: 'linear-gradient(90deg,#ff0000,#ff7f00,#ffff00,#00ff00,#00ffff,#0000ff,#8b00ff)',
+						'background-color': ''
+					});
+				} else {
+					$fill.css({'background-color': typeColor[teraType] || '#888'});
+				}
+				$btn.find('.teracharge-left').hide();
+				$iconWrap.show();
+				$iconImg.attr('src', 'https://indigostarstorm.com/sprites/types/Tera' + teraType + '.png');
 				$btn.attr('title', 'Tera Empower armed');
 			}
 			if (isTeraArmed && teraType) {  // shows icon when armed, also change color if bar is full
-				if (rawCur >= rawMax) { 
+				if (rawCur >= rawMax) {
 					if (teraType === 'Stellar') {
 						$fill.css({
 							background: 'linear-gradient(90deg,#ff0000,#ff7f00,#ffff00,#00ff00,#00ffff,#0000ff,#8b00ff)',
 							'background-color': ''
 						});
 					} else {
-						var typeColor = {
-							Normal:'#A8A878', Fire:'#F08030', Water:'#6890F0', Electric:'#F8D030', Grass:'#78C850',
-							Ice:'#98D8D8', Fighting:'#C03028', Poison:'#A040A0', Ground:'#E0C068',
-							Flying:'#A890F0', Psychic:'#F85888', Bug:'#A8B820', Rock:'#B8A038',
-							Ghost:'#705898', Dragon:'#7038F8', Dark:'#705848', Steel:'#B8B8D0', Fairy:'#EE99AC'
-						};
-						var c = typeColor[teraType] || '#888';
-						$fill.css({'background-color': c});
+						$fill.css({'background-color': typeColor[teraType] || '#888'});
 					}
 				}
+				$btn.find('.teracharge-left').hide();
 				$iconWrap.show();
 				$iconImg.attr('src', 'https://indigostarstorm.com/sprites/types/Tera' + teraType + '.png');
 			}
@@ -992,18 +1021,29 @@
 			this.canTerastallize = canTerastallize;
 			var canTeraEmpower = !!curActive.canTeraEmpower;
 			this.canTeraEmpower = canTeraEmpower;
+			this.curActiveTeamIndex = pos;
 			var guardHTML = this.getGuardHTML(curActive, pos);
-			var guardActivePos = this.battle.mySide.n > 1 ? pos + this.battle.pokemonControlled : pos;
-			var guardLivePokemon = this.battle.nearSide.active[guardActivePos];
-			if (guardLivePokemon) {
-				if (curActive.guardAction) {
-					guardLivePokemon.guardActionMoveId = curActive.guardAction.id;
-					guardLivePokemon.guardActionCur = curActive.guardAction.cur;
-					guardLivePokemon.guardActionMax = curActive.guardAction.max;
-				} else {
-					guardLivePokemon.guardActionMoveId = '';
-					guardLivePokemon.guardActionCur = 0;
-					guardLivePokemon.guardActionMax = 0;
+			// Populate every one of the player's own active Pokemon here, not just the one at `pos` -
+			// this.request.active already carries real (not hidden) Guard Action data for the whole
+			// side at once, but this used to only get copied onto whichever Pokemon's choice screen
+			// was currently being rendered. That left every other active Pokemon's guardActionMax at
+			// its default 0 (hiding their cooldown badge in the hover tooltip) until the choice UI
+			// happened to cycle around to asking for their move specifically.
+			if (this.request && this.request.active) {
+				for (var guardPos = 0; guardPos < this.request.active.length; guardPos++) {
+					var guardActiveReq = this.request.active[guardPos];
+					var guardSlotPos = this.battle.mySide.n > 1 ? guardPos + this.battle.pokemonControlled : guardPos;
+					var guardSlotPokemon = this.battle.nearSide.active[guardSlotPos];
+					if (!guardSlotPokemon || !guardActiveReq) continue;
+					if (guardActiveReq.guardAction) {
+						guardSlotPokemon.guardActionMoveId = guardActiveReq.guardAction.id;
+						guardSlotPokemon.guardActionCur = guardActiveReq.guardAction.cur;
+						guardSlotPokemon.guardActionMax = guardActiveReq.guardAction.max;
+					} else {
+						guardSlotPokemon.guardActionMoveId = '';
+						guardSlotPokemon.guardActionCur = 0;
+						guardSlotPokemon.guardActionMax = 0;
+					}
 				}
 			}
 			this.finalDecisionMove = curActive.maybeDisabled || false;
@@ -1076,9 +1116,22 @@
 			var movebuttons = '';
 			var activePos2 = this.battle.mySide.n > 1 ? pos + this.battle.pokemonControlled : pos;
 			var typeValueTracker = new ModifiableValue(this.battle, this.battle.nearSide.active[activePos2], this.battle.myPokemon[pos]);
+			// Mega+Stellar combo formes (Glimmora/Baxcalibur) rename a move when Terastallized into Stellar -
+			// preview that swap live in the move menu while Tera is armed, and revert if disarmed before submitting.
+			var stellarComboMoves = { Glimmora: ['teracannon', 'meteorbeam'], Baxcalibur: ['terasever', 'glaiverush'] };
+			var curFormeSpecies = this.battle.dex.species.get(switchables[pos].speciesForme);
+			var comboPair = (/^Mega(-[A-Z])?$/.test(curFormeSpecies.forme || '') && canTerastallize === 'Stellar') ?
+				stellarComboMoves[curFormeSpecies.baseSpecies] : null;
+			var comboArmed = !!(comboPair && this.terastallizeArmedIndex === pos);
+			// Tera Blast's own type is just a placeholder (Banal) until the user is actually
+			// Terastallized or Tera-Empowered, at which point it becomes their Tera type (see
+			// terablast's onModifyType in data/moves.ts) - preview that live while either is armed
+			// for this choice slot, same as the Mega+Stellar combo move swap above.
+			var teraArmedForThisSlot = (this.terastallizeArmedIndex === pos) || (this.teraEmpowerArmedIndex === pos);
 			for (var m = 0; m < curActive.moves.length; m++) {
 				var moveData = curActive.moves[m];
 				var move = this.battle.dex.moves.get(moveData.move);
+				if (comboArmed && move.id === comboPair[1]) { move = this.battle.dex.moves.get(comboPair[0]); }
 				var name = move.name;
 				var pp = moveData.pp + '/' + moveData.maxpp;
 				if (!moveData.maxpp) pp = '&ndash;';
@@ -1086,14 +1139,21 @@
 				if (move.id === 'Recharge') move.type = '&ndash;';
 				if (name.substr(0, 12) === 'Hidden Power') name = 'Hidden Power';
 				var moveType = this.tooltips.getMoveType(move, typeValueTracker)[0];
+				var teraPreviewTypeName = '';
+				if (teraArmedForThisSlot && move.id === 'terablast' && canTerastallize) {
+					var teraPreviewType = this.battle.dex.types.get(canTerastallize);
+					if (teraPreviewType.exists) { moveType = teraPreviewType.name; teraPreviewTypeName = teraPreviewType.name; }
+				}
 				var moveType2 = move.type2 || null;
-				var tooltipArgs = 'move|' + moveData.move + '|' + pos;
+				// 4th slot (gmax move) is unused at this call site - left empty so the 5th (preview
+				// Tera type, read by showMoveTooltip) lines up with the tooltip's positional parsing.
+				var tooltipArgs = 'move|' + move.name + '|' + pos + '|' + '' + '|' + teraPreviewTypeName;
 				var dualStyle = moveType2 ? this.getDualTypeStyle(moveType, moveType2) : null;
 				var typeClass = 'type-' + moveType + (dualStyle ? ' dual-type' : '');
 				var styleAttr = dualStyle ? ' style="' + dualStyle.buttonStyle + '"' : '';
-				if (moveData.disabled) { movebuttons += '<button disabled class="movebutton has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; } 
+				if (moveData.disabled) { movebuttons += '<button disabled class="movebutton has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; }
 				else {
-					movebuttons += '<button class="movebutton ' + typeClass + ' has-tooltip"' + styleAttr + ' name="chooseMove" value="' + (m + 1) + '" data-move="' + BattleLog.escapeHTML(moveData.move) + '" data-target="' + BattleLog.escapeHTML(moveData.target) + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">';
+					movebuttons += '<button class="movebutton ' + typeClass + ' has-tooltip"' + styleAttr + ' name="chooseMove" value="' + (m + 1) + '" data-move="' + BattleLog.escapeHTML(move.name) + '" data-target="' + BattleLog.escapeHTML(moveData.target) + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">';
 					hasMoves = true;
 				}
 				var smallStyle = dualStyle ? ' style="' + dualStyle.textStyle + '"' : '';
@@ -1590,7 +1650,8 @@
 			this.close();
 			app.focusRoom('');
 		},
-		runback: function (value) { app.send('/runback ' + value); },
+		runback: function (value) { app.send('/runback ' + value); this.testBattleBestOf = Number(value); },
+		requestrunback: function (value) { app.send('/requestrunback ' + value); },
 		closeAndRematch: function () {
 			app.once('response:fullformat', function (data) {
 				app.rooms[''].requestNotifications();
@@ -1628,7 +1689,12 @@
 			var target = 'normal';
 			var moveId = '';
 			if (el && el.getAttribute) {
-				target = el.getAttribute('data-target') || 'normal';
+				// A locked move (continuing a charge move like Sky Drop/Abduct/Hold Down, or
+				// Outrage-style thrashing) has no 'target' in its request data at all, which
+				// renders as data-target="" here - that must NOT fall back to 'normal', or it
+				// wrongly triggers the doubles target-picker below for a move the server already
+				// isn't expecting a target for, and the resulting choice gets rejected.
+				target = el.getAttribute('data-target') || '';
 				moveId = toID(el.getAttribute('data-move') || '');
 			}
 			var choosableTargets = { normal: 1, any: 1, adjacentAlly: 1, adjacentAllyOrSelf: 1, adjacentFoe: 1 };

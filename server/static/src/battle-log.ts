@@ -832,9 +832,38 @@ export class BattleLog {
 	parseLogMessage(message: string): [string, string] {
 		const messages = message.split('\n').map(line => {
 			line = BattleLog.escapeHTML(line);
-			line = line.replace(/\*\*(.*)\*\*/, '<strong>$1</strong>');
-			line = line.replace(/\|\|([^|]*)\|\|([^|]*)\|\|/, '<abbr title="$1">$2</abbr>');
-			line = line.replace(/\u00A7eff\|([^\u00A7]*)\u00A7([^\u00A7]*)\u00A7/, '<span class="has-tooltip" style="text-decoration:underline dotted;cursor:help;" data-tooltip="effectiveness|$1">$2</span>');
+			// The effectiveness-chain marker's payload is a bunch of ~-delimited fields (see
+			// showEffectivenessTooltip) - an empty field between two of them (e.g. a move with
+			// no secondary type) produces a literal ~~, which looks exactly like the ~~text~~
+			// strikethrough marker below and would otherwise get eaten by that regex,
+			// shifting every field after it out of alignment. Extract and format the eff
+			// marker FIRST, applying markdown conversions only to its own visible text, so the
+			// raw payload is gone from the line before the plain regexes ever see it.
+			const effMatch = line.match(/\u00A7eff\|([^\u00A7]*)\u00A7([^\u00A7]*)\u00A7/);
+			// [explain]'s marker (see battle-text-parser.ts's '-message' case) - a plain hover
+			// explanation for one message, unrelated to the effectiveness breakdown above but
+			// using the same \u00A7-delimited (not '|', not HTML) trick so it survives escapeHTML and
+			// the wire protocol's own pipe-splitting.
+			const explMatch = line.match(/\u00A7expl\u00A7([^\u00A7]*)\u00A7([^\u00A7]*)\u00A7/);
+			if (effMatch) {
+				let text = effMatch[2];
+				text = text.replace(/\*\*(.*)\*\*/, '<strong>$1</strong>');
+				text = text.replace(/~~(.*?)~~/, '<s>$1</s>');
+				text = text.replace(/\|\|([^|]*)\|\|([^|]*)\|\|/, '<abbr title="$1" style="cursor:help;">$2</abbr>');
+				// Marks the highest/lowest effectiveness tiers (see battle-text-parser.ts) so they
+				// stand out 2pt larger than the otherwise-uniform effectiveness text size.
+				text = text.replace(/\^\^(.*?)\^\^/, '<span style="font-size:calc(1em + 2pt)">$1</span>');
+				const replacement = `<span class="has-tooltip" style="text-decoration:underline dotted;cursor:help;" data-tooltip="effectiveness|${effMatch[1]}">${text}</span>`;
+				line = line.slice(0, effMatch.index) + replacement + line.slice(effMatch.index! + effMatch[0].length);
+			} else if (explMatch) {
+				const replacement = `<abbr title="${explMatch[1]}" style="cursor:help;">${explMatch[2]}</abbr>`;
+				line = line.slice(0, explMatch.index) + replacement + line.slice(explMatch.index! + explMatch[0].length);
+			} else {
+				line = line.replace(/\*\*(.*)\*\*/, '<strong>$1</strong>');
+				line = line.replace(/~~(.*?)~~/, '<s>$1</s>');
+				line = line.replace(/\|\|([^|]*)\|\|([^|]*)\|\|/, '<abbr title="$1" style="cursor:help;">$2</abbr>');
+				line = line.replace(/\^\^(.*?)\^\^/, '<span style="font-size:calc(1em + 2pt)">$1</span>');
+			}
 			if (line.startsWith('  ')) line = '<small>' + line.trim() + '</small>';
 			return line;
 		});
@@ -953,6 +982,154 @@ export class BattleLog {
 		str = str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 		if (jsEscapeToo) str = str.replace(/\\/g, '\\\\').replace(/'/g, '\\\'');
 		return str;
+	}
+	// Used by battle-tooltips.ts's showEffectivenessTooltip to build its per-matchup captions -
+	// lives here (rather than as a local helper there) purely so it's next to escapeHTML and the
+	// other small static string utilities other files already reach through BattleLog for.
+	static readonly EFFECTIVENESS_MOVE_QUIRK_CAPTIONS: Record<string, string> = {
+		freezedry: "Freeze-Dry is super effective against Water",
+		gigatonhammer: "Gigaton Hammer is super effective against Steel",
+		kinesis: "Kinesis is super effective against Steel",
+		rootburst: "Root Burst is super effective against Steel",
+		magnetbomb: "Magnet Bomb is super effective against Electric",
+		scald: "Scald is super effective against Ice",
+		shortcircuit: "Short Circuit is super effective against Electric",
+		mudslide: "Mudslide is super effective against Grass",
+		saltcure: "Salt Cure is super effective against Ghost",
+		behemothbash: "Behemoth Bash ignores the Steel type's Steel resistance",
+		skyuppercut: "Sky Uppercut ignores the Flying type's Fighting resistance",
+		corrosiveshot: "Corrosive Shot ignores the Steel type's Poison immunity",
+		thousandarrows: "Thousand Arrows ignores the Flying type's Ground immunity",
+		bitterextract: "Bitter Extract ignores all type resistances (but not immunities)",
+		sourextract: "Sour Extract ignores immunities (but not resistances)",
+	};
+	static readonly EFFECTIVENESS_FIELD_STYLES: Record<string, [string, string]> = {
+		'Sunny Day': ['#e2861f', '#8a4e0a'], 'Delta Stream': ['#2f9bd9', '#155f85'],
+		'Inverse Room': ['#5b57d9', '#3630a3'], 'Fairy Lock': ['#b569d1', '#7a2f96'],
+		'Tar Shot': ['#8a5a3c', '#5c3a24'],
+	};
+	static readonly EFFECTIVENESS_FIELD_CAPTIONS: Record<string, string> = {
+		'Sunny Day': "Harsh sunlight makes Steel and Ice types weak to slicing moves",
+		'Delta Stream': "The mysterious strong winds weakened the attack!",
+		'Inverse Room': "Inverse Room flips type-based weaknesses and resistances! Immunities are unaffected.",
+		'Fairy Lock': "Fairy Lock strips Dark, Dragon, and Ghost's resistances and immunities on the trapped side",
+		'Tar Shot': "Tar Shot leaves this Pokémon one tier weaker to Fire",
+	};
+	static readonly EFFECTIVENESS_GROUND_FORCED_CAPTIONS: Record<string, string> = {
+		Gravity: "Gravity grounds every Pokémon on the field",
+		'Iron Ball': "Iron Ball grounds its holder",
+		Ingrain: "Ingrain grounds its user",
+		'Smack Down': "Smack Down grounds its target",
+	};
+	// Parses a compound effectLabel tag (KIND:name or KIND:name:extra - ':' rather than '|' since
+	// '|' is the battle protocol's own field separator) into a caption + color, or null for a tag
+	// this doesn't recognize (including the ABILITY_OR_ITEM fallback, which has no name to show).
+	static effectivenessCaption(effectLabel: string, targetName?: string): { text: string; color: string; bg: string; border: string } | null {
+		const ABILITY_COLOR = '#1f9d55', ABILITY_TEXT_COLOR = '#136b3a';
+		const ITEM_COLOR = '#d99a2a', ITEM_TEXT_COLOR = '#8a5c0c';
+		const MOVE_QUIRK_COLOR = '#e5566f', MOVE_QUIRK_TEXT_COLOR = '#a3123a';
+		const GROUND_COLOR = '#4fa8dc', GROUND_TEXT_COLOR = '#1d5c82';
+		const TERA_COLOR = '#0d9488', TERA_TEXT_COLOR = '#0f766e';
+		const bar = effectLabel.indexOf(':');
+		const tag = bar === -1 ? effectLabel : effectLabel.slice(0, bar);
+		const rest = bar === -1 ? [] : effectLabel.slice(bar + 1).split(':');
+		if (tag === 'MOVE_QUIRK') {
+			const text = BattleLog.EFFECTIVENESS_MOVE_QUIRK_CAPTIONS[toID(rest[0])];
+			if (!text) return null;
+			return { text, color: MOVE_QUIRK_TEXT_COLOR, bg: MOVE_QUIRK_COLOR + '22', border: MOVE_QUIRK_COLOR + '66' };
+		}
+		if (tag === 'ITEM') {
+			const text = rest[0] === 'Roseli Berry' ? 'Roseli Berry: Belch is super effective vs. Dragon types' : null;
+			if (!text) return null;
+			return { text, color: ITEM_TEXT_COLOR, bg: ITEM_COLOR + '22', border: ITEM_COLOR + '66' };
+		}
+		if (tag === 'ABILITY') {
+			const text = rest[0] === 'Adept Fighter' ?
+				'Adept Fighter makes this move super effective against Ice, Rock, and Steel' : null;
+			if (!text) return null;
+			return { text, color: ABILITY_TEXT_COLOR, bg: ABILITY_COLOR + '22', border: ABILITY_COLOR + '66' };
+		}
+		if (tag === 'ABILITY_IMMUNE') {
+			// Generated from the ability name + its triggering type/flag alone (Battle#
+			// abilityImmuneMessage) rather than the ability's own shortDesc - that also describes
+			// whatever reactive effect fires on a successful block (a boost, a heal, ...), which is
+			// already shown via its own separate message and just duplicates it here.
+			const [abilityName, triggerLabel, triggerKind] = rest;
+			if (!abilityName || !triggerLabel) return null;
+			const text = `${abilityName} makes the user Immune to ${triggerLabel} ${triggerKind === 'flag' ? 'moves' : 'type moves'}`;
+			return { text, color: ABILITY_TEXT_COLOR, bg: ABILITY_COLOR + '22', border: ABILITY_COLOR + '66' };
+		}
+		if (tag === 'EFFECT_QUIRK' || tag === 'ABILITY_QUIRK') {
+			// EFFECT_QUIRK: a side-channel note (Battle#registerEffectivenessNote) for a source that
+			// can't hook the real Effectiveness event itself (an attacker's own ability, like Phantom
+			// Frost, or a move flag) - added next to its real, untouched chainModify purely for
+			// display. ABILITY_QUIRK: a real onEffectiveness contribution (Pokemon#
+			// getAbilityEffectivenessLabel) shown as its own row separate from the natural type
+			// interaction it stacks on top of. Same generated-from-parts caption either way - just
+			// "resistant/weak to" instead of ABILITY_IMMUNE's "Immune to", since this is a partial
+			// modifier, not a full block.
+			const [sourceName, typeLabel, direction] = rest;
+			if (!sourceName || !typeLabel) return null;
+			const isRealType = Dex.types.get(typeLabel).exists;
+			const text = `${sourceName} makes the user ${direction === 'weak' ? 'weak' : 'resistant'} to ` +
+				(isRealType ? `${typeLabel} type moves` : `${typeLabel} moves`);
+			return { text, color: ABILITY_TEXT_COLOR, bg: ABILITY_COLOR + '22', border: ABILITY_COLOR + '66' };
+		}
+		if (tag === 'FIELD') {
+			const style = BattleLog.EFFECTIVENESS_FIELD_STYLES[rest[0]];
+			const text = BattleLog.EFFECTIVENESS_FIELD_CAPTIONS[rest[0]];
+			if (!style || !text) return null;
+			return { text, color: style[1], bg: style[0] + '22', border: style[0] + '66' };
+		}
+		if (tag === 'GROUND_FORCED') {
+			const text = BattleLog.EFFECTIVENESS_GROUND_FORCED_CAPTIONS[rest[0]];
+			if (!text) return null;
+			return { text, color: GROUND_TEXT_COLOR, bg: GROUND_COLOR + '22', border: GROUND_COLOR + '66' };
+		}
+		if (tag === 'GROUND_PROTECTED') {
+			const [ability, source] = rest;
+			if (!ability) return null;
+			return {
+				text: `The ${ability} keep ${targetName || 'this Pokémon'} off the ground even under ${source || 'this'}`,
+				color: GROUND_TEXT_COLOR, bg: GROUND_COLOR + '22', border: GROUND_COLOR + '66',
+			};
+		}
+		if (tag === 'LEVITATE_STYLE') {
+			const [ability] = rest;
+			if (!ability) return null;
+			// Windswept isn't an ability (it's the volatile Turbulent Winds/Delta Stream grant Bug
+			// types - see sim/pokemon.ts's isGrounded()) - it reuses this tag's rendering machinery
+			// since the situation is identical (a Ground move fully blocked outside the type chart),
+			// but needs its own fixed, non-target-specific caption and the ground/weather color
+			// (matching GROUND_FORCED/GROUND_PROTECTED below) rather than the ability green.
+			if (ability === 'Windswept') {
+				return {
+					text: 'Windswept makes Bug types immune to grounded effects under Turbulent Winds',
+					color: GROUND_TEXT_COLOR, bg: GROUND_COLOR + '22', border: GROUND_COLOR + '66',
+				};
+			}
+			// Magnet Rise/Discombobulate (volatiles) and Air Balloon (item) are, like Windswept
+			// above, not abilities either - same ground/weather color, not ability green.
+			if (['Magnet Rise', 'Discombobulate', 'Air Balloon'].includes(ability)) {
+				return {
+					text: `${ability} keeps ${targetName || 'this Pokémon'} off the ground`,
+					color: GROUND_TEXT_COLOR, bg: GROUND_COLOR + '22', border: GROUND_COLOR + '66',
+				};
+			}
+			return {
+				text: `${ability} makes ${targetName || 'this Pokémon'} immune to grounded effects`,
+				color: ABILITY_TEXT_COLOR, bg: ABILITY_COLOR + '22', border: ABILITY_COLOR + '66',
+			};
+		}
+		if (tag === 'TERA_IGNORED') {
+			const [source] = rest;
+			if (!source) return null;
+			return {
+				text: `${source} ignores Terastallization`,
+				color: TERA_TEXT_COLOR, bg: TERA_COLOR + '22', border: TERA_COLOR + '66',
+			};
+		}
+		return null;
 	}
 	// Template string tag function for escaping HTML
 	static html(strings: TemplateStringsArray | string[], ...args: any) {

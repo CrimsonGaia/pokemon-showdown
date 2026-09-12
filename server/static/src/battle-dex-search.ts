@@ -154,7 +154,16 @@ export class DexSearch {
 			}
 			if (!this.filters) this.filters = [];
 			this.results = null;
-			for (const filter of this.filters) { if (filter[0] === type && filter[1] === entry[1]) { return true; } }
+			// Toggle: clicking an already-active class chip again removes it (back to unfiltered),
+			// matching how clicking the same filter chip elsewhere is expected to behave - previously
+			// this branch only ever no-op'd on a repeat click instead of removing the filter.
+			for (let i = 0; i < this.filters.length; i++) {
+				const filter = this.filters[i];
+				if (filter[0] === type && filter[1] === entry[1]) {
+					this.filters.splice(i, 1);
+					return true;
+				}
+			}
 			this.filters.push(entry.slice(0, 2) as SearchFilter);
 			return true;
 		}
@@ -586,6 +595,7 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		else if (sortCol === 'flag') { return [this.sortRow!, ...BattleFlagSearch.prototype.getDefaultResults.call(this, reverseSort)]; }
 		else if (sortCol === 'guardaction') { return [this.sortRow!, ...BattleGuardActionSearch.prototype.getDefaultResults.call(this, reverseSort)]; }
 		else if (sortCol === 'tier') { return [this.sortRow!, ...BattleTierSearch.prototype.getDefaultResults.call(this, reverseSort)]; }
+		else if (sortCol === 'itemclass') { return [this.sortRow!, ...BattleItemClassSearch.prototype.getDefaultResults.call(this, reverseSort)]; }
 		if (!this.baseResults) { this.baseResults = this.getBaseResults(); }
 		if (!this.baseIllegalResults) {
 			const legalityFilter: { [id: string]: 1 } = {};
@@ -676,7 +686,11 @@ abstract class BattleTypedSearch<T extends SearchType> {
 			console.log('[DEBUG canLearn] learnset for', learnsetid, ':', learnset ? Object.keys(learnset).slice(0, 5) : 'undefined');
 			if (learnset && moveid in learnset) { console.log('[DEBUG canLearn] Move found!', moveid, 'data:', learnset[moveid], 'checking for genChar:', genChar); }
 			const eggMovesOnly = this.eggMovesOnly(learnsetid, speciesid);
-			if (learnset && (moveid in learnset) && (!this.format.startsWith('tradebacks') ? learnset[moveid].includes(genChar) :
+			// Prevo/base-forme-exclusive move (see build-indexes) - only counts for the species that
+			// directly owns this learnset entry, not one reached by walking up via nextLearnsetid.
+			const isExclusiveElsewhere = learnset && moveid in learnset &&
+				learnset[moveid].includes('x') && learnsetid !== speciesid;
+			if (learnset && (moveid in learnset) && !isExclusiveElsewhere && (!this.format.startsWith('tradebacks') ? learnset[moveid].includes(genChar) :
 				learnset[moveid].includes(genChar) || (learnset[moveid].includes(`${gen + 1}`) && move.gen === gen)) && (!eggMovesOnly || (learnset[moveid].includes('e') && this.dex.gen === 9))
 			) { return true; }
 			learnsetid = this.nextLearnsetid(learnsetid, speciesid, true);
@@ -1132,7 +1146,7 @@ class BattleAbilitySearch extends BattleTypedSearch<'ability'> {
 class BattleItemSearch extends BattleTypedSearch<'item'> {
 	getTable() { return BattleItems; }
 	override sortRow: SearchRow = ['sortitem', ''];
-		getDefaultResults(): SearchRow[] {
+	getDefaultResults(): SearchRow[] {
 		let table: any = BattleTeambuilderTable;
 		if ((this.formatType as any) === 'indigostarstorm') { table = table['gen9indigostarstorm']; } 
 		else if (this.formatType === 'natdex') { table = table[`gen${this.dex.gen}natdex`]; } 
@@ -1152,12 +1166,12 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 			const forcedForme = (item as any).forcedForme || '';
 			return !!((item as any).onMemory || /^Silvally-/.test(forcedForme) || (item as any).onDrive || /^Genesect-/.test(forcedForme));
 		};
-		const isPastItem = (item: Dex.Item) => (item as any).isNonstandard === 'Past';
+		const isNonstandardItem = (item: Dex.Item) => !!(item as any).isNonstandard;
 		const isExcludedItem = (item: Dex.Item) => {
 			if (!item?.exists) return true;
 			const id = item.id || '';
 			const name = item.name || '';
-			if (isPastItem(item)) return true;
+			if (isNonstandardItem(item)) return true;
 			if (isSpeciesSpecificLegacyItem(item)) return true;
 			if ((item as any).isGem || id.endsWith('gem') || /\bGem\b/i.test(name)) return true;
 			if ( id.endsWith('fossil') || id.startsWith('fossilized') || /\bFossil\b/i.test(name) || /\bFossilized\b/i.test(name)) return true;
@@ -1474,6 +1488,28 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 	}
 	sort(results: SearchRow[], sortCol: string | null, reverseSort?: boolean): SearchRow[] { throw new Error("invalid sortcol"); }
 }
+//region Item Class Search
+// The picker shown when clicking "Class" in the item search's header row (renderItemSortRow,
+// search.js), same mechanism as clicking "Type"/"Category" in the move search header: BattleTypedSearch#getResults
+// swaps the whole results list to this search's getDefaultResults while sortCol === 'itemclass'.
+// Picking a class from it reaches DexSearch#addFilter's 'item' searchType branch (this doesn't
+// change which search is active - the item search's own sortCol just temporarily determines what
+// it's displaying), which already knows how to add/toggle an itemclass filter and resets sortCol
+// back to null so browsing returns to the normal item list afterward.
+class BattleItemClassSearch extends BattleTypedSearch<'itemclass'> {
+	getTable() { return BattleItemSearch.itemClassNames; }
+	getDefaultResults(reverseSort?: boolean): SearchRow[] {
+		const classIds = Object.keys(BattleItemSearch.itemClassNames)
+			.sort((a, b) => BattleItemSearch.itemClassNames[a].localeCompare(BattleItemSearch.itemClassNames[b]));
+		const results: SearchRow[] = [];
+		for (const classId of classIds) results.push(['itemclass', classId as ID]);
+		if (reverseSort) results.reverse();
+		return results;
+	}
+	getBaseResults() { return this.getDefaultResults(); }
+	filter(row: SearchRow, filters: string[][]): boolean { throw new Error("invalid filter"); }
+	sort(results: SearchRow[], sortCol: string | null, reverseSort?: boolean): SearchRow[] { throw new Error("invalid sortcol"); }
+}
 //region Move Search
 class BattleMoveSearch extends BattleTypedSearch<'move'> {
 	override sortRow: SearchRow = ['sortmove', ''];
@@ -1548,6 +1584,10 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			if (learnset) {
 				for (let moveid in learnset) {
 					let learnsetEntry = learnset[moveid];
+					// Prevo/base-forme-exclusive move (see build-indexes) - only counts for the species
+					// that directly owns this learnset entry, not for an evolution/alt forme reached by
+					// walking up via nextLearnsetid below.
+					if (learnsetEntry.includes('x') && learnsetid !== species.id) continue;
 					const move = dex.moves.get(moveid);
 					const minGenCode: { [gen: number]: string } = { 6: 'p', 7: 'q', 8: 'g', 9: 'a' };
 					if (regionBornLegality && !learnsetEntry.includes(minGenCode[dex.gen])) { continue; }
@@ -1576,7 +1616,27 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			...moves.map(x => x as ID),
 			...sketchMoves.map(x => x as ID),
 		];
+		// Signature Moves (known by only this species' own evolutionary line), Rare Moves (known by 5 or
+		// fewer lines total), and Uncommon Moves (known by 10 or fewer) are precomputed at build time into
+		// moveFamilyCounts - see build-tools/build-indexes - since counting requires scanning every
+		// species' learnset.
+		// Only the vanilla and gen9indigostarstorm tables carry their own moveFamilyCounts (built from
+		// their own distinct learnsets); other sub-tables (predlc/dlc1, which only layer nonstandard-move
+		// exclusions on top of the vanilla learnsets) fall back to the vanilla counts.
+		const familyCounts: { [moveid: string]: number } =
+			(lsetTable as any).moveFamilyCounts || (BattleTeambuilderTable as any).moveFamilyCounts || {};
+		const signatureIds: ID[] = [];
+		const rareIds: ID[] = [];
+		const uncommonIds: ID[] = [];
+		const remainingIds: ID[] = [];
 		for (const id of allMoveIds) {
+			const count = familyCounts[id] ?? 1;
+			if (count <= 1) signatureIds.push(id);
+			else if (count <= 5) rareIds.push(id);
+			else if (count <= 10) uncommonIds.push(id);
+			else remainingIds.push(id);
+		}
+		for (const id of remainingIds) {
 			const move = dex.moves.get(id);
 			const score = this.getMoveAffinityScore(move, flagWeights);
 			const entry = { id, score };
@@ -1589,6 +1649,37 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		neutral.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 		aversion.sort((a, b) => (a.score - b.score) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 		const out: SearchRow[] = [];
+		if (signatureIds.length) {
+			// A move can be "Signature" to this species' family overall while still only actually being
+			// learnable by one member of it (e.g. only Escavalier, not the rest of the Karrablast line) -
+			// group moves by their precise label so each gets the correct one, not the family's shape.
+			// Plain object/array (not Map) to avoid iterator-protocol edge cases in this build pipeline.
+			const labelOrder: string[] = [];
+			const labelGroups: { [label: string]: ID[] } = {};
+			for (const id of signatureIds.sort()) {
+				// Guard against a bad prevo/evos chain on any one family (unrelated data issue) taking
+				// the whole move list down with it - fall back to a generic label for just that move.
+				let label: string;
+				try { label = this.getSignatureLabel(species, id); }
+				catch (e) { label = `${species.name} Only`; }
+				if (!labelGroups[label]) { labelGroups[label] = []; labelOrder.push(label); }
+				labelGroups[label].push(id);
+			}
+			for (let i = 0; i < labelOrder.length; i++) {
+				const label = labelOrder[i];
+				const ids = labelGroups[label];
+				out.push(['header', label]);
+				for (let j = 0; j < ids.length; j++) { out.push(['move', ids[j]]); }
+			}
+		}
+		if (rareIds.length) {
+			out.push(['header', 'Rare Moves']);
+			out.push(...rareIds.sort().map(x => ['move', x] as SearchRow));
+		}
+		if (uncommonIds.length) {
+			out.push(['header', 'Uncommon Moves']);
+			out.push(...uncommonIds.sort().map(x => ['move', x] as SearchRow));
+		}
 		if (affinity.length) {
 			out.push(['header', 'Affinity']);
 			out.push(...affinity.map(x => ['move', x.id] as SearchRow));
@@ -1602,6 +1693,54 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			out.push(...aversion.map(x => ['move', x.id] as SearchRow));
 		}
 		return out;
+	}
+	/** Walks up to the family root, canonicalizing formes onto their base species first. */
+	private getFamilyRoot(species: Dex.Species): Dex.Species {
+		const dex = this.dex;
+		let root = species.baseSpecies && species.baseSpecies !== species.name ? dex.species.get(species.baseSpecies) : species;
+		const visited = new Set<ID>();
+		while (root.prevo && !visited.has(root.id)) {
+			visited.add(root.id);
+			const prevoSpecies = dex.species.get(root.prevo);
+			if (!prevoSpecies.exists) break;
+			root = prevoSpecies;
+		}
+		return root;
+	}
+	/** Breadth-first collects `node` and every one of its descendants via `evos`. */
+	private getDescendants(node: Dex.Species): Dex.Species[] {
+		const dex = this.dex;
+		const members: Dex.Species[] = [];
+		const visited = new Set<ID>();
+		const queue: Dex.Species[] = [node];
+		while (queue.length) {
+			const cur = queue.shift()!;
+			if (visited.has(cur.id)) continue;
+			visited.add(cur.id);
+			members.push(cur);
+			for (const evoName of cur.evos || []) {
+				const evoSpecies = dex.species.get(evoName);
+				if (evoSpecies.exists && !visited.has(evoSpecies.id)) queue.push(evoSpecies);
+			}
+		}
+		return members;
+	}
+	// A move can be "Signature" (known by only one evolutionary line overall) while still only actually
+	// being learnable by some subset of that line's members - e.g. only Escavalier, not all of the
+	// Karrablast line, or only the middle stage of a 3-stage line onward, or only a couple of a branching
+	// line's final forms. The label names the earliest member that actually learns it (not necessarily
+	// the family's root), and falls back to listing learners individually if they aren't a single
+	// unbroken line from that point (e.g. two unrelated branches of a split evolution).
+	private getSignatureLabel(species: Dex.Species, moveid: ID): string {
+		// getDescendants is breadth-first, so `learners` stays ordered shallowest (most ancestral) first.
+		const familyMembers = this.getDescendants(this.getFamilyRoot(species));
+		const learners = familyMembers.filter(m => this.canLearn(m.id, moveid));
+		if (learners.length <= 1) { return `${(learners[0] || species).name} Only`; }
+		const earliest = learners[0];
+		const earliestDescendantIds = new Set(this.getDescendants(earliest).map(m => m.id));
+		const isUnbrokenLine = learners.every(m => earliestDescendantIds.has(m.id));
+		if (isUnbrokenLine) { return `${earliest.name} Evolutionary Line Only`; }
+		return `${learners.map(m => m.name).join(', ')} Only`;
 	}
 	filter(row: SearchRow, filters: string[][]) {
 		if (!filters) return true;

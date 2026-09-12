@@ -381,6 +381,8 @@ export interface RoomBattlePlayerOptions {
 	rating?: number;
 	inviteOnly?: boolean;
 	hidden?: boolean;
+	/** Starting Mega/Tera Charge override (Test Battle) - same shape as the best-of-set carryover. */
+	carryOverCharge?: { tera: number, teraMax: number, mega: number, megaMax: number };
 }
 export interface RoomBattleOptions {
 	format: string;
@@ -448,6 +450,8 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 	rqid = 1;
 	requestCount = 0;
 	gameNumber = 1; // Which game of a best-of set this room is currently on. Stays 1 for a battle that's never used startNextGame
+	/** Games won so far in this set (0-0 for a battle that's never used startNextGame). */
+	wins: { p1: number, p2: number } = { p1: 0, p2: 0 };
 	options: RoomBattleOptions;
 	frozen?: boolean;
 	dataResolvers?: [((args: string[]) => void), ((error: Error) => void)][];
@@ -474,6 +478,7 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 			roomid: this.roomid,
 			rated: ratedMessage,
 			seed: options.seed,
+			gameNumber: this.gameNumber,
 		};
 		if (options.inputLog) { void this.stream.write(options.inputLog); } 
 		else { void this.stream.write(`>start ` + JSON.stringify(battleOptions)); }
@@ -738,8 +743,10 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		// Check if the battle was rated to update the ladder, return its response, and log the battle.
 		if (winnerid === this.p1.id) {
 			p1score = 1;
+			this.wins.p1++;
 		} else if (winnerid === this.p2.id) {
 			p1score = 0;
+			this.wins.p2++;
 		}
 		Chat.runHandlers('onBattleEnd', this, winnerid, this.players.map(p => p.id));
 		if (this.room.rated && !this.options.isBestOfSubBattle) {
@@ -958,12 +965,13 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		this[slot] = player;
 
 		if (playerOpts) {
-			const options = {
+			const options: AnyObject = {
 				name: player.name,
 				avatar: user ? `${user.avatar}` : '',
 				team: playerOpts.team || undefined,
 				rating: Math.round(playerOpts.rating || 0),
 			};
+			if (playerOpts.carryOverCharge) options.carryOverCharge = playerOpts.carryOverCharge;
 			void this.stream.write(`>player ${slot} ${JSON.stringify(options)}`);
 			player.hasTeam = true;
 		}
@@ -1165,6 +1173,9 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 			formatid: this.format,
 			roomid: this.roomid,
 			rated: this.rated ? 'Rated battle' : (this.options.ratedMessage || ''),
+			gameNumber: this.gameNumber,
+			p1wins: this.wins.p1,
+			p2wins: this.wins.p2,
 		};
 		void this.stream.write(`>start ` + JSON.stringify(battleOptions));
 		for (const player of this.players) {

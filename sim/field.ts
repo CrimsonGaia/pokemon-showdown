@@ -36,10 +36,7 @@ export class Field {
 		if (!sourceEffect && this.battle.effect) sourceEffect = this.battle.effect;
 		if (!source && this.battle.event?.target) source = this.battle.event.target;
 		if (source === 'debug') source = this.battle.sides[0].active[0];
-		if (this.weather === status.id) {
-			if (sourceEffect && sourceEffect.effectType === 'Ability') { if (this.battle.gen > 5 || this.weatherState.duration === 0) { return false; } } 
-			else if (this.battle.gen > 2 || status.id === 'sandstorm') { return false; }
-		}
+		if (this.weather === status.id) return false;
 		if (source) {
 			const result = this.battle.runEvent('SetWeather', source, source, status);
 			if (!result) {
@@ -163,7 +160,6 @@ export class Field {
 		if (!source && this.battle.event?.target) source = this.battle.event.target;
 		if (source === 'debug') source = this.battle.sides[0].active[0];
 		status = this.battle.dex.conditions.get(status);
-		// Check if Surging Migraine user is on field and preventing room changes
 		if (status.id !== 'wonderroom') {
 			for (const side of this.battle.sides) {
 				for (const pokemon of side.active) {
@@ -178,11 +174,9 @@ export class Field {
 				}
 			}
 		}
-		// Room effects: wonderroom, trickroom, and any others with the room flag
-		const roomTypes = ['wonderroom', 'trickroom', 'magicroom'];
+		const roomTypes = ['wonderroom', 'trickroom', 'magicroom', 'escaperoom', 'rageroom'];
 		// Clear other room effects
 		for (const room of roomTypes) { if (room !== status.id && this.pseudoWeather[room]) { this.removePseudoWeather(room); } }
-		// Now add the new room
 		return this.addPseudoWeather(status, source, sourceEffect);
 	}
 	clearRoom() {

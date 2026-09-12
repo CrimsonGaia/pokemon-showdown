@@ -237,6 +237,7 @@ export interface MoveData extends EffectData, MoveEventMethods, HitEffect {
 	baseMove?: ID;
 	guardActionCD?: number; // If this move can be used as a Guard Action, how many of the user's actions before it's usable again
 	isInfusible?: boolean; // If true, this move can occupy a species' infusibleSlots even if not naturally learnable.
+	chargeTurns?: number; // Total turns 'twoturnmove' (conditions.ts) locks the user into this move for; defaults to 2 (charge, then attack) when unset.
 
 }
 export interface MoveDataTable { [moveid: IDEntry]: MoveData }
@@ -407,7 +408,7 @@ export class DataMove extends BasicEffect implements Readonly<BasicEffect & Move
 		this.ignoreDefensive = !!data.ignoreDefensive;
 		this.ignoreImmunity = data.ignoreImmunity !== undefined ? data.ignoreImmunity : false;
 		this.pp = Number(data.pp);
-		this.noPPBoosts = !!(data.noPPBoosts ?? data.isZ);
+		this.noPPBoosts = !!data.noPPBoosts;
 		this.flags = data.flags || {};
 		this.weaponmove = !!data.weaponmove;
 		this.weaponmoveCallback = data.weaponmoveCallback || undefined;

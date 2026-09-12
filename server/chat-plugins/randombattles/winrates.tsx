@@ -74,11 +74,9 @@ function getMonth() {
 // no, this cannot be baseSpecies - some formes matter, ex arceus formes
 // no, there is no better way to do this.
 // yes, i tried.
-export function getSpeciesName(set: PokemonSet, format: Format) {
+export function getSpeciesName(set: PokemonSet) {
 	const species = set.species;
 	const item = Dex.items.get(set.item);
-	const moves = set.moves;
-	const megaRayquazaPossible = ['gen6', 'gen7'].includes(format.mod) && !format.ruleset.includes('Mega Rayquaza Clause');
 	if (species.startsWith("Pikachu-")) {
 		return 'Pikachu';
 	} else if (species.startsWith("Unown-")) {
@@ -133,10 +131,8 @@ export function getSpeciesName(set: PokemonSet, format: Format) {
 		return "Kyogre-Primal";
 	} else if (species === "Groudon" && item.name === "Red Orb") {
 		return "Groudon-Primal";
-	} else if (item.megaStone) {
-		return item.megaStone;
-	} else if (species === "Rayquaza" && moves.includes('Dragon Ascent') && !item.zMove && megaRayquazaPossible) {
-		return "Rayquaza-Mega";
+	} else if (item.megaStone?.[species]) {
+		return item.megaStone[species];
 	} else if (species === "Poltchageist-Artisan") { // Babymons from here on out
 		return "Poltchageist";
 	} else if (species === "Shellos-East") {
@@ -192,7 +188,7 @@ async function collectStats(battle: RoomBattle, winner: ID, players: ID[]) {
 	for (const p of battle.players) {
 		const team = await battle.getPlayerTeam(p);
 		if (!team) return; // ???
-		const mons = team.map(f => getSpeciesName(f, format));
+		const mons = team.map(f => getSpeciesName(f));
 		for (const mon of mons) {
 			if (!formatData.mons[mon]) formatData.mons[mon] = { timesGenerated: 0, numWins: 0 };
 			formatData.mons[mon].timesGenerated++;

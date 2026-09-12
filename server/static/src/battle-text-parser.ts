@@ -118,7 +118,8 @@ export class BattleTextParser {
 			if ([
 				'ingrain', 'quickguard', 'wideguard', 'craftyshield', 'matblock', 'protect', 'mist', 'safeguard',
 				'electricterrain', 'mistyterrain', 'psychicterrain', 'telepathy', 'stickyhold', 'suctioncups', 'aromaveil',
-				'flowerveil', 'sweetveil', 'disguise', 'safetygoggles', 'protectivepads',
+				'flowerveil', 'sweetveil', 'disguise', 'safetygoggles', 'protectivepads', 'silverdust',
+				'silverpowderexplosion',
 			].includes(id)) {
 				if (target) {
 					kwArgs.of = pokemon;
@@ -327,6 +328,16 @@ export class BattleTextParser {
 		if (!name) return '';
 		return BattleText.default.abilityActivation.replace('[POKEMON]', this.pokemon(holder)).replace('[ABILITY]', this.effect(name)) + '\n';
 	}
+	abilitySwap(oldName: string | undefined, name: string | undefined, holder: string) {
+		if (!oldName) return this.ability(name, holder);
+		if (!name) return '';
+		const template = BattleText.default.abilitySwapActivation;
+		// Fall back to two separate lines if this template hasn't been built yet, rather than
+		// throwing and taking the rest of the message down with it.
+		if (!template) return this.ability(oldName, holder) + this.ability(name, holder);
+		return template.replace('[POKEMON]', this.pokemon(holder))
+			.replace('[OLDABILITY]', this.effect(oldName)).replace('[ABILITY]', this.effect(name)) + '\n';
+	}
 	static stat(stat: string) {
 		const entry = BattleText[stat || "stats"];
 		if (!entry?.statName) return `???stat:${stat}???`;
@@ -459,6 +470,10 @@ export class BattleTextParser {
 				case 'eiscue': id = 'iceface'; templateName = 'transformEnd'; break;
 				case 'terapagosterastal': id = 'terashift'; break;
 				}
+				// Mega + Stellar-Tera combo formes (Baxcalibur-Mega-Q-Stellar, Glimmora-Mega-Stellar, ...) -
+				// matched generically by shape (any "...mega...stellar" species id) rather than listed one
+				// by one above, so a newly added lettered combo doesn't need a matching case here too.
+				if (!id && /mega.*stellar$/.test(newSpeciesId)) { id = 'megastellarcombo'; }
 			} else if (newSpecies) { id = 'transform'; }
 			const template = this.template(templateName, id, kwArgs.msg ? '' : 'NODEFAULT');
 			const line1 = this.maybeAbility(kwArgs.from, kwArgs.of || pokemon);
@@ -559,9 +574,7 @@ export class BattleTextParser {
 		}
 		case '-ability': {
 			let [, pokemon, ability, oldAbility] = args;
-			let line1 = '';
-			if (oldAbility) line1 += this.ability(oldAbility, pokemon);
-			line1 += this.ability(ability, pokemon);
+			let line1 = oldAbility ? this.abilitySwap(oldAbility, ability, pokemon) : this.ability(ability, pokemon);
 			if (kwArgs.fail) {
 				const template = this.template('block', kwArgs.from);
 				return line1 + template;
@@ -655,7 +668,7 @@ export class BattleTextParser {
 				return line1 + template.replace('[POKEMON]', this.pokemon(pokemon));
 			}
 			const template = this.template('start', status);
-			return line1 + template.replace('[POKEMON]', this.pokemon(pokemon));
+			return line1 + template.replace('[POKEMON]', this.pokemon(pokemon)).replace('[EFFECT]', this.effect(status));
 		}
 		case '-curestatus': {
 			const [, pokemon, status] = args;
@@ -716,6 +729,19 @@ export class BattleTextParser {
 			if (!template) template = this.template('startFieldEffect').replace('[EFFECT]', this.effect(weather));
 			return line1 + template;
 		}
+		case '-terrain': {
+			const [, terrain] = args;
+			if (!terrain || terrain === 'none') {
+				const template = this.template('end', kwArgs.from, 'NODEFAULT');
+				if (!template) return this.template('endFieldEffect').replace('[EFFECT]', this.effect(terrain));
+				return template;
+			}
+			if (kwArgs.upkeep) { return this.template('upkeep', terrain, 'NODEFAULT'); }
+			const line1 = this.maybeAbility(kwArgs.from, kwArgs.of);
+			let template = this.template('start', terrain, 'NODEFAULT');
+			if (!template) template = this.template('startFieldEffect').replace('[EFFECT]', this.effect(terrain));
+			return line1 + template;
+		}
 		case '-fieldstart': case '-fieldactivate': {
 			const [, effect] = args;
 			const line1 = this.maybeAbility(kwArgs.from, kwArgs.of);
@@ -738,6 +764,10 @@ export class BattleTextParser {
 		}
 		case '-message': {
 			let [, message] = args;
+			// [explain] carries a hover-tooltip explanation for this message - marked with §
+			// (not HTML, not '|') so it survives both escapeHTML and the wire protocol's own
+			// pipe-splitting; battle-log.ts's parseLogMessage turns it into the underlined <abbr>.
+			if (kwArgs.explain) { message = `§expl§${kwArgs.explain}§${message}§`; }
 			return '  ' + this.effectivenessTooltip(message, kwArgs) + '\n';
 		}
 		case '-hint': {
@@ -759,10 +789,23 @@ export class BattleTextParser {
 				return line1 + template.replace('[POKEMON]', this.pokemon(kwArgs.of)).replace('[SOURCE]', this.pokemon(pokemon));
 			}
 			if ((id === 'mummy' || id === 'lingeringaroma' || id === 'wanderingspirit') && kwArgs.ability) {
-				line1 += this.ability(kwArgs.ability, target);
-				line1 += this.ability(id === 'mummy' ? 'Mummy' : id === 'lingeringaroma' ? 'Lingering Aroma' : 'Wandering Spirit', target);
+				line1 += this.abilitySwap(kwArgs.ability, id === 'mummy' ? 'Mummy' : id === 'lingeringaroma' ? 'Lingering Aroma' : 'Wandering Spirit', target);
 				const template = this.template('changeAbility', 'mummy');
 				return line1 + template.replace('[TARGET]', this.pokemon(target)).replace('Mummy', id === 'wanderingspirit' ? 'Wandering Spirit' : id === 'lingeringaroma' ? 'Lingering Aroma' : 'Mummy');
+			}
+			if (id === 'skillswap' && kwArgs.ability && kwArgs.ability2) {
+				// Skill Swap trades BOTH sides' abilities - show a strikethrough-arrow line for
+				// each, matching Mummy/Wandering Spirit's ability-swap display. Per the sim's
+				// -activate args (data/moves.ts's skillswap.onHit), kwArgs.ability is the
+				// target's OLD ability (now pokemon's new one) and kwArgs.ability2 is pokemon's
+				// OLD ability (now target's new one).
+				line1 += this.abilitySwap(kwArgs.ability2, kwArgs.ability, pokemon);
+				line1 += this.abilitySwap(kwArgs.ability, kwArgs.ability2, target);
+				const narrative = this.template('activate', effect, 'NODEFAULT');
+				if (narrative) {
+					line1 += narrative.replace('[POKEMON]', this.pokemon(pokemon)).replace('[TARGET]', this.pokemon(target));
+				}
+				return line1;
 			}
 			if (id === 'commander') { // Commander didn't have a message prior to v1.2.0 of SV so this is for backwards compatibility
 				if (target === pokemon) return line1;
@@ -890,12 +933,22 @@ export class BattleTextParser {
 		case '-clearallboost': { return this.template('clearAllBoost', kwArgs.from); }
 		case '-crit': case '-supereffective': case '-resisted': {
 			const [, pokemon, customText] = args;
-			if (customText && cmd !== '-crit') { return this.effectivenessTooltip(customText.replace('[POKEMON]', this.pokemon(pokemon)), kwArgs); }
+			// The '  ' prefix matches '-message' (see below) so these render at the same
+			// <small>-wrapped size as a neutral hit instead of the much larger default log size -
+			// only the highest/lowest effectiveness tiers (marked with ^^..^^, see battle-log.ts)
+			// stand out 2pt larger than that shared baseline.
+			if (customText && cmd !== '-crit') {
+				let text = customText.replace('[POKEMON]', this.pokemon(pokemon));
+				if (customText === "It's supremely effective!" || customText === "It's ineffective...") {
+					text = `^^${text}^^`;
+				}
+				return '  ' + this.effectivenessTooltip(text, kwArgs) + '\n';
+			}
 			let templateId = cmd.slice(1);
 			if (templateId === 'supereffective') templateId = 'superEffective';
 			if (kwArgs.spread) templateId += 'Spread';
 			const template = this.template(templateId);
-			return this.effectivenessTooltip(template.replace('[POKEMON]', this.pokemon(pokemon)), kwArgs);
+			return '  ' + this.effectivenessTooltip(template.replace('[POKEMON]', this.pokemon(pokemon)), kwArgs) + '\n';
 		}
 		case '-block': {
 			let [, pokemon, effect, move, attacker] = args;

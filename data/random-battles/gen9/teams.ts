@@ -1856,13 +1856,11 @@ export class RandomTeams {
 			let item = '';
 			let isIllegalItem;
 			let isBadItem;
-			if (this.gen >= 2) {
-				do {
-					item = this.sample(items).name;
-					isIllegalItem = this.dex.items.get(item).gen > this.gen || this.dex.items.get(item).isNonstandard;
-					isBadItem = item.startsWith("TR") || this.dex.items.get(item).isPokeball;
-				} while (isIllegalItem || (isBadItem && this.randomChance(19, 20)));
-			}
+			do {
+				item = this.sample(items).name;
+				isIllegalItem = this.dex.items.get(item).gen > this.gen || this.dex.items.get(item).isNonstandard;
+				isBadItem = item.startsWith("TR") || this.dex.items.get(item).isPokeball;
+			} while (isIllegalItem || (isBadItem && this.randomChance(19, 20)));
 
 			// Make sure forme is legal
 			if (species.battleOnly) {
@@ -1893,13 +1891,13 @@ export class RandomTeams {
 
 			// Random legal ability
 			const abilities = Object.values(species.abilities).filter(a => this.dex.abilities.get(a).gen <= this.gen);
-			const ability: string = this.gen <= 2 ? 'No Ability' : this.sample(abilities);
+			const ability: string = this.sample(abilities);
 
 			// Four random unique moves from the movepool
 			let pool = ['struggle'];
 			if (forme === 'Smeargle') {
 				pool = this.dex.moves.all()
-					.filter(move => !(move.isNonstandard || move.isZ || move.isMax || move.realMove))
+					.filter(move => !(move.isNonstandard || move.realMove))
 					.map(m => m.id);
 			} else {
 				pool = [...this.dex.species.getMovePool(species.id)];
@@ -1988,9 +1986,7 @@ export class RandomTeams {
 				happiness,
 				shiny,
 			};
-			if (this.gen === 9) {
-				set.teraType = species.requiredTeraType || this.forceTeraType || this.sample(this.dex.types.names());
-			}
+			set.teraType = species.requiredTeraType || this.forceTeraType || this.sample(this.dex.types.names());
 			team.push(set);
 		}
 
@@ -2128,7 +2124,7 @@ export class RandomTeams {
 		}
 
 		// Item Pool
-		const doItemsExist = this.gen > 1;
+		const doItemsExist = true;
 		let itemPool: Item[] = [];
 		if (doItemsExist) {
 			if (!hasCustomBans) {
@@ -2158,7 +2154,7 @@ export class RandomTeams {
 		}
 
 		// Ability Pool
-		const doAbilitiesExist = (this.gen > 2) && (this.dex.currentMod !== 'gen7letsgo');
+		const doAbilitiesExist = true;
 		let abilityPool: Ability[] = [];
 		if (doAbilitiesExist) {
 			if (!hasCustomBans) {
@@ -2215,7 +2211,7 @@ export class RandomTeams {
 		}
 
 		// Nature Pool
-		const doNaturesExist = this.gen > 2;
+		const doNaturesExist = true;
 		let naturePool: Nature[] = [];
 		if (doNaturesExist) {
 			if (!hasCustomBans) {
@@ -2280,18 +2276,8 @@ export class RandomTeams {
 
 			// Random EVs
 			const evs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-			if (this.gen === 6) {
-				let evpool = 510;
-				do {
-					const x = this.sample(Dex.stats.ids());
-					const y = this.random(Math.min(256 - evs[x], evpool + 1));
-					evs[x] += y;
-					evpool -= y;
-				} while (evpool > 0);
-			} else {
-				for (const x of Dex.stats.ids()) {
-					evs[x] = this.random(256);
-				}
+			for (const x of Dex.stats.ids()) {
+				evs[x] = this.random(256);
 			}
 
 			// Random IVs
@@ -2357,13 +2343,11 @@ export class RandomTeams {
 				happiness,
 				shiny,
 			};
-			if (this.gen === 9) {
-				// Random Tera type
-				if (this.forceTeraType) {
-					set.teraType = this.forceTeraType;
-				} else {
-					set.teraType = this.sample(this.dex.types.names());
-				}
+			// Random Tera type
+			if (this.forceTeraType) {
+				set.teraType = this.forceTeraType;
+			} else {
+				set.teraType = this.sample(this.dex.types.names());
 			}
 			team.push(set);
 		}

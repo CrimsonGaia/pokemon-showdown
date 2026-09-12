@@ -339,7 +339,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 				if (move.type === 'Steel' && target.getMoveHitData(move).typeMod > 0) {
-					const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+					const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 					if (hitSub) return;
 					if (!target.itemState?.chargeditem) {
 						if (!target.itemState) target.itemState = {} as any;
@@ -380,7 +380,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Rock' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -408,7 +408,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isFragile: true,
 		belch: { basePower: 140, effect: function(target) { if (target.status === 'aura') { target.cureStatus(); } }, },
 		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Normal' && (!target.volatiles['substitute'] || move.flags['bypasssub'] || (move.infiltrates && this.gen >= 6))) 
+			if (move.type === 'Normal' && (!target.volatiles['substitute'] || move.flags['bypasssub'] || move.infiltrates))
 			{ if (target.eatItem()) {
 					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
 					this.debug('-50% reduction');
@@ -440,7 +440,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Fighting' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -469,7 +469,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onFragileBreak(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { pokemon.addVolatile('windburst'); } },
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Flying' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -516,7 +516,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 				if (move.type === 'Dark' && target.getMoveHitData(move).typeMod > 0) {
-					const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+					const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 					if (hitSub) return;
 					if (!target.itemState?.chargeditem) {
 						if (!target.itemState) target.itemState = {} as any;
@@ -552,7 +552,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		belch: {effect: function(target) { if (this.randomChance(30, 100)) { target.trySetStatus('dragonblight'); } },},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Dragon' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -599,7 +599,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Ghost' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -656,7 +656,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Poison' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -696,7 +696,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Fire' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -729,7 +729,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		belch: { effect: function(target) { if (target.status === 'brn') target.cureStatus(); }, },
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Water' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -765,7 +765,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Psychic' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (target.eatItem()) {
 					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
@@ -802,7 +802,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Grass' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -835,7 +835,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isFragile: true,
 		onFragileBreak(pokemon) {
 			if (pokemon.status === 'dragonblight') pokemon.cureStatus();
-			if (pokemon.itemState && pokemon.itemState.chargeditem) { pokemon.addVolatile('magicdust'); }
+			if (pokemon.itemState && pokemon.itemState.chargeditem) { pokemon.side.addSideCondition('magicdust', pokemon); }
 		},
 		belch: {
 			effect(target, source, move) {
@@ -852,7 +852,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	   },
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Fairy' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -883,7 +883,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isFragile: true,
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Ground' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -923,7 +923,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Bug' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				if (!target.itemState?.chargeditem) {
 					if (!target.itemState) target.itemState = {} as any;
@@ -963,7 +963,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		   onSourceModifyDamage(damage, source, target, move) {
 			   if (move.type === 'Electric' && target.getMoveHitData(move).typeMod > 0) {
-				   const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				   const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				   if (hitSub) return;
 				   if (!target.itemState?.chargeditem) {
 					   if (!target.itemState) target.itemState = {} as any;
@@ -1003,7 +1003,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.type === 'Ice' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !(move.infiltrates && this.gen >= 6);
+				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
 				if (hitSub) return;
 				   if (!target.itemState?.chargeditem) {
 					   if (!target.itemState) target.itemState = {} as any;
@@ -1730,11 +1730,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "Holder's weight increases by 35 kg. Holder becomes grounded and is prevented from using Airborne moves. Speed reduction varies by weight ratio and type (100%-50% based on species weight; Bug types carry 4x weight, Fighting/Dragon 2x, Flying 0.5x).",
 		fling: { basePower: 130, },
 		onDisableMove(pokemon) { for (const moveSlot of pokemon.moveSlots) { if (this.dex.moves.get(moveSlot.id).flags['gravity']) { pokemon.disableMove(moveSlot.id); } } },
-		onEffectiveness(typeMod, target, type, move) {
-			if (!target) return;
-			if (target.volatiles['ingrain'] || target.volatiles['smackdown'] || this.field.getPseudoWeather('gravity')) return;
-			if (move.type === 'Ground' && target.hasType('Flying')) return 0;
-		},
 		onModifyWeight(weighthg) { return weighthg + 35; },
 		onModifySpe(spe, pokemon) {
 			// Calculate speed reduction based on percentage of Iron Ball's weight relative to Pokémon's base weight
@@ -2031,8 +2026,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "Holder is immune to powder moves and damage from Sandstorm or Hail.",
 		fling: { basePower: 80, },
 		onImmunity(type, pokemon) { if (type === 'sandstorm' || type === 'hail' || type === 'powder') return false; },
-		onTryHit(pokemon, source, move) { 
-			if (move.flags['powder'] && pokemon !== source && this.dex.getImmunity('powder', pokemon)) { 
+		onTryHit(pokemon, source, move) {
+			if (move.flags['powder'] && pokemon !== source) {
 				this.add('-activate', pokemon, 'item: Safety Goggles', move.name);
 				return null;
 			}
@@ -3414,7 +3409,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	silverpowder: {
 		name: "Silver Powder",
 		itemClass: ['typeboost'],
-		shortDesc: "1.2x power on holder's Bug type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%.",
+		shortDesc: "1.2x power on holder's Bug type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%. Holder's Silver Dust lasts 6 turns instead of 3.",
 		fling: { basePower: 10, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Bug') return this.chainModify([4915, 4096]); },
@@ -3475,6 +3470,18 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onUpdate(pokemon) { if (this.field.isWeather('sunnyday') || this.field.isWeather('desolateland')) { pokemon.setItem(''); } },
 		num: 649,
 		gen: 6,
+	},
+	stardust: {
+		name: "Stardust",
+		itemClass: ['typeboost'],
+		shortDesc: "1.2x power on holder's Fairy type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%. Holder's Magic Dust lasts 6 turns instead of 3.",
+		fling: { basePower: 10, },
+		onBasePowerPriority: 15,
+		onBasePower(basePower, user, target, move) { if (move.type === 'Fairy') return this.chainModify([4915, 4096]); },
+		onSourceModifyDamage(damage, source, target, move) { if (move.flags?.light) return this.chainModify(0.8); },
+		onModifyDamage(damage, source, target, move) { if (target.hasType('Dark') || target.hasType('Fairy') || target.hasType('Ghost')) { return this.chainModify([4915, 4096]); } },
+		num: 12000,
+		gen: 9,
 	},
 	twistedspoon: {
 		name: "Twisted Spoon",
@@ -4342,15 +4349,17 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	abomasite: {
 		name: "Abomasite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Abomasnow, allows it to Mega Evolve X into Mega Abomasnow.",
 		megaStone: { "Abomasnow": "Abomasnow-Mega" },
 		itemUser: ["Abomasnow"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 674,
 		gen: 6,
 	},
-	absolite: {
-		name: "Absolite",
+	absolitey: {
+		name: "Absolite Y",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Absol, allows it to Mega Evolve Y into Mega Absol Y.",
 		megaStone: { "Absol": "Absol-Mega" },
 		itemUser: ["Absol"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4360,6 +4369,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	absolitez: {
 		name: "Absolite Z",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Absol, allows it to Mega Evolve Z into Mega Absol Z.",
 		megaStone: { "Absol": "Absol-Mega-Z" },
 		itemUser: ["Absol"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4370,6 +4380,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	aerodactylite: {
 		name: "Aerodactylite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Aerodactyl, allows it to Mega Evolve Y into Mega Aerodactyl.",
 		megaStone: { "Aerodactyl": "Aerodactyl-Mega" },
 		itemUser: ["Aerodactyl"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4379,6 +4390,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	aggronite: {
 		name: "Aggronite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Aggron, allows it to Mega Evolve Y into Mega Aggron Y.",
 		megaStone: { "Aggron": "Aggron-Mega" },
 		itemUser: ["Aggron"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4388,6 +4400,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	alakazite: {
 		name: "Alakazite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Alakazam, allows it to Mega Evolve Y into Mega Alakazam.",
 		megaStone: { "Alakazam": "Alakazam-Mega" },
 		itemUser: ["Alakazam"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4397,7 +4410,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	alcremite: {
 		name: "Alcremite",
 		itemClass: ['megastone', 'species'],
-		megaStone: { "Alcremie": "Alcremie-Mega-Z" },
+		shortDesc: "If held by Alcremie, allows it to Mega Evolve Z into Mega Alcremie.",
+		megaStone: { "Alcremie": "Alcremie-Mega" },
 		itemUser: ["Alcremie"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 2582,
@@ -4406,6 +4420,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	altarianite: {
 		name: "Altarianite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Altaria, allows it to Mega Evolve Y into Mega Altaria.",
 		megaStone: { "Altaria": "Altaria-Mega" },
 		itemUser: ["Altaria"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4415,6 +4430,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	ampharosite: {
 		name: "Ampharosite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Ampharos, allows it to Mega Evolve X into Mega Ampharos.",
 		megaStone: { "Ampharos": "Ampharos-Mega" },
 		itemUser: ["Ampharos"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4424,6 +4440,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	audinite: {
 		name: "Audinite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Audino, allows it to Mega Evolve X into Mega Audino.",
 		megaStone: { "Audino": "Audino-Mega" },
 		itemUser: ["Audino"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4433,6 +4450,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	banettite: {
 		name: "Banettite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Banette, allows it to Mega Evolve X into Mega Banette.",
 		megaStone: { "Banette": "Banette-Mega" },
 		itemUser: ["Banette"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4442,6 +4460,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    barbaracite: {
        name: "Barbaracite",
 	   itemClass: ['megastone', 'species'],
+	   shortDesc: "If held by Barbaracle, allows it to Mega Evolve X into Mega Barbaracle.",
        megaStone: { "Barbaracle": "Barbaracle-Mega" },
        itemUser: ["Barbaracle"],
        onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4451,6 +4470,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    baxcalibriteq: {
 		name: "Baxcalibrite Q",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Baxcalibur, allows it to Mega Evolve Q into Mega Baxcalibur Q.",
 		megaStone: { "Baxcalibur": "Baxcalibur-Mega-Q" },
 		itemUser: ["Baxcalibur"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4460,6 +4480,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	baxcalibritey: {
 		name: "Baxcalibrite Y",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Baxcalibur, allows it to Mega Evolve Y into Mega Baxcalibur Y.",
 		megaStone: { "Baxcalibur": "Baxcalibur-Mega-Y" },
 		itemUser: ["Baxcalibur"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4469,6 +4490,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    beedrillite: {
        name: "Beedrillite",
 	   itemClass: ['megastone', 'species'],
+	   shortDesc: "If held by Beedrill, allows it to Mega Evolve X into Mega Beedrill.",
        megaStone: { "Beedrill": "Beedrill-Mega" },
        itemUser: ["Beedrill"],
        onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4478,6 +4500,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    blastoisinitey: {
        name: "Blastoisinite Y",
 	   itemClass: ['megastone', 'species'],
+	   shortDesc: "If held by Blastoise, allows it to Mega Evolve Y into Mega Blastoise Y.",
        megaStone: { "Blastoise": "Blastoise-Mega-Y" },
        itemUser: ["Blastoise"],
        onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4487,6 +4510,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    blastoisinitez: {
 	   name: "Blastoisinite Z",
 	   itemClass: ['megastone', 'species'],
+	    shortDesc: "If held by Blastoise, allows it to Mega Evolve Z into Mega Blastoise Z.",
 	   megaStone: { "Blastoise": "Blastoise-Mega-Z" },
 	   itemUser: ["Blastoise"],
 	   onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4496,6 +4520,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    blazikenite: {
        name: "Blazikenite",
 	   itemClass: ['megastone', 'species'],
+	    shortDesc: "If held by Blaziken, allows it to Mega Evolve X into Mega Blaziken.",
        megaStone: { "Blaziken": "Blaziken-Mega" },
        itemUser: ["Blaziken"],
        onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4505,8 +4530,9 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    cameruptite: {
        name: "Cameruptite",
 	   itemClass: ['megastone', 'species'],
-       megaStone: { "Camerupt": "Camerupt-Mega" },
-       itemUser: ["Camerupt"],
+		shortDesc: "If held by Camerupt, allows it to Mega Evolve Y into Mega Camerupt.",
+    	megaStone: { "Camerupt": "Camerupt-Mega" },
+    	itemUser: ["Camerupt"],
        onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
        num: 767,
        gen: 6,
@@ -4514,6 +4540,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    centiskite: {
 	   name: "Centiskite",
 	   itemClass: ['megastone', 'species'],
+	    shortDesc: "If held by Centiskorch, allows it to Mega Evolve Z into Mega Centiskorch.",
 	   megaStone: { "Centiskorch": "Centiskorch-Mega-Z" },
 	   itemUser: ["Centiskorch"],
 	   onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4523,6 +4550,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    chandelurite: {
        name: "Chandelurite",
 	   itemClass: ['megastone', 'species'],
+	   shortDesc: "If held by Chandelure, allows it to Mega Evolve X into Mega Chandelure.",
        megaStone: { "Chandelure": "Chandelure-Mega" },
        itemUser: ["Chandelure"],
        onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4532,6 +4560,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    charizarditex: {
 		name: "Charizardite X",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Charizard, allows it to Mega Evolve X into Mega Charizard X.",
 		megaStone: { "Charizard": "Charizard-Mega-X" },
 		itemUser: ["Charizard"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4541,6 +4570,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	charizarditey: {
 		name: "Charizardite Y",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Charizard, allows it to Mega Evolve Y into Mega Charizard Y.",
 		megaStone: { "Charizard": "Charizard-Mega-Y" },
 		itemUser: ["Charizard"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4550,6 +4580,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    chesnaughtite: {
        name: "Chesnaughtite",
 	   itemClass: ['megastone', 'species'],
+	   shortDesc: "If held by Chesnaught, allows it to Mega Evolve X into Mega Chesnaught.",
        megaStone: { "Chesnaught": "Chesnaught-Mega" },
        itemUser: ["Chesnaught"],
        onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4559,6 +4590,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
    clefablite: {
 		name: "Clefablite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Clefable, allows it to Mega Evolve X into Mega Clefable.",
 		megaStone: { "Clefable": "Clefable-Mega" },
 		itemUser: ["Clefable"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4568,6 +4600,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	chimechite: {
 		name: "Chimechite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Chimecho, allows it to Mega Evolve Y into Mega Chimecho.",
 		megaStone: { "Chimecho": "Chimecho-Mega" },
 		itemUser: ["Chimecho"],
 		onTakeItem(item, source) {
@@ -4579,6 +4612,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	crabominite: {
 		name: "Crabominite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Crabominable, allows it to Mega Evolve X into Mega Crabominable.",
 		megaStone: { "Crabominable": "Crabominable-Mega-X" },
 		itemUser: ["Crabominable"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4588,6 +4622,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	darkranite: {
 		name: "Darkranite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Darkrai, allows it to Mega Evolve Y into Mega Darkrai.",
 		megaStone: { "Darkrai": "Darkrai-Mega" },
 		itemUser: ["Darkrai"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4597,6 +4632,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	delphoxite: {
 		name: "Delphoxite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Delphox, allows it to Mega Evolve Y into Mega Delphox.",
 		megaStone: { "Delphox": "Delphox-Mega" },
 		itemUser: ["Delphox"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4606,6 +4642,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	diancite: {
 		name: "Diancite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Diancie, allows it to Mega Evolve A into Mega Diancie.",
 		megaStone: { "Diancie": "Diancie-Mega" },
 		itemUser: ["Diancie"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4615,6 +4652,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	dragalgite: {
 		name: "Dragalgite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Dragalge, allows it to Mega Evolve Y into Mega Dragalge.",
 		megaStone: { "Dragalge": "Dragalge-Mega" },
 		itemUser: ["Dragalge"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4624,6 +4662,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	dragoninite: {
 		name: "Dragoninite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Dragonite, allows it to Mega Evolve Y into Mega Dragonite.",
 		megaStone: { "Dragonite": "Dragonite-Mega" },
 		itemUser: ["Dragonite"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4633,6 +4672,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	drampanite: {
 		name: "Drampanite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Drampa, allows it to Mega Evolve X into Mega Drampa.",
 		megaStone: { "Drampa": "Drampa-Mega" },
 		itemUser: ["Drampa"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4642,6 +4682,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	eelektrossite: {
 		name: "Eelektrossite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Eelektross, allows it to Mega Evolve X into Mega Eelektross.",
 		megaStone: { "Eelektross": "Eelektross-Mega" },
 		itemUser: ["Eelektross"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4651,6 +4692,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	emboarite: {
 		name: "Emboarite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Emboar, allows it to Mega Evolve Y into Mega Emboar.",
 		megaStone: { "Emboar": "Emboar-Mega" },
 		itemUser: ["Emboar"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4660,6 +4702,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	excadrite: {
 		name: "Excadrite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Excadrill, allows it to Mega Evolve X into Mega Excadrill.",
 		megaStone: { "Excadrill": "Excadrill-Mega" },
 		itemUser: ["Excadrill"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4669,6 +4712,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	falinksite: {
 		name: "Falinksite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Falinks, allows it to Mega Evolve X into Mega Falinks.",
 		megaStone: { "Falinks": "Falinks-Mega" },
 		itemUser: ["Falinks"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4678,6 +4722,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	feraligite: {
 		name: "Feraligite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Feraligatr, allows it to Mega Evolve Y into Mega Feraligatr.",
 		megaStone: { "Feraligatr": "Feraligatr-Mega" },
 		itemUser: ["Feraligatr"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4687,6 +4732,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	floettite: {
 		name: "Floettite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Floette-Eternal, allows it to Mega Evolve Y into Mega Floette.",
 		megaStone: { "Floette": "Floette-Mega" },
 		itemUser: ["Floette-Eternal"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4696,6 +4742,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	froslassite: {
 		name: "Froslassite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Froslass, allows it to Mega Evolve Y into Mega Froslass.",
 		megaStone: { "Froslass": "Froslass-Mega" },
 		itemUser: ["Froslass"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4705,6 +4752,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	galladite: {
 		name: "Galladite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Gallade, allows it to Mega Evolve Y into Mega Gallade.",
 		megaStone: { "Gallade": "Gallade-Mega" },
 		itemUser: ["Gallade"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4714,6 +4762,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	garchompitex: {
 		name: "Garchompite X",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Garchomp, allows it to Mega Evolve X into Mega Garchomp X.",
 		megaStone: { "Garchomp": "Garchomp-Mega-X" },
 		itemUser: ["Garchomp"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4723,6 +4772,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	garchompitez: {
 		name: "Garchompite Z",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Garchomp, allows it to Mega Evolve Z into Mega Garchomp Z.",
 		megaStone: { "Garchomp": "Garchomp-Mega-Z" },
 		itemUser: ["Garchomp"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4732,6 +4782,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	gardevoirite: {
 		name: "Gardevoirite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Gardevoir, allows it to Mega Evolve Y into Mega Gardevoir.",
 		megaStone: { "Gardevoir": "Gardevoir-Mega" },
 		itemUser: ["Gardevoir"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4741,6 +4792,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	gengaritex: {
 		name: "Gengarite X",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Gengar, allows it to Mega Evolve X into Mega Gengar X.",
 		megaStone: { "Gengar": "Gengar-Mega-X" },
 		itemUser: ["Gengar"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4750,6 +4802,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	gengaritez: {
 		name: "Gengarite Z",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Gengar, allows it to Mega Evolve Z into Mega Gengar Z.",
 		megaStone: { "Gengar": "Gengar-Mega-Z" },
 		itemUser: ["Gengar"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4759,6 +4812,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	glalitite: {
 		name: "Glalitite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Glalie, allows it to Mega Evolve X into Mega Glalie.",
 		megaStone: { "Glalie": "Glalie-Mega" },
 		itemUser: ["Glalie"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4768,6 +4822,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	glimmoranite: {
 		name: "Glimmoranite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Glimmora, allows it to Mega Evolve X into Mega Glimmora.",
 		megaStone: { "Glimmora": "Glimmora-Mega" },
 		itemUser: ["Glimmora"],
 		onTakeItem(item, source) {
@@ -4779,6 +4834,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	golisopite: {
 		name: "Golisopite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Golisopod, allows it to Mega Evolve X into Mega Golisopod.",
 		megaStone: { "Golisopod": "Golisopod-Mega" },
 		itemUser: ["Golisopod"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4788,6 +4844,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	golurkite: {
 		name: "Golurkite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Golurk, allows it to Mega Evolve X into Mega Golurk.",
 		megaStone: { "Golurk": "Golurk-Mega" },
 		itemUser: ["Golurk"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4797,6 +4854,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	greninjite: { // TODO: Figure out if this works on Greninja-Bond
 		name: "Greninjite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Greninja, allows it to Mega Evolve X into Mega Greninja.",
 		megaStone: { "Greninja": "Greninja-Mega" },
 		itemUser: ["Greninja"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4806,6 +4864,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	gyaradosite: {
 		name: "Gyaradosite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Gyarados, allows it to Mega Evolve X into Mega Gyarados.",
 		megaStone: { "Gyarados": "Gyarados-Mega" },
 		itemUser: ["Gyarados"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4815,6 +4874,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	hawluchanite: {
 		name: "Hawluchanite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Hawlucha, allows it to Mega Evolve Y into Mega Hawlucha.",
 		megaStone: { "Hawlucha": "Hawlucha-Mega" },
 		itemUser: ["Hawlucha"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4824,6 +4884,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	heatranite: {
 		name: "Heatranite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Heatran, allows it to Mega Evolve Z into Mega Heatran.",
 		megaStone: { "Heatran": "Heatran-Mega" },
 		itemUser: ["Heatran"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4833,6 +4894,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	heracronite: {
 		name: "Heracronite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Heracross, allows it to Mega Evolve X into Mega Heracross.",
 		megaStone: { "Heracross": "Heracross-Mega" },
 		itemUser: ["Heracross"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4842,6 +4904,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	houndoominite: {
 		name: "Houndoominite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Houndoom, allows it to Mega Evolve Y into Mega Houndoom.",
 		megaStone: { "Houndoom": "Houndoom-Mega" },
 		itemUser: ["Houndoom"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4851,7 +4914,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	hydranerite: {
 		name: "Hydranerite",
 		itemClass: ['megastone', 'species'],
-		megaStone: { "Hydranero": "Hydranero-Mega-Z" },
+		shortDesc: "If held by Hydranero, allows it to Mega Evolve Z into Mega Hydranero.",
+		megaStone: { "Hydranero": "Hydranero-Mega" },
 		itemUser: ["Hydranero"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 2587,
@@ -4860,6 +4924,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	kangaskhanite: {
 		name: "Kangaskhanite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Kangaskhan, allows it to Mega Evolve X into Mega Kangaskhan.",
 		megaStone: { "Kangaskhan": "Kangaskhan-Mega" },
 		itemUser: ["Kangaskhan"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4869,6 +4934,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	klinkliteq: {
 		name: "Klinklite Q",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Klinklang, allows it to Mega Evolve Q into Mega Klinklang.",
 		megaStone: { "Klinklang": "Klinklang-Mega" },
 		itemUser: ["Klinklang"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4878,6 +4944,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	latiasite: {
 		name: "Latiasite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Latias, allows it to Mega Evolve X into Mega Latias.",
 		megaStone: { "Latias": "Latias-Mega" },
 		itemUser: ["Latias"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4887,6 +4954,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	latiosite: {
 		name: "Latiosite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Latios, allows it to Mega Evolve Y into Mega Latios.",
 		megaStone: { "Latios": "Latios-Mega" },
 		itemUser: ["Latios"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4896,16 +4964,18 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	lopunnite: {
 		name: "Lopunnite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Lopunny, allows it to Mega Evolve X into Mega Lopunny.",
 		megaStone: { "Lopunny": "Lopunny-Mega" },
 		itemUser: ["Lopunny"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 768,
 		gen: 6,
 	},
-	lucarionite: {
-		name: "Lucarionite",
+	lucarionitex: {
+		name: "Lucarionite X",
 		itemClass: ['megastone', 'species'],
-		megaStone: { "Lucario": "Lucario-Mega" },
+		shortDesc: "If held by Lucario, allows it to Mega Evolve X into Mega Lucario X.",
+		megaStone: { "Lucario": "Lucario-Mega-X" },
 		itemUser: ["Lucario"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 673,
@@ -4914,6 +4984,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	lucarionitez: {
 		name: "Lucarionite Z",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Lucario, allows it to Mega Evolve Z into Mega Lucario Z.",
 		megaStone: { "Lucario": "Lucario-Mega-Z" },
 		itemUser: ["Lucario"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4923,6 +4994,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	magearnite: {
 		name: "Magearnite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Magearna, allows it to Mega Evolve Q into Mega Magearna.",
 		megaStone: {
 			"Magearna": "Magearna-Mega",
 			"Magearna-Original": "Magearna-Original-Mega",
@@ -4938,6 +5010,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	malamarite: {
 		name: "Malamarite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Malamar, allows it to Mega Evolve Y into Mega Malamar.",
 		megaStone: { "Malamar": "Malamar-Mega" },
 		itemUser: ["Malamar"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4947,6 +5020,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	manectite: {
 		name: "Manectite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Manectric, allows it to Mega Evolve X into Mega Manectric.",
 		megaStone: { "Manectric": "Manectric-Mega" },
 		itemUser: ["Manectric"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4956,7 +5030,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	mantinite: {
 		name: "Mantinite",
 		itemClass: ['megastone', 'species'],
-		megaStone: { "Mantine": "Mantine-Mega-Z" },
+		shortDesc: "If held by Mantine, allows it to Mega Evolve Z into Mega Mantine.",
+		megaStone: { "Mantine": "Mantine-Mega" },
 		itemUser: ["Mantine"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 2590,
@@ -4965,6 +5040,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	mawilite: {
 		name: "Mawilite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Mawile, allows it to Mega Evolve X into Mega Mawile.",
 		megaStone: { "Mawile": "Mawile-Mega" },
 		itemUser: ["Mawile"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4974,6 +5050,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	medichamite: {
 		name: "Medichamite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Medicham, allows it to Mega Evolve Y into Mega Medicham.",
 		megaStone: { "Medicham": "Medicham-Mega" },
 		itemUser: ["Medicham"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4983,6 +5060,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	meganiumitex: {
 		name: "Meganiumite X",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Meganium, allows it to Mega Evolve X into Mega Meganium X.",
 		megaStone: { "Meganium": "Meganium-Mega-X" },
 		itemUser: ["Meganium"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -4992,6 +5070,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	meganiumitey: {
 		name: "Meganiumite Y",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Meganium, allows it to Mega Evolve Y into Mega Meganium Y.",
 		megaStone: { "Meganium": "Meganium-Mega-Y" },
 		itemUser: ["Meganium"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5001,6 +5080,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	metagrossiteq: {
 		name: "Metagrossite Q",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Metagross, allows it to Mega Evolve Q into Mega Metagross Q.",
 		megaStone: { "Metagross": "Metagross-Mega-Q" },
 		itemUser: ["Metagross"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5010,6 +5090,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	metagrossitex: {
 		name: "Metagrossite X",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Metagross, allows it to Mega Evolve X into Mega Metagross X.",
 		megaStone: { "Metagross": "Metagross-Mega-X" },
 		itemUser: ["Metagross"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5020,6 +5101,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	meowsticite: {
 		name: "Meowsticite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Meowstic, allows it to Mega Evolve Y into Mega Meowstic.",
 		megaStone: {
 			"Meowstic": "Meowstic-M-Mega",
 			"Meowstic-F": "Meowstic-F-Mega",
@@ -5032,6 +5114,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	mewtwonitex: {
 		name: "Mewtwonite X",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Mewtwo, allows it to Mega Evolve X into Mega Mewtwo X.",
 		megaStone: { "Mewtwo": "Mewtwo-Mega-X" },
 		itemUser: ["Mewtwo"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5041,6 +5124,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	mewtwonitey: {
 		name: "Mewtwonite Y",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Mewtwo, allows it to Mega Evolve Y into Mega Mewtwo Y.",
 		megaStone: { "Mewtwo": "Mewtwo-Mega-Y" },
 		itemUser: ["Mewtwo"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5050,7 +5134,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	orbeetlite: {
 		name: "Orbeetlite",
 		itemClass: ['megastone', 'species'],
-		megaStone: { "Orbeetle": "Orbeetle-Mega-Z" },
+		shortDesc: "If held by Orbeetle, allows it to Mega Evolve Z into Mega Orbeetle.",
+		megaStone: { "Orbeetle": "Orbeetle-Mega" },
 		itemUser: ["Orbeetle"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 2578,
@@ -5059,6 +5144,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	pidgeotite: {
 		name: "Pidgeotite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Pidgeot, allows it to Mega Evolve Y into Mega Pidgeot.",
 		megaStone: { "Pidgeot": "Pidgeot-Mega" },
 		itemUser: ["Pidgeot"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5068,6 +5154,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	pinsirite: {
 		name: "Pinsirite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Pinsir, allows it to Mega Evolve X into Mega Pinsir.",
 		megaStone: { "Pinsir": "Pinsir-Mega" },
 		itemUser: ["Pinsir"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5077,6 +5164,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	pyroarite: {
 		name: "Pyroarite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Pyroar, allows it to Mega Evolve X into Mega Pyroar.",
 		megaStone: { "Pyroar": "Pyroar-Mega" },
 		itemUser: ["Pyroar"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5086,6 +5174,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	raichunitex: {
 		name: "Raichunite X",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Raichu, allows it to Mega Evolve X into Mega Raichu X.",
 		megaStone: { "Raichu": "Raichu-Mega-X" },
 		itemUser: ["Raichu"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5095,6 +5184,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	raichunitey: {
 		name: "Raichunite Y",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Raichu, allows it to Mega Evolve Y into Mega Raichu Y.",
 		megaStone: { "Raichu": "Raichu-Mega-Y" },
 		itemUser: ["Raichu"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5104,6 +5194,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	sablenite: {
 		name: "Sablenite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Sableye, allows it to Mega Evolve Y into Mega Sableye.",
 		megaStone: { "Sableye": "Sableye-Mega" },
 		itemUser: ["Sableye"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5113,6 +5204,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	salamenciteq: {
 		name: "Salamencite Q",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Salamence, allows it to Mega Evolve Q into Mega Salamence Q.",
 		megaStone: { "Salamence": "Salamence-Mega-Q" },
 		itemUser: ["Salamence"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5122,6 +5214,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	salamencitey: {
 		name: "Salamencite Y",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Salamence, allows it to Mega Evolve Y into Mega Salamence Y.",
 		megaStone: { "Salamence": "Salamence-Mega-Y" },
 		itemUser: ["Salamence"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5132,7 +5225,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	sandacondite: {
 		name: "Sandacondite",
 		itemClass: ['megastone', 'species'],
-		megaStone: { "Sandaconda": "Sandaconda-Mega-Z" },
+		shortDesc: "If held by Sandaconda, allows it to Mega Evolve Z into Mega Sandaconda.",
+		megaStone: { "Sandaconda": "Sandaconda-Mega" },
 		itemUser: ["Sandaconda"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
 		num: 2584,
@@ -5141,6 +5235,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	sceptilite: {
 		name: "Sceptilite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Sceptile, allows it to Mega Evolve X into Mega Sceptile.",
 		megaStone: { "Sceptile": "Sceptile-Mega" },
 		itemUser: ["Sceptile"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5150,6 +5245,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	scizorite: {
 		name: "Scizorite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Scizor, allows it to Mega Evolve X into Mega Scizor.",
 		megaStone: { "Scizor": "Scizor-Mega" },
 		itemUser: ["Scizor"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5159,6 +5255,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	scolipite: {
 		name: "Scolipite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Scolipede, allows it to Mega Evolve Y into Mega Scolipede.",
 		megaStone: { "Scolipede": "Scolipede-Mega" },
 		itemUser: ["Scolipede"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5168,6 +5265,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	scraftinite: {
 		name: "Scraftinite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Scrafty, allows it to Mega Evolve X into Mega Scrafty.",
 		megaStone: { "Scrafty": "Scrafty-Mega" },
 		itemUser: ["Scrafty"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5177,6 +5275,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	sharpedonite: {
 		name: "Sharpedonite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Sharpedo, allows it to Mega Evolve X into Mega Sharpedo.",
 		megaStone: { "Sharpedo": "Sharpedo-Mega" },
 		itemUser: ["Sharpedo"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5186,6 +5285,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	skarmorite: {
 		name: "Skarmorite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Skarmory, allows it to Mega Evolve Y into Mega Skarmory.",
 		megaStone: { "Skarmory": "Skarmory-Mega" },
 		itemUser: ["Skarmory"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5195,6 +5295,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	slowbronite: {
 		name: "Slowbronite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Slowbro-Kanto, allows it to Mega Evolve Y into Mega Slowbro.",
 		megaStone: { "Slowbro": "Slowbro-Mega" },
 		itemUser: ["Slowbro"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5204,6 +5305,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	snorlaxite: {
 		name: "Snorlaxite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Snorlax, allows it to Mega Evolve Z into Mega Snorlax.",
 		megaStone: { "Snorlax": "Snorlax-Mega" },
 		itemUser: ["Snorlax"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5213,6 +5315,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	staraptite: {
 		name: "Staraptite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Staraptor, allows it to Mega Evolve Y into Mega Staraptor.",
 		megaStone: { "Staraptor": "Staraptor-Mega" },
 		itemUser: ["Staraptor"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5222,6 +5325,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	starminite: {
 		name: "Starminite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Starmie, allows it to Mega Evolve X into Mega Starmie.",
 		megaStone: { "Starmie": "Starmie-Mega" },
 		itemUser: ["Starmie"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5231,6 +5335,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	steelixite: {
 		name: "Steelixite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Steelix, allows it to Mega Evolve X into Mega Steelix.",
 		megaStone: { "Steelix": "Steelix-Mega" },
 		itemUser: ["Steelix"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5240,6 +5345,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	swampertite: {
 		name: "Swampertite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Swampert, allows it to Mega Evolve Y into Mega Swampert.",
 		megaStone: { "Swampert": "Swampert-Mega" },
 		itemUser: ["Swampert"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5249,6 +5355,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	tatsugirinite: {
 		name: "Tatsugirinite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Tatsugiri, allows it to Mega Evolve X into Mega Tatsugiri.",
 		megaStone: {
 			"Tatsugiri": "Tatsugiri-Curly-Mega",
 			"Tatsugiri-Droopy": "Tatsugiri-Droopy-Mega",
@@ -5265,6 +5372,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	tyranitarite: {
 		name: "Tyranitarite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Tyranitar, allows it to Mega Evolve X into Mega Tyranitar.",
 		megaStone: { "Tyranitar": "Tyranitar-Mega" },
 		itemUser: ["Tyranitar"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5274,6 +5382,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	venusaurite: {
 		name: "Venusaurite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Venusaur, allows it to Mega Evolve X into Mega Venusaur.",
 		megaStone: { "Venusaur": "Venusaur-Mega" },
 		itemUser: ["Venusaur"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5283,6 +5392,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	victreebelite: {
 		name: "Victreebelite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Victreebel, allows it to Mega Evolve Y into Mega Victreebel.",
 		megaStone: { "Victreebel": "Victreebel-Mega" },
 		itemUser: ["Victreebel"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },
@@ -5292,6 +5402,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	zygardite: {
 		name: "Zygardite",
 		itemClass: ['megastone', 'species'],
+		shortDesc: "If held by Zygarde, allows it to Mega Evolve Z into Mega Zygarde.",
 		megaStone: { "Zygarde": "Zygarde-Mega" },
 		itemUser: ["Zygarde-Complete"],
 		onTakeItem(item, source) { return !item.megaStone?.[source.baseSpecies.baseSpecies]; },

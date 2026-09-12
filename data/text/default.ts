@@ -28,6 +28,7 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 		zEffect: "  [POKEMON] unleashes its full-force Z-Move!",
 		move: "[POKEMON] used **[MOVE]**!",
 		abilityActivation: "[[POKEMON]'s [ABILITY]]",
+		abilitySwapActivation: "[[POKEMON]'s ~~[OLDABILITY]~~ -> [ABILITY]]",
 
 		mega: "  [POKEMON]'s [ITEM] is reacting to the Key Stone!",
 		megaNoItem: "  [POKEMON] is reacting to [TRAINER]'s Key Stone!",
@@ -110,8 +111,12 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 
 		superEffective: "  It's super effective!",
 		superEffectiveSpread: "  It's super effective on [POKEMON]!",
+		extremelyEffective: "  It's extremely effective!",
+		extremelyEffectiveSpread: "  It's extremely effective on [POKEMON]!",
 		resisted: "  It's not very effective...",
 		resistedSpread: "  It's not very effective on [POKEMON].",
+		mostlyIneffective: "  It's mostly ineffective...",
+		mostlyIneffectiveSpread: "  It's mostly ineffective on [POKEMON].",
 		crit: "  A critical hit!",
 		critSpread: "  A critical hit on [POKEMON]!",
 		immune: "  It doesn't affect [POKEMON]...",
@@ -126,6 +131,15 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 		combine: "  The two moves have become one! It's a combined move!",
 		hitCount: "  The Pok\u00E9mon was hit [NUMBER] times!",
 		hitCountSingular: "  The Pok\u00E9mon was hit 1 time!",
+	},
+
+	// A Mega Evolution reshaping further into its Mega+Stellar-Tera combo forme when Terastallized
+	// (e.g. Baxcalibur-Mega-Q -> Baxcalibur-Mega-Q-Stellar) - matched letter/species-agnostically in
+	// the client's battle-text-parser.ts, so this single entry covers every current and future combo.
+	megastellarcombo: {
+		// Leading two spaces (matching "terastallize" above) render this as a <small> sub-line
+		// in the battle log instead of a full-size message.
+		transform: "  [POKEMON]'s Mega Evolution resonates with the power of the Stellar type!",
 	},
 
 	// region stats
@@ -220,6 +234,10 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 	},
 
 	// misc effects
+	aura: {
+		start: "  [POKEMON] became surrounded by an aura!",
+		end: "  [POKEMON]'s aura faded away!",
+	},
 	confusion: {
 		start: "  [POKEMON] became confused!",
 		startFromFatigue: "  [POKEMON] became confused due to fatigue!",
@@ -321,6 +339,18 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 		activate: "  The mysterious strong winds weakened the attack!",
 		block: "  The mysterious strong winds blow on regardless!",
 	},
+	eclipse: {
+		weatherName: "Eclipse",
+		start: "  The sky went dark as an eclipse began!",
+		end: "  The eclipse ended, and light returned to the sky.",
+		upkeep: "  (The eclipse continues.)",
+	},
+	turbulentwinds: {
+		weatherName: "Turbulent Winds",
+		start: "  Savage winds are thrashing the battlefield!",
+		end: "  The turbulent winds have died down.",
+		upkeep: "  (Turbulent winds continue to rage.)",
+	},
 
 	// terrain
 	electricterrain: {
@@ -342,26 +372,166 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 		start: "  The battlefield got weird!",
 		end: "  The weirdness disappeared from the battlefield!",
 		block: "  [POKEMON] is protected by the Psychic Terrain!",
+		activate: "  [POKEMON] is protected by the Psychic Terrain!",
+	},
+	toxicterrain: {
+		start: "  Poisonous vapors spread across the battlefield!",
+		end: "  The poisonous vapors disappeared from the battlefield.",
 	},
 
 	// region field effects
+	escaperoom: {
+		start: "  The battlefield opened up - nothing here can be held in place!",
+		end: "  The battlefield's open space closed back up.",
+	},
 	gravity: {
 		start: "  Gravity intensified!",
 		end: "  Gravity returned to normal!",
 		cant: "[POKEMON] can't use [MOVE] because of gravity!",
 		activate: "[POKEMON] fell from the sky due to the gravity!",
 	},
+	inverseroom: {
+		start: "  [POKEMON] twisted the battlefield's type matchups inside out!",
+		end: "  The inverted type matchups returned to normal!",
+	},
 	magicroom: {
 		start: "  It created a bizarre area in which Pok\u00E9mon's held items lose their effects!",
 		end: "  Magic Room wore off, and held items' effects returned to normal!",
+	},
+	magnetrise: {
+		start: "  A strange magnetic field lifted grounded Pok\u00E9mon into the air!",
+		end: "  The magnetic field faded, and Pok\u00E9mon settled back to the ground.",
 	},
 	mudsport: {
 		start: "  Electricity's power was weakened!",
 		end: "  The effects of Mud Sport have faded.",
 	},
+	rageroom: {
+		start: "  The battlefield turned hostile - there's no room here for anything but a fight!",
+		end: "  The battlefield's hostility faded.",
+		cant: "[POKEMON] can't focus on anything but the fight!",
+	},
+	psychicterrainparticlesboosted: {
+		activate: "  [POKEMON]'s aura boosts the strength of the psychic particles. They now reach high into the air!",
+	},
+	psychicterrainparticlesamplified: {
+		activate: "  [POKEMON] amplifies the psychic particles, and they now reach high into the air!",
+	},
 	trickroom: {
 		start: "  [POKEMON] twisted the dimensions!",
 		end: "  The twisted dimensions returned to normal!",
+	},
+	magicdust: {
+		start: "  Magic Dust was spread over [TEAM]!",
+		end: "  The Magic Dust dissipated!",
+	},
+	silverdust: {
+		start: "  Silver Dust was spread over [TEAM]!",
+		end: "  The Silver Dust dissipated!",
+		// Used when Silver Dust blocks Magic Dust from taking hold on the same side (Magic
+		// Powder failing, or Silver Powder itself re-cast while already up) - 'silverdust' is in
+		// battle-text-parser's -activate -> -block whitelist (same list mistyterrain/
+		// psychicterrain are in for their own protection messages), so this renders through the
+		// same "block" template path, not a raw unstyled string.
+		block: "  Silver Dust already coats [POKEMON]'s side of the field!",
+		activate: "  Silver Dust already coats [POKEMON]'s side of the field!",
+	},
+	// The powder igniting on contact with a Fire move - either the afflicted side's own Pokemon
+	// using one, or getting hit by one. Distinct from silverdust's own block/activate text above
+	// (a different event with a different meaning), and in the same -activate->-block whitelist
+	// for the same "reads like a real reaction, not a raw log line" treatment.
+	silverpowderexplosion: {
+		block: "  The Silver Dust on [POKEMON]'s side exploded!",
+		activate: "  The Silver Dust on [POKEMON]'s side exploded!",
+	},
+	// Custom volatiles/statuses/pseudo-weathers whose id has no real move/ability name behind it
+	// (so they'd otherwise fall back to the generic "([EFFECT] started on [POKEMON]!)" template
+	// with the raw lowercase id leaking through).
+	allured: {
+		start: "  [POKEMON] was allured!",
+		// end: silent - rest-of-turn effect (duration: 1), see conditions.ts
+	},
+	jealous: {
+		start: "  [POKEMON] became jealous!",
+		// end: silent - rest-of-turn effect (duration: 1), see conditions.ts
+	},
+	bubbleblight: {
+		start: "  [POKEMON] is covered in bubbles!",
+		end: "  [POKEMON]'s bubbles popped!",
+	},
+	dragonblight: {
+		start: "  [POKEMON] is afflicted with dragonblight!",
+		end: "  [POKEMON]'s dragonblight faded!",
+	},
+	fear: {
+		start: "  [POKEMON] is afraid!",
+		end: "  [POKEMON] composed themselves!",
+	},
+	frostbite: {
+		start: "  [POKEMON] got frostbite!",
+		end: "  [POKEMON] recovered from its frostbite.",
+	},
+	drowsy: {
+		start: "  [POKEMON] became drowsy!",
+		end: "  [POKEMON] is no longer drowsy.",
+	},
+	migraine: {
+		start: "  [POKEMON] developed a migraine!",
+		end: "  [POKEMON]'s migraine subsided.",
+	},
+	rainboweffect: {
+		start: "  A rainbow appeared, doubling the chance of secondary effects!",
+		end: "  The rainbow faded.",
+	},
+	luckeffect: {
+		start: "  [POKEMON] is feeling lucky!",
+		end: "  [POKEMON]'s luck ran out.",
+	},
+	teraempowered: {
+		start: "  [POKEMON] is empowered by its Tera Type!",
+		// end: silent - rest-of-turn effect (duration: 1), see conditions.ts
+	},
+	lagging: {
+		start: "  [POKEMON] became sluggish!",
+		// end: silent - self-removes the same turn, see conditions.ts
+	},
+	pepped: {
+		start: "  [POKEMON] got pepped up!",
+		// end: silent - self-removes the same turn, see conditions.ts
+	},
+	tripped: {
+		start: "  [POKEMON] stumbled!",
+		cant: "[POKEMON] tripped and couldn't move!",
+		// end already passes '[silent]' in conditions.ts, no key needed
+	},
+	windswept: {
+		start: "  [POKEMON] was swept into the air!",
+		end: "  [POKEMON] settled back onto the ground.",
+	},
+	discombobulate: {
+		start: "  [POKEMON] was sent tumbling through the air!",
+		end: "  [POKEMON] regained its bearings.",
+		cant: "[POKEMON] can't use Ground-type moves while discombobulated!",
+	},
+	timebreak: {
+		start: "  Time seems to freeze in place!",
+		end: "  Time has begun to move again.",
+	},
+	wildfyre: {
+		start: "  Wildfyre rages across the field!",
+		end: "  The wildfyre fizzles out.",
+	},
+	rainbow: {
+		start: "  A rainbow appeared in the sky!",
+		end: "  The rainbow disappeared.",
+	},
+	seaoffire: {
+		start: "  A sea of fire engulfed the battlefield!",
+		end: "  The sea of fire fizzled out.",
+	},
+	swamp: {
+		start: "  A swamp enveloped the battlefield!",
+		end: "  The swamp dried up.",
 	},
 	watersport: {
 		start: "  Fire's power was weakened!",

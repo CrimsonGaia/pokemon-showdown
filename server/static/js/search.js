@@ -49,7 +49,16 @@
 		});
 		this.$el.on('click', '.sortcol', function (e) {
 			e.preventDefault();
+			// stopPropagation must fire for every .sortcol click (including View Mode below) - without
+			// it the click bubbles to Room's own delegated button handler (client.js
+			// dispatchClickButton), which calls app.dismissPopups() and immediately closes any popup
+			// this same click just opened.
 			e.stopPropagation();
+			// The View Mode button also carries the .sortcol class (for shared styling) but isn't a
+			// real sort column - let its own dedicated handler (below) handle it exclusively. Otherwise
+			// this handler's find('') rebuilds the results container (and detaches e.currentTarget)
+			// before the View Mode popup positions itself off it, landing the popup at (0,0).
+			if (e.currentTarget.name === 'openViewMode') return;
 			var sortCol = e.currentTarget.dataset.sort;
 			self.engine.toggleSort(sortCol);
 			self.sortCol = self.engine.sortCol;
@@ -101,6 +110,15 @@
 		var gg = g.toString(16).padStart(2, '0');
 		var bb = b.toString(16).padStart(2, '0');
 		return '#' + rr + gg + bb;
+	}
+	// Deterministic color per label (e.g. "CRASH", "PIERCE") so the same label always gets the same
+	// color across every move card, without needing to hardcode a palette for every possible label.
+	// Kept low-saturation/high-lightness (pastel) so the bar reads as a faint tint, not a bold banner.
+	function hashLabelColor(label) {
+		var hash = 0;
+		for (var i = 0; i < label.length; i++) { hash = (hash * 31 + label.charCodeAt(i)) | 0; }
+		var hue = Math.abs(hash) % 360;
+		return 'hsl(' + hue + ', 32%, 90%)';
 	}
 	Search.prototype.getCategoryDisplay = function (category) {
 		var displayMode = Dex.prefs('categorydisplay') || 'icons';
@@ -217,17 +235,24 @@
 		var resultSet = this.resultSet;
 		var isPokemonGrid = this.isPokemonGridMode();
 		var isItemGrid = this.isItemGridMode();
-		if (isPokemonGrid || isItemGrid) {
+		var isMoveGrid = this.isMoveGridMode();
+		if (isPokemonGrid || isItemGrid || isMoveGrid) {
 			var i = this.renderedIndex;
 			var finalIndex = i + (forceAdd ? 255 : 255);
 			if (finalIndex > resultSet.length) finalIndex = resultSet.length;
 						var buf = '';
 			var sectionRowOpen = false;
+			// True until the first real header row is seen. BattleMoveSearch always has a sortRow
+			// (['sortmove','']) that getResults() unconditionally prepends, and when a "currently
+			// selected" value is passed in, Search.prototype.find's firstElem logic swaps that sortRow
+			// back to index 0 - so the prepended move ends up at index 1, not 0. Tracking "before the
+			// first header" (rather than a fixed index) correctly finds it regardless of that shuffle.
+			var beforeFirstHeader = true;
 			while (i < finalIndex) {
 				var row = resultSet[i];
 				var errorMessage = '';
 				var label;
-				if ((label = this.engine.filterLabel(row[0]))) { errorMessage = '<span class="col filtercol"><em>' + label + '</em></span>'; } 
+				if ((label = this.engine.filterLabel(row[0]))) { errorMessage = '<span class="col filtercol"><em>' + label + '</em></span>'; }
 				else if ((label = this.engine.illegalLabel(row[1]))) { errorMessage = '<span class="col illegalcol"><em>' + label + '</em></span>'; }
 				var mStart = 0;
 				var mEnd = 0;
@@ -235,16 +260,46 @@
 					mStart = row[2];
 					mEnd = row[3];
 				}
-				if (isItemGrid && row[0] === 'header') {
+				if (row[0] === 'header') { beforeFirstHeader = false; }
+				if (isMoveGrid && beforeFirstHeader && row[0] === 'move') {
+					// The "currently selected move" is prepended ahead of everything else - treat it like
+					// its own small section (floored at 2 columns, same as any other) so it always scales
+					// to fill its share of the row, instead of sitting at the ambient column width like a
+					// normal multi-card section.
+					var selectedMoveDivisor = this.getMoveGridIconDivisor(2);
+					var selectedMoveStatsLayout = this.getMoveGridStatsLayout(2);
+					var selectedMoveTypeStack = this.getMoveGridTypeStack(2);
+					buf += '<li class="result move-grid-section-wrapper"><div class="move-grid-section-row" style="--move-grid-cols:2;--move-grid-icon-divisor:' + selectedMoveDivisor + ';--move-grid-stats-inline-display:' + selectedMoveStatsLayout.inline + ';--move-grid-stats-below-display:' + selectedMoveStatsLayout.below + ';--move-grid-name-gap:' + this.getMoveGridNameGap(2) + 'px;--move-grid-type-1st-position:' + selectedMoveTypeStack.firstIconPosition + ';--move-grid-type-2nd-position:' + selectedMoveTypeStack.secondIconPosition + '">';
+					buf += this.renderRow(row[1], row[0], mStart, mEnd, errorMessage, row[1] in this.cur ? ' class="cur"' : '', true);
+					buf += '</div></li>';
+					i++;
+					continue;
+				}
+				if ((isItemGrid || isMoveGrid) && row[0] === 'header') {
 					if (sectionRowOpen) { buf += '</div></li>'; sectionRowOpen = false; }
 					buf += this.renderRow(row[1], row[0], mStart, mEnd, errorMessage, '');
-					// force 1-3 item sections into 1 row
-					var itemColumnCount = Dex.prefs('itemcolumns') || 4;
+					// force small trailing sections (fewer than a full row of columns) into 1 row,
+					// instead of stretching across the full grid width
 					var sectionCount = 0;
 					for (var j = i + 1; j < resultSet.length && resultSet[j][0] !== 'header'; j++) sectionCount++;
-					if (sectionCount > 0 && sectionCount < itemColumnCount) {
-						buf += '<li class="result item-grid-section-wrapper"><div class="item-grid-section-row" style="--item-grid-cols:' + itemColumnCount + '">';
-						sectionRowOpen = true;
+					if (isItemGrid) {
+						var itemColumnCount = Dex.prefs('itemcolumns') || 4;
+						if (sectionCount > 0 && sectionCount < itemColumnCount) {
+							buf += '<li class="result item-grid-section-wrapper"><div class="item-grid-section-row" style="--item-grid-cols:' + itemColumnCount + '">';
+							sectionRowOpen = true;
+						}
+					} else {
+						var moveColumnCount = this.getMoveGridColumns();
+						// A section of exactly 4 also gets forced (into 2 columns/2 rows), since moveColumnCount
+						// tops out at 3 and would otherwise leave a 4-move section to uneven column-count balancing.
+						if (sectionCount > 0 && (sectionCount <= moveColumnCount || sectionCount === 4)) {
+							var sectionColumnCount = sectionCount === 4 ? 2 : Math.max(sectionCount, 2);
+							var sectionDivisor = this.getMoveGridIconDivisor(sectionColumnCount);
+							var sectionStatsLayout = this.getMoveGridStatsLayout(sectionColumnCount);
+							var sectionTypeStack = this.getMoveGridTypeStack(sectionColumnCount);
+							buf += '<li class="result move-grid-section-wrapper"><div class="move-grid-section-row" style="--move-grid-cols:' + sectionColumnCount + ';--move-grid-icon-divisor:' + sectionDivisor + ';--move-grid-stats-inline-display:' + sectionStatsLayout.inline + ';--move-grid-stats-below-display:' + sectionStatsLayout.below + ';--move-grid-name-gap:' + this.getMoveGridNameGap(sectionColumnCount) + 'px;--move-grid-type-1st-position:' + sectionTypeStack.firstIconPosition + ';--move-grid-type-2nd-position:' + sectionTypeStack.secondIconPosition + '">';
+							sectionRowOpen = true;
+						}
 					}
 					i++;
 					continue;
@@ -262,8 +317,13 @@
 			}
 			if (sectionRowOpen) buf += '</div></li>';
 			if (!this.renderedIndex) {
-				var itemColumnStyle = isItemGrid ? ' style="column-count:' + (Dex.prefs('itemcolumns') || 4) + '"' : '';
-				this.el.innerHTML = '<ul class="utilichart ' + (isPokemonGrid ? 'pokemon-grid-view' : 'item-grid-view') + '"' + itemColumnStyle + '>' + buf + (i < resultSet.length ? '<li class="result more"><p><button class="button big">More</button></p></li>' : '') + '</ul>';
+				var ambientMoveDivisor = this.getMoveGridIconDivisor(this.getMoveGridColumns());
+				var ambientMoveStatsLayout = this.getMoveGridStatsLayout(this.getMoveGridColumns());
+				var ambientMoveTypeStack = this.getMoveGridTypeStack(this.getMoveGridColumns());
+				var gridColumnStyle = isItemGrid ? ' style="column-count:' + (Dex.prefs('itemcolumns') || 4) + '"' :
+					(isMoveGrid ? ' style="column-count:' + this.getMoveGridColumns() + ';--move-grid-cols:' + this.getMoveGridColumns() + ';--move-grid-icon-divisor:' + ambientMoveDivisor + ';--move-grid-stats-inline-display:' + ambientMoveStatsLayout.inline + ';--move-grid-stats-below-display:' + ambientMoveStatsLayout.below + ';--move-grid-name-gap:' + this.getMoveGridNameGap(this.getMoveGridColumns()) + 'px;--move-grid-type-1st-position:' + ambientMoveTypeStack.firstIconPosition + ';--move-grid-type-2nd-position:' + ambientMoveTypeStack.secondIconPosition + '"' : '');
+				var gridClass = isPokemonGrid ? 'pokemon-grid-view' : (isItemGrid ? 'item-grid-view' : 'move-grid-view');
+				this.el.innerHTML = '<ul class="utilichart ' + gridClass + '"' + gridColumnStyle + '>' + buf + (i < resultSet.length ? '<li class="result more"><p><button class="button big">More</button></p></li>' : '') + '</ul>';
 				this.moreVisible = i < resultSet.length;
 			} else {
 				if (this.moreVisible) {
@@ -334,12 +394,53 @@
 		return this.engine &&
 			this.engine.typedSearch &&
 			this.engine.typedSearch.searchType === 'pokemon' &&
-			(Dex.prefs('dexdisplay') || 'list') === 'grid';
+			(Dex.prefs('dexdisplay') || 'grid') === 'grid';
 	};
 	Search.prototype.isItemGridMode = function () {
 		return this.engine &&
 			this.engine.typedSearch &&
 			this.engine.typedSearch.searchType === 'item';
+	};
+	Search.prototype.isMoveGridMode = function () {
+		return this.engine &&
+			this.engine.typedSearch &&
+			this.engine.typedSearch.searchType === 'move' &&
+			(Dex.prefs('movedisplay') || 'grid') === 'grid';
+	};
+	// 2 is the lowest a move card is ever allowed to be treated as (no 1-column/full-width option),
+	// even for a small section that would otherwise be forced to fewer columns.
+	// 3 is the highest a move card is ever allowed to be treated as (no 4-column option), same
+	// floor-at-2 reasoning as the removed 1-column option.
+	Search.prototype.getMoveGridColumns = function () {
+		return Math.min(Math.max(Dex.prefs('movecolumns') || 3, 2), 3);
+	};
+	// Flag icons are shown at a fixed fraction (1/2) of their native 132x32 size, regardless of
+	// column count.
+	Search.prototype.getMoveGridIconDivisor = function () {
+		return 2;
+	};
+	// A 2-column card is uniquely wide (half the grid instead of a quarter or third), so there's
+	// spare room to move the Power/Accuracy/Crit/PP stats up into the header row, between the
+	// type/category icons and the flags corner, instead of stacking them in their own row below.
+	Search.prototype.getMoveGridStatsLayout = function (columnCount) {
+		return columnCount === 2 ?
+			{ inline: 'flex', below: 'none' } :
+			{ inline: 'none', below: 'grid' };
+	};
+	// A dual-type move's two type icons only stack vertically at 2 columns (via
+	// .move-grid-type-dual, which the renderer only ever adds for an actual dual-type move - a
+	// single-type move's icon is untouched regardless of column count) - that's the only layout
+	// with an inline stats block that a wide side-by-side icon pair could otherwise push into the
+	// flags corner. The second icon is taken out of flow to sit beneath the first at full native
+	// size, so the wrapper's own layout footprint never grows past one icon's height - stacking
+	// never makes the card taller.
+	Search.prototype.getMoveGridTypeStack = function (columnCount) {
+		return columnCount === 2 ?
+			{ firstIconPosition: 'relative', secondIconPosition: 'absolute' } :
+			{ firstIconPosition: 'static', secondIconPosition: 'static' };
+	};
+	Search.prototype.getMoveGridNameGap = function () {
+		return 2;
 	};
 	// region Rendering functions
 	// These all have static versions
@@ -362,6 +463,7 @@
 			return this.renderPokemonRow(pokemon, matchStart, matchLength, errorMessage, attrs);
 		case 'move':
 			var move = this.engine.dex.moves.get(id);
+			if (this.isMoveGridMode()) { return this.renderMoveGridRow(move, matchStart, matchLength, errorMessage, attrs, forceDiv); }
 			return this.renderMoveRow(move, matchStart, matchLength, errorMessage, attrs);
 		case 'item':
 			var item = this.engine.dex.items.get(id);
@@ -460,7 +562,7 @@
 	};
 	Search.prototype.renderItemSortRow = function () {
 		var buf = '<li class="result"><div class="sortrow">';
-		buf += '<span class="sortcol itemnamecol" style="cursor: default;">Class</span>';
+		buf += '<button class="sortcol itemnamecol' + (this.sortCol === 'itemclass' ? ' cur' : '') + '" data-sort="itemclass">Class</button>';
 		buf += '<button type="button" class="sortcol" name="openViewMode" style="float: right; width: auto; padding: 0 6px; border-left: 1px solid #999;"><i class="fa fa-sliders"></i> View Mode</button>';
 		buf += '</div></li>';
 		return buf;
@@ -888,55 +990,27 @@
 		return buf;
 	};
 	// #region move list search
-	Search.prototype.renderMoveRow = function (move, matchStart, matchLength, errorMessage, attrs) {
-		if (!attrs) attrs = '';
-		if (!move) return '<li class="result">Unrecognized move</li>';
-		var id = toID(move.name);
-		if (Search.urlRoot) attrs += ' href="' + Search.urlRoot + 'moves/' + id + '" data-target="push"';
-		var buf = '<li class="result"><a' + attrs + ' data-entry="move|' + BattleLog.escapeHTML(move.name) + '">';
-		// name
-		var name = move.name;
-		var tagStart = (name.substr(0, 12) === 'Hidden Power' ? 12 : 0);
-		if (tagStart) name = name.substr(0, tagStart);
-		if (matchLength) { name = name.substr(0, matchStart) + '<b>' + name.substr(matchStart, matchLength) + '</b>' + name.substr(matchStart + matchLength); }
-		if (tagStart) {
-			if (matchLength && matchStart + matchLength > tagStart) {
-				if (matchStart < tagStart) {
-					matchLength -= tagStart - matchStart;
-					matchStart = tagStart;
-				}
-				name += '<small>' + move.name.substr(tagStart, matchStart - tagStart) + '<b>' + move.name.substr(matchStart, matchLength) + '</b>' + move.name.substr(matchStart + matchLength) + '</small>';
-			} 
-			else { name += '<small>' + move.name.substr(tagStart) + '</small>'; }
-		}
-		buf += '<span class="col movenamecol">' + name + '</span> ';
-		// error
-		if (errorMessage) {
-			buf += errorMessage + '</a></li>';
-			return buf;
-		}
-		// type
-		buf += '<span class="col typecol">';
-		const fullMove = Dex.moves.get(move.id);
-		buf += Dex.getTypeIcon(move.type, false, fullMove.type2);
-		buf += '</span> ';
-		buf += '<span class="col catcol">';
-		buf += this.getCategoryDisplay(move.category);
-		buf += '</span> ';
+	// Shared per-field HTML computation used by both the list (renderMoveRow) and grid
+	// (renderMoveGridRow) move renderers, so the two stay in sync as move-display prefs evolve.
+	Search.prototype.getMoveFields = function (move) {
+		var fullMove = Dex.moves.get(move.id);
+		var isDualType = !!fullMove.type2;
+		var typeIconHtml = Dex.getTypeIcon(move.type, false, fullMove.type2);
+		var categoryHtml = this.getCategoryDisplay(move.category);
 		// render flags as textual labels (escaped), showing truthy keys from move.flags
 		// but exclude implementation/internal flags from display.
 		var HIDDEN_FLAGS = new Set(['allyanim', 'bypasssub', 'cantusetwice', 'charge', 'defrost', 'distance', 'failcopycat', 'failencore', 'failinstruct', 'failmefirst', 'failmimic', 'futuremove', 'gravity', 'infusible', 'metronome', 'mirror', 'mustpressure', 'noassist', 'noparentalbond', 'nonsky', 'nosketch', 'nosleeptalk', 'pledgecombo', 'protect', 'recharge', 'reflectable', 'snatch']);
 		var flagsHtml = '';
+		var flagCount = 0;
 		if (move.flags && typeof move.flags === 'object') {
 			var flagKeys = Object.keys(move.flags).filter(function (k) { return move.flags[k]; });
-			// filter out hidden/internal flags
 			flagKeys = flagKeys.filter(function (k) { return !HIDDEN_FLAGS.has(k); });
+			flagCount = flagKeys.length;
 			if (flagKeys.length) {
 				var useFlagIcons = Dex.prefs('flagicons') !== false;
 				var flagTintPref = Dex.prefs('flagtint') || 'both';
 				var shouldTintText = flagTintPref === 'text' || flagTintPref === 'both';
 				var textColor = shouldTintText ? this.getCategoryTextColor(move.category) : '';
-				var self = this;
 				flagsHtml = flagKeys.map(function (k) {
 					if (useFlagIcons) {
 						var icon = Dex.getFlagIcon(k);
@@ -950,45 +1024,174 @@
 		} else if (typeof move.flags === 'string') {
 			var singleFlag = move.flags;
 			if (!HIDDEN_FLAGS.has(singleFlag)) {
+				flagCount = 1;
 				var useFlagIcons2 = Dex.prefs('flagicons') !== false;
 				var flagTintPref2 = Dex.prefs('flagtint') || 'both';
 				var shouldTintText2 = flagTintPref2 === 'text' || flagTintPref2 === 'both';
 				var textColor2 = shouldTintText2 ? this.getCategoryTextColor(move.category) : '';
 				if (useFlagIcons2) {
 					var icon2 = Dex.getFlagIcon(singleFlag);
-					if (icon2 && icon2 !== '\u2014') { flagsHtml = '<div>' + icon2 + '</div>'; } 
+					if (icon2 && icon2 !== '\u2014') { flagsHtml = '<div>' + icon2 + '</div>'; }
 					else {
 						var sf = singleFlag.charAt(0).toUpperCase() + singleFlag.slice(1);
-						if (textColor2) { flagsHtml = '<div style="color: ' + textColor2 + ';">' + BattleLog.escapeHTML(sf) + '</div>'; } 
-						else { flagsHtml = '<div>' + BattleLog.escapeHTML(sf) + '</div>'; }
+						flagsHtml = textColor2 ? '<div style="color: ' + textColor2 + ';">' + BattleLog.escapeHTML(sf) + '</div>' : '<div>' + BattleLog.escapeHTML(sf) + '</div>';
 					}
 				} else {
-					var sf = singleFlag.charAt(0).toUpperCase() + singleFlag.slice(1);
-					if (textColor2) { flagsHtml = '<div style="color: ' + textColor2 + ';">' + BattleLog.escapeHTML(sf) + '</div>'; } 
-					else { flagsHtml = '<div>' + BattleLog.escapeHTML(sf) + '</div>'; }
+					var sf2 = singleFlag.charAt(0).toUpperCase() + singleFlag.slice(1);
+					flagsHtml = textColor2 ? '<div style="color: ' + textColor2 + ';">' + BattleLog.escapeHTML(sf2) + '</div>' : '<div>' + BattleLog.escapeHTML(sf2) + '</div>';
 				}
-			}}
-		// Determine if we need multi-flag class (3+ flags)
-		var flagCount = 0;
-		if (typeof move.flags === 'object' && move.flags) { flagCount = Object.keys(move.flags).filter(function (k) { return !HIDDEN_FLAGS.has(k); }).length; } 
-		else if (typeof move.flags === 'string' && !HIDDEN_FLAGS.has(move.flags)) { flagCount = 1; }
+			}
+		}
 		var flagClass = flagCount >= 3 ? 'col flagcol multi-flag' : 'col flagcol';
-		var flagTintPref = Dex.prefs('flagtint') || 'both';
-		var shouldTintIcons = flagTintPref === 'icons' || flagTintPref === 'both';
+		var flagTintPref3 = Dex.prefs('flagtint') || 'both';
+		var shouldTintIcons = flagTintPref3 === 'icons' || flagTintPref3 === 'both';
 		var categoryFilter = shouldTintIcons ? this.getCategoryFlagFilter(move.category) : 'none';
-		buf += '<span class="' + flagClass + '" style="text-align:center; margin-left: 6px; filter: ' + categoryFilter + ';">' + flagsHtml + '</span> ';
 		var pp = move.pp;
 		if (this.engine && this.engine.dex.gen < 3) pp = Math.min(61, pp);
-		console.log('[CRIT DEBUG]', move.name, 'critRatio:', move.critRatio, 'num:', move.num, 'desc:', move.desc ? move.desc.substring(0, 30) : 'none');
-		buf += '<span class="col labelcol" style="margin-left: 6px;">' + (move.category !== 'Status' ? ('<em>Power</em><br />' + (move.basePower || '&mdash;')) : '') + '</span> ';
-		buf += '<span class="col widelabelcol"><em>Accuracy</em><br />' + (move.accuracy && move.accuracy !== true ? move.accuracy + '%' : '&mdash;') + '</span> ';
-		var critValue = (move.critRatio !== -1 && move.critRatio !== -5) ? '<span style="position: relative; top: -0.5px;">' + ((move.critRatio - 4) >= 0 ? '+' + (move.critRatio - 4) : (move.critRatio - 4)) + '</span>' : '&mdash;';
-		const isInvalidCrit = (move.critRatio === -1 || move.critRatio === -5);
-		buf += '<span class="col labelcol"' + (!isInvalidCrit ? ' style="cursor: help;" title="Crit Chance: ' + this.getCritChance(move.critRatio) + '"' : '' ) + '><em>Crit</em><br />' + critValue + '</span> ';
-  		buf += '<span class="col pplabelcol"><em>PP</em><br />' + pp + '</span> ';
-		// desc
-		buf += '<span class="col movedesccol">' + BattleLog.escapeHTML(move.shortDesc) + '</span> ';
+		var powerHtml = move.category !== 'Status' ? ('<em>Power</em><br />' + (move.basePower || '&mdash;')) : '';
+		var accuracyHtml = '<em>Accuracy</em><br />' + (move.accuracy && move.accuracy !== true ? move.accuracy + '%' : '&mdash;');
+		var isInvalidCrit = (move.critRatio === -1 || move.critRatio === -5);
+		var critValue = !isInvalidCrit ? '<span style="position: relative; top: -0.5px;">' + ((move.critRatio - 4) >= 0 ? '+' + (move.critRatio - 4) : (move.critRatio - 4)) + '</span>' : '&mdash;';
+		return {
+			typeIconHtml: typeIconHtml,
+			isDualType: isDualType,
+			categoryHtml: categoryHtml,
+			flagsHtml: flagsHtml,
+			flagClass: flagClass,
+			categoryFilter: categoryFilter,
+			powerHtml: powerHtml,
+			accuracyHtml: accuracyHtml,
+			critValue: critValue,
+			isInvalidCrit: isInvalidCrit,
+			critTitle: !isInvalidCrit ? this.getCritChance(move.critRatio) : '',
+			pp: pp,
+			descHtml: BattleLog.escapeHTML(move.shortDesc || ''),
+		};
+	};
+	Search.prototype.getMoveGridName = function (move, matchStart, matchLength) {
+		var name = move.name;
+		var tagStart = (name.substr(0, 12) === 'Hidden Power' ? 12 : 0);
+		if (tagStart) name = name.substr(0, tagStart);
+		if (matchLength) { name = name.substr(0, matchStart) + '<b>' + name.substr(matchStart, matchLength) + '</b>' + name.substr(matchStart + matchLength); }
+		if (tagStart) {
+			if (matchLength && matchStart + matchLength > tagStart) {
+				if (matchStart < tagStart) {
+					matchLength -= tagStart - matchStart;
+					matchStart = tagStart;
+				}
+				name += '<small>' + move.name.substr(tagStart, matchStart - tagStart) + '<b>' + move.name.substr(matchStart, matchLength) + '</b>' + move.name.substr(matchStart + matchLength) + '</small>';
+			}
+			else { name += '<small>' + move.name.substr(tagStart) + '</small>'; }
+		}
+		return name;
+	};
+	// Move descriptions in this fork embed universal mechanical clauses as "; LABEL: explanation"
+	// segments (e.g. "...; CRASH: User takes 1/10HP...; PIERCE: Breaks through protection effects...").
+	// Splits those out from the main description (grid-only, same idea as item grid's Fragile/Volatile
+	// extraction) so each can get its own colored bar; labels that don't have such a clause (e.g. a
+	// flag icon with no matching text) are left alone - only described labels get a bar/color.
+	Search.prototype.getMoveFlagClauses = function (move) {
+		var fullDesc = move.shortDesc || move.desc || '';
+		var segments = fullDesc.split(/;\s*/);
+		var mainParts = [];
+		var clauses = [];
+		for (var i = 0; i < segments.length; i++) {
+			var seg = segments[i];
+			if (!seg) continue;
+			var m = seg.match(/^([A-Z][A-Z]*(?:\s[A-Z]+)*):\s*(.+)$/);
+			if (m) { clauses.push({ label: m[1], text: m[2] }); }
+			else { mainParts.push(seg); }
+		}
+		clauses.sort(function (a, b) { return a.label < b.label ? -1 : a.label > b.label ? 1 : 0; });
+		return { mainDesc: mainParts.join('; '), clauses: clauses };
+	};
+	Search.prototype.renderMoveRow = function (move, matchStart, matchLength, errorMessage, attrs) {
+		if (!attrs) attrs = '';
+		if (!move) return '<li class="result">Unrecognized move</li>';
+		var id = toID(move.name);
+		if (Search.urlRoot) attrs += ' href="' + Search.urlRoot + 'moves/' + id + '" data-target="push"';
+		var buf = '<li class="result"><a' + attrs + ' data-entry="move|' + BattleLog.escapeHTML(move.name) + '">';
+		buf += '<span class="col movenamecol">' + this.getMoveGridName(move, matchStart, matchLength) + '</span> ';
+		if (errorMessage) {
+			buf += errorMessage + '</a></li>';
+			return buf;
+		}
+		var f = this.getMoveFields(move);
+		buf += '<span class="col typecol">' + f.typeIconHtml + '</span> ';
+		buf += '<span class="col catcol">' + f.categoryHtml + '</span> ';
+		buf += '<span class="' + f.flagClass + '" style="text-align:center; margin-left: 6px; filter: ' + f.categoryFilter + ';">' + f.flagsHtml + '</span> ';
+		buf += '<span class="col labelcol" style="margin-left: 6px;">' + f.powerHtml + '</span> ';
+		buf += '<span class="col widelabelcol">' + f.accuracyHtml + '</span> ';
+		buf += '<span class="col labelcol"' + (!f.isInvalidCrit ? ' style="cursor: help;" title="Crit Chance: ' + f.critTitle + '"' : '') + '><em>Crit</em><br />' + f.critValue + '</span> ';
+		buf += '<span class="col pplabelcol"><em>PP</em><br />' + f.pp + '</span> ';
+		buf += '<span class="col movedesccol">' + f.descHtml + '</span> ';
 		buf += '</a></li>';
+		return buf;
+	};
+	Search.prototype.renderMoveGridRow = function (move, matchStart, matchLength, errorMessage, attrs, forceDiv) {
+		if (!attrs) attrs = '';
+		var tag = forceDiv ? 'div' : 'li';
+		if (!move) return '<' + tag + ' class="result move-grid-card">Unrecognized move</' + tag + '>';
+		var id = toID(move.name);
+		if (Search.urlRoot) attrs += ' href="' + Search.urlRoot + 'moves/' + id + '" data-target="push"';
+		var buf = '<' + tag + ' class="result move-grid-card' + (errorMessage ? ' move-grid-illegal' : '') + '">';
+		// Type-based background, same system as the dex grid's pokemon-grid-link (POKEMON_GRID_TYPE_COLORS/
+		// blendHexWithWhite), including the diagonal split for dual-type moves.
+		var fullMoveForBg = Dex.moves.get(move.id);
+		var moveType1 = toID(move.type || 'normal');
+		var moveType2 = toID(fullMoveForBg.type2 || '');
+		var moveBgMode = Dex.prefs('movegridbg') || 'faint';
+		var moveBaseColor1 = POKEMON_GRID_TYPE_COLORS[moveType1] || '#e6e6e6';
+		var moveBaseColor2 = moveType2 ? (POKEMON_GRID_TYPE_COLORS[moveType2] || '#e6e6e6') : '';
+		var moveColor1 = moveBaseColor1;
+		var moveColor2 = moveBaseColor2;
+		if (moveBgMode === 'faint') {
+			moveColor1 = blendHexWithWhite(moveBaseColor1, 0.82);
+			if (moveType2) moveColor2 = blendHexWithWhite(moveBaseColor2, 0.82);
+		} else if (moveBgMode === 'bright') {
+			moveColor1 = blendHexWithWhite(moveBaseColor1, 0.70);
+			if (moveType2) moveColor2 = blendHexWithWhite(moveBaseColor2, 0.70);
+		}
+		var moveCardStyle = '';
+		if (moveBgMode !== 'none') {
+			if (moveType2) { moveCardStyle = ' style="background: linear-gradient(to bottom right, ' + moveColor1 + ' 0%, ' + moveColor1 + ' calc(50% - 15px), ' + moveColor2 + ' calc(50% + 15px), ' + moveColor2 + ' 100%);"'; }
+			else { moveCardStyle = ' style="background: ' + moveColor1 + ';"'; }
+		}
+		buf += '<a class="move-grid-link"' + moveCardStyle + attrs + ' data-entry="move|' + BattleLog.escapeHTML(move.name) + '">';
+		buf += '<div class="move-grid-main">';
+		buf += '<div class="move-grid-name">' + this.getMoveGridName(move, matchStart, matchLength) + '</div>';
+		if (errorMessage) {
+			buf += '<div class="move-grid-illegal-tag">' + errorMessage + '</div>';
+			buf += '</div></a></' + tag + '>';
+			return buf;
+		}
+		var f = this.getMoveFields(move);
+		var statsHtml = '<div class="move-grid-stat">' + f.powerHtml + '</div>';
+		statsHtml += '<div class="move-grid-stat">' + f.accuracyHtml + '</div>';
+		statsHtml += '<div class="move-grid-stat"' + (!f.isInvalidCrit ? ' style="cursor:help;" title="Crit Chance: ' + f.critTitle + '"' : '') + '><em>Crit</em><br />' + f.critValue + '</div>';
+		statsHtml += '<div class="move-grid-stat"><em>PP</em><br />' + f.pp + '</div>';
+		buf += '<div class="move-grid-top">';
+		buf += '<span class="move-grid-typecat"><span class="move-grid-type' + (f.isDualType ? ' move-grid-type-dual' : '') + '">' + f.typeIconHtml + '</span><span class="move-grid-cat">' + f.categoryHtml + '</span></span>';
+		// Duplicated into an inline copy (shown alongside type/category, only at exactly 2 columns
+		// where there's enough spare width) and a below copy (shown otherwise) - which one is
+		// visible is driven entirely by the cascading --move-grid-stats-*-display custom properties
+		// set wherever --move-grid-cols is set, so it respects small-section overrides correctly.
+		buf += '<div class="move-grid-stats move-grid-stats-inline">' + statsHtml + '</div>';
+		if (f.flagsHtml) {
+			buf += '<span class="move-grid-flags" style="filter: ' + f.categoryFilter + ';">' + f.flagsHtml + '</span>';
+		}
+		buf += '</div>';
+		buf += '<div class="move-grid-stats move-grid-stats-below">' + statsHtml + '</div>';
+		var flagInfo = this.getMoveFlagClauses(move);
+		buf += '<div class="move-grid-desc">' + BattleLog.escapeHTML(flagInfo.mainDesc) + '</div>';
+		buf += '</div>'; // close move-grid-main
+		for (var ci = 0; ci < flagInfo.clauses.length; ci++) {
+			var clause = flagInfo.clauses[ci];
+			buf += '<div class="move-grid-flagbar" style="background:' + hashLabelColor(clause.label) + ';">';
+			buf += '<strong>' + BattleLog.escapeHTML(clause.label) + ':</strong> ' + BattleLog.escapeHTML(clause.text);
+			buf += '</div>';
+		}
+		buf += '</a></' + tag + '>';
 		return buf;
 	};
 	Search.prototype.renderMoveRowInner = function (move, errorMessage) {
@@ -1277,7 +1480,7 @@
 	var PokemonViewModePopup = exports.PokemonViewModePopup = Popup.extend({
 		initialize: function (data) {
 			this.search = data.search;
-			var dexDisplay = Dex.prefs('dexdisplay') || 'list';
+			var dexDisplay = Dex.prefs('dexdisplay') || 'grid';
 			var dexGridBg = Dex.prefs('dexgridbg') || 'faint';
 			var buf = '';
 			buf += '<p><label class="optlabel">View:</label> <select name="dexdisplay">';
@@ -1304,10 +1507,25 @@
 	var MoveViewModePopup = exports.MoveViewModePopup = Popup.extend({
 		initialize: function (data) {
 			this.search = data.search;
+			var moveDisplay = Dex.prefs('movedisplay') || 'grid';
+			var moveColumns = Math.min(Math.max(Dex.prefs('movecolumns') || 3, 2), 3);
+			var moveGridBg = Dex.prefs('movegridbg') || 'faint';
 			var categoryDisplay = Dex.prefs('categorydisplay') || 'icons';
 			var flagIconsChecked = Dex.prefs('flagicons') !== false;
 			var flagTint = Dex.prefs('flagtint') || 'both';
 			var buf = '';
+			buf += '<p><label class="optlabel">View:</label> <select name="movedisplay">';
+			buf += '<option value="list"' + (moveDisplay === 'list' ? ' selected' : '') + '>List</option>';
+			buf += '<option value="grid"' + (moveDisplay === 'grid' ? ' selected' : '') + '>Grid</option>';
+			buf += '</select></p>';
+			buf += '<p><label class="optlabel">Grid columns:</label> <select name="movecolumns">';
+			for (var n = 2; n <= 3; n++) { buf += '<option value="' + n + '"' + (moveColumns === n ? ' selected' : '') + '>' + n + '</option>'; }
+			buf += '</select></p>';
+			buf += '<p><label class="optlabel">Grid background:</label> <select name="movegridbg">';
+			buf += '<option value="none"' + (moveGridBg === 'none' ? ' selected' : '') + '>None</option>';
+			buf += '<option value="faint"' + (moveGridBg === 'faint' ? ' selected' : '') + '>Faint</option>';
+			buf += '<option value="bright"' + (moveGridBg === 'bright' ? ' selected' : '') + '>Bright</option>';
+			buf += '</select></p>';
 			buf += '<p><label class="optlabel">Category icons:</label> <select name="categorydisplay">';
 			buf += '<option value="icons"' + (categoryDisplay === 'icons' ? ' selected' : '') + '>Icons</option>';
 			buf += '<option value="text"' + (categoryDisplay === 'text' ? ' selected' : '') + '>Text</option>';
@@ -1323,9 +1541,24 @@
 			this.$el.html(buf).css('min-width', 160);
 		},
 		events: {
+			'change select[name=movedisplay]': 'setMoveDisplay',
+			'change select[name=movecolumns]': 'setMoveColumns',
+			'change select[name=movegridbg]': 'setMoveGridBg',
 			'change select[name=categorydisplay]': 'setCategoryDisplay',
 			'change input[name=flagicons]': 'setFlagIcons',
 			'change select[name=flagtint]': 'setFlagTint'
+		},
+		setMoveDisplay: function (e) {
+			Storage.prefs('movedisplay', e.currentTarget.value);
+			if (this.search) this.search.refreshDisplay();
+		},
+		setMoveColumns: function (e) {
+			Storage.prefs('movecolumns', Number(e.currentTarget.value));
+			if (this.search) this.search.refreshDisplay();
+		},
+		setMoveGridBg: function (e) {
+			Storage.prefs('movegridbg', e.currentTarget.value);
+			if (this.search) this.search.refreshDisplay();
 		},
 		setCategoryDisplay: function (e) {
 			Storage.prefs('categorydisplay', e.currentTarget.value);

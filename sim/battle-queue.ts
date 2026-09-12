@@ -125,7 +125,7 @@ export class BattleQueue {
 				terastallize: 106,
 				teraEmpower: 107,
 				priorityChargeMove: 108,
-				guard: 120,
+				guard: 200,
 				shift: 200,
 				// default is 200 (for moves)
 				residual: 300,
@@ -155,7 +155,6 @@ export class BattleQueue {
 				action.pokemon.switchFlag = false;
 			}
 		}
-		const deferPriority = this.battle.gen === 7 && action.mega && action.mega !== 'done';
 		if (action.move) {
 			let target = null;
 			action.move = this.battle.dex.getActiveMove(action.move);
@@ -166,7 +165,7 @@ export class BattleQueue {
 			}
 			action.originalTarget = action.pokemon.getAtLoc(action.targetLoc);
 		}
-		if (!deferPriority) this.battle.getActionSpeed(action);
+		this.battle.getActionSpeed(action);
 		return actions as any;
 	}
 	// Makes the passed action happen next (skipping speed order).

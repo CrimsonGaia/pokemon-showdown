@@ -27,6 +27,21 @@ export interface AbilitySlot {
 	effect: Ability;
 	state: EffectState;
 }
+/** A frozen copy of a Pokemon's kit at the moment Dreamer "dreamed" it, for a later Shadow Clone. */
+export interface DreamSnapshot {
+	species: Species;
+	storedStats: StatsExceptHPTable;
+	moveSlots: MoveSlot[];
+	boosts: BoostsTable;
+	ability1: ID;
+	ability2: ID;
+	types: string[];
+	weighthg: number;
+	heightmm: number;
+	shiny: boolean;
+	gender: GenderName;
+	level: number;
+}
 interface Attacker {
 	source: Pokemon;
 	damage: number;
@@ -206,7 +221,6 @@ export class Pokemon {
 	mossArmorBroken?: boolean;
 	mudArmorBroken?: boolean;
 	speed: number;
-	canMegaEvo: string | false | null | undefined;
 	canMegaEvoX: string | false | null | undefined;
 	canMegaEvoY: string | false | null | undefined;
 	canMegaEvoZ: string | false | null | undefined;
@@ -220,6 +234,13 @@ export class Pokemon {
 	/** Track which types have been used by Tera Shell ability */
 	teraShellUsedTypes?: string[];
 	/**
+	 * A secondary type Tera Shell has granted while this Pokemon is Terastallized. getTypes()'s
+	 * Terastallized short-circuit normally collapses a Pokemon down to exactly its Tera type,
+	 * ignoring `types`/`addedType` entirely - this is the one deliberate exception, letting Tera
+	 * Shell actually add a defensive type on top of the Tera type instead of being a no-op.
+	 */
+	teraShellAddedType?: string;
+	/**
 	 * The move ID this Pokemon currently uses as its Guard Action.
 	 * Can be changed mid-battle by abilities/items (see `getGuardActionMove()`).
 	 */
@@ -229,6 +250,14 @@ export class Pokemon {
 	 * Decrements only when this Pokemon successfully uses a move — switching, flinching, full paralysis, etc. do not decrement it.
 	 */
 	guardActionCooldown?: number;
+	usingGuardAction?: boolean;
+	/**
+	 * Dreamer's dream tracking - stored on the Pokemon itself (not ability effectState,
+	 * which resets on switch-in) so it survives this Pokemon switching out and back in, and
+	 * doesn't care whether the dreamed-from species is still around when the clone triggers.
+	 */
+	dreamerLog?: ID[];
+	dreamerSnapshots?: { [speciesId: string]: DreamSnapshot };
 	/** A Pokemon's currently 'staleness' with respect to the Endless Battle Clause. */
 	staleness?: 'internal' | 'external';
 	/** Staleness that will be set once a future action occurs (eg. eating a berry). */
@@ -266,7 +295,6 @@ export class Pokemon {
 		this.gender = genders[set.gender] || this.species.gender || this.battle.sample(['M', 'F']);
 		if (this.gender === 'N') this.gender = '';
 		this.happiness = typeof set.happiness === 'number' ? this.battle.clampIntRange(set.happiness, 0, 255) : 255;
-		if (this.battle.format.mod === 'gen7letsgo') this.happiness = 70;
 		this.pokeball = toID(this.set.pokeball) || 'pokeball' as ID;
 		this.baseMoveSlots = [];
 		this.moveSlots = [];
@@ -334,8 +362,10 @@ export class Pokemon {
 		this.addedType = '';
 		this.knownType = true;
 		this.apparentType = this.baseSpecies.types.join('/');
-		// Every Pokemon has a Terastal type
-		this.teraType = this.set.teraType || this.types[0];
+		// Every Pokemon has a Terastal type. Banal is a move-flag pseudo-type, not a real Tera Type,
+		// so a naturally Banal-typed Pokemon (e.g. Type: Null) defaults to Normal instead.
+		const defaultTeraType = toID(this.types[0]) === 'banal' ? 'Normal' : this.types[0];
+		this.teraType = this.set.teraType || defaultTeraType;
 		this.switchFlag = false;
 		this.forceSwitchFlag = false;
 		this.skipBeforeSwitchOutEventFlag = false;
@@ -375,7 +405,6 @@ export class Pokemon {
 		this.weighthg = 1;
 		this.heightmm = 10;
 		this.speed = 0;
-		this.canMegaEvo = this.battle.actions.canMegaEvo(this);
 		this.canMegaEvoX = this.battle.actions.canMegaEvoX?.(this);
 		this.canMegaEvoY = this.battle.actions.canMegaEvoY?.(this);
 		this.canMegaEvoZ = this.battle.actions.canMegaEvoZ?.(this);
@@ -501,18 +530,6 @@ export class Pokemon {
 		}
 		return statName;
 	}
-	/* Commented out for now until a use for Combat Power is found in Let's Go
-	getCombatPower() {
-		let statSum = 0;
-		let awakeningSum = 0;
-		for (const stat in this.stats) {
-			statSum += this.calculateStat(stat, this.boosts[stat as BoostName]);
-			awakeningSum += this.calculateStat(stat, this.boosts[stat as BoostName]) + this.set.evs[stat];
-		}
-		const combatPower = Math.floor(Math.floor(statSum * this.level * 6 / 100) + (Math.floor(awakeningSum) * Math.floor((this.level * 4) / 100 + 2)));
-		return this.battle.clampIntRange(combatPower, 0, 10000);
-	}
-	*/
 	getWeight(): number { // canonical current weight is stored in hg
 		let hg = this.weighthg;
 		if (hg < 1) hg = 1; // 0.1kg minimum (1 hg = 0.1 kg)
@@ -584,6 +601,13 @@ export class Pokemon {
 	getMoveData(move: string | Move) {
 		move = this.battle.dex.moves.get(move);
 		for (const moveSlot of this.moveSlots) { if (moveSlot.id === move.id) { return moveSlot; } }
+		// A move the Pokemon already committed to this turn (e.g. Glaive Rush) can get renamed out
+		// from under it mid-turn by a Mega+Stellar-Tera combo forme change (see formeChange) -
+		// resolve that one already-in-flight case against whatever it was renamed to.
+		const renamed = (this as any).justRenamedMove;
+		if (renamed && renamed.from === move.id) {
+			for (const moveSlot of this.moveSlots) { if (moveSlot.id === renamed.to) { return moveSlot; } }
+		}
 		return null;
 	}
 	getMoveHitData(move: ActiveMove) {
@@ -760,31 +784,17 @@ export class Pokemon {
 		const lockedMove = this.battle.runEvent('LockMove', this);
 		return (lockedMove === true) ? null : lockedMove;
 	}
-	getMoves(lockedMove?: ID | null, restrictData?: boolean): {
-		move: string, id: ID, disabled?: string | boolean, disabledSource?: string,
-		target?: string, pp?: number, maxpp?: number,
-	}[] {
+	getMoves(lockedMove?: ID | null, restrictData?: boolean): { move: string, id: ID, disabled?: string | boolean, disabledSource?: string, target?: string, pp?: number, maxpp?: number, }[] {
 		if (lockedMove) {
 			lockedMove = toID(lockedMove);
 			this.trapped = true;
-			if (lockedMove === 'recharge') {
-				return [{
-					move: 'Recharge',
-					id: 'recharge' as ID,
-				}];
-			}
+			if (lockedMove === 'recharge') { return [{ move: 'Recharge', id: 'recharge' as ID, }]; }
 			for (const moveSlot of this.moveSlots) {
 				if (moveSlot.id !== lockedMove) continue;
-				return [{
-					move: moveSlot.move,
-					id: moveSlot.id,
-				}];
+				return [{ move: moveSlot.move, id: moveSlot.id, }];
 			}
 			// does this happen?
-			return [{
-				move: this.battle.dex.moves.get(lockedMove).name,
-				id: lockedMove,
-			}];
+			return [{ move: this.battle.dex.moves.get(lockedMove).name, id: lockedMove, }];
 		}
 		const moves = [];
 		let hasValidMove = false;
@@ -814,14 +824,7 @@ export class Pokemon {
 			if (requiresWeapon && this.weaponDurability <= 0) { disabled = true; }
 			if (disabled === 'hidden') { disabled = !restrictData; }
 			if (!disabled) { hasValidMove = true; }
-			moves.push({
-				move: moveName,
-				id: moveSlot.id,
-				pp: moveSlot.pp,
-				maxpp: moveSlot.maxpp,
-				target,
-				disabled,
-			});
+			moves.push({ move: moveName, id: moveSlot.id, pp: moveSlot.pp, maxpp: moveSlot.maxpp, target, disabled, });
 		}
 		return hasValidMove ? moves : [];
 	}
@@ -893,6 +896,9 @@ export class Pokemon {
 		entry.reviving = activeSlot >= 0 && !!this.side.slotConditions[activeSlot]?.['revivalblessing'];
 		entry.teraType = this.teraType;
 		entry.terastallized = this.terastallized || '';
+		entry.heightmm = this.heightmm;
+		entry.weighthg = this.weighthg;
+		entry.size = this.set.size || 'M';
 		return entry;
 	}
 	getGuardActionMove(): Move | null {
@@ -932,12 +938,9 @@ export class Pokemon {
 		for (boostName in boosts) {
 			const boost = boosts[boostName];
 			if (!boost) continue;
-
 			const min = boostName === 'crit' ? -4 : -6;
 			const max = boostName === 'crit' ? 11 : 6;
-
-			cappedBoost[boostName] =
-				this.battle.clampIntRange(this.boosts[boostName] + boost, min, max) - this.boosts[boostName];
+			cappedBoost[boostName] = this.battle.clampIntRange(this.boosts[boostName] + boost, min, max) - this.boosts[boostName];
 		}
 		return cappedBoost;
 	}
@@ -977,6 +980,7 @@ export class Pokemon {
 			}
 		}
 		pokemon.clearVolatile();
+		pokemon.announceSize();
 		for (const i in this.volatiles) {
 			const volatile = this.getVolatile(i) as Condition;
 			this.battle.singleEvent('Copy', volatile, this.volatiles[i], this);
@@ -984,13 +988,7 @@ export class Pokemon {
 	}
 	transformInto(pokemon: Pokemon, effect?: Effect) {
 		const species = pokemon.species;
-		if (
-			pokemon.fainted || this.illusion || pokemon.illusion || pokemon.volatiles['substitute'] ||
-			(pokemon.transformed) || (this.transformed) || species.name === 'Eternatus-Eternamax' ||
-			(['Ogerpon', 'Terapagos'].includes(species.baseSpecies) && (this.terastallized || pokemon.terastallized)) ||
-			this.terastallized === 'Stellar'
-		) { return false; }
-		if (this.battle.dex.currentMod === 'gen1stadium' && (species.name === 'Ditto' || (this.species.name === 'Ditto' && pokemon.moves.includes('transform')))) { return false; }
+		if (pokemon.fainted || this.illusion || pokemon.illusion || pokemon.volatiles['substitute'] || (pokemon.transformed) || (this.transformed) || species.name === 'Eternatus-Eternamax' || (['Ogerpon', 'Terapagos'].includes(species.baseSpecies) && (this.terastallized || pokemon.terastallized)) || this.terastallized === 'Stellar') { return false; }
 		// Shape Memory: preserve relative height/weight scaling across Transform
 		let heightScale = 1;
 		let weightScale = 1;
@@ -1043,16 +1041,7 @@ export class Pokemon {
 		this.timesAttacked = pokemon.timesAttacked;
 		for (const moveSlot of pokemon.moveSlots) {
 			let moveName = moveSlot.move;
-			this.moveSlots.push({
-				move: moveName,
-				id: moveSlot.id,
-				pp: moveSlot.maxpp === 1 ? 1 : 5,
-				maxpp: this.battle.gen >= 5 ? (moveSlot.maxpp === 1 ? 1 : 5) : moveSlot.maxpp,
-				target: moveSlot.target,
-				disabled: false,
-				used: false,
-				virtual: true,
-			});
+			this.moveSlots.push({ move: moveName, id: moveSlot.id, pp: moveSlot.maxpp === 1 ? 1 : 5, maxpp: moveSlot.maxpp === 1 ? 1 : 5, target: moveSlot.target, disabled: false, used: false, virtual: true, });
 		}
 		let boostName: BoostID;
 		for (boostName in pokemon.boosts) { this.boosts[boostName] = pokemon.boosts[boostName]; }
@@ -1073,6 +1062,69 @@ export class Pokemon {
 		// Pokemon transformed into Ogerpon cannot Terastallize
 		// Restoring their ability to tera after they untransform is handled ELSEWHERE
 		if (['Ogerpon', 'Terapagos'].includes(this.species.baseSpecies) && this.canTerastallize) this.canTerastallize = false;
+		this.announceSize();
+		return true;
+	}
+	/** Captures this Pokemon's current kit for Dreamer's later memory-based Shadow Clone. */
+	snapshotForDream(): DreamSnapshot { return { species: this.species, storedStats: { ...this.storedStats }, moveSlots: this.moveSlots.map(slot => ({ ...slot })), boosts: { ...this.boosts }, ability1: this.ability1, ability2: this.ability2, types: this.getTypes(true, true), weighthg: this.weighthg, heightmm: this.heightmm, shiny: !!this.set.shiny, gender: this.gender, level: this.level, }; }
+	// Transform into the most commonly appearing dream, or a random one if tied. Returns true if a clone actually formed.
+	becomeShadowClone(snapshot: DreamSnapshot, effect?: Effect) {
+		if (this.illusion || this.volatiles['substitute'] || this.transformed) return false;
+		if (!this.setSpecies(snapshot.species, effect, true)) return false;
+		this.transformed = true;
+		this.weighthg = snapshot.weighthg;
+		this.heightmm = snapshot.heightmm;
+		this.setType(snapshot.types, true);
+		this.knownType = true;
+		this.apparentType = snapshot.types.join('/');
+		let statName: StatIDExceptHP;
+		for (statName in this.storedStats) {
+			this.storedStats[statName] = snapshot.storedStats[statName];
+			if (this.modifiedStats) this.modifiedStats[statName] = snapshot.storedStats[statName];
+		}
+		this.moveSlots = snapshot.moveSlots.map(slot => ({
+			move: slot.move, id: slot.id,
+			pp: slot.maxpp === 1 ? 1 : 5, maxpp: slot.maxpp === 1 ? 1 : 5,
+			target: slot.target, disabled: false, used: false, virtual: true,
+		}));
+		let boostName: BoostID;
+		for (boostName in snapshot.boosts) { this.boosts[boostName] = snapshot.boosts[boostName]; }
+		// No -formechange here - the clone's own sprite is shown by the shadowclone condition's
+		// Substitute-like effect (see its onStart in data/moves.ts), not by changing this
+		// It does genuinely change for gameplay purposes (everything above/below this), just not its sprite.
+		for (boostName in this.boosts) { if (this.boosts[boostName]) { this.battle.add('-setboost', this, boostName, this.boosts[boostName]); } }
+		this.setAbility(snapshot.ability1, this, null, true, true, 1);
+		if (snapshot.ability2) { this.setAbility(snapshot.ability2, this, null, true, true, 2); }
+		else { this.ability2 = '' as ID; }
+		this.battle.add('-ability', this, this.battle.dex.abilities.get(this.ability1).name);
+		return true;
+	}
+	/**
+	 * Shared by Dreamer (ability) and Dream Eater (move) - both "eat" a dream from a target the
+	 * same way, sharing the same log/snapshot storage on this Pokemon, so a mix of the two still
+	 * only takes 3 total dreams to form a clone. Returns true if a clone actually formed.
+	 */
+	collectDream(target: Pokemon, effect?: Effect): boolean {
+		if (!this.dreamerLog) this.dreamerLog = [];
+		if (!this.dreamerSnapshots) this.dreamerSnapshots = {};
+		this.dreamerSnapshots[target.species.id] = target.snapshotForDream();
+		this.dreamerLog.push(target.species.id);
+		if (this.dreamerLog.length < 3) {
+			this.battle.add('-dreamerdream', this, this.dreamerLog.join(','));
+			return false;
+		}
+		const counts: { [id: string]: number } = {};
+		for (const speciesId of this.dreamerLog) { counts[speciesId] = (counts[speciesId] || 0) + 1; }
+		const maxCount = Math.max(...Object.values(counts));
+		const candidates = Object.keys(counts).filter(speciesId => counts[speciesId] === maxCount);
+		const cloneSpeciesId = candidates.length === 1 ? candidates[0] : this.battle.sample(candidates);
+		this.dreamerLog = [];
+		this.battle.add('-dreamerdream', this, '');
+		const snapshot = this.dreamerSnapshots[cloneSpeciesId];
+		if (!snapshot || !this.becomeShadowClone(snapshot, effect)) return false;
+		this.battle.add('-message', `${this.name} formed a Shadow Clone from its dreams!`);
+		this.addVolatile('shadowclone', this);
+		this.battle.directDamage(this.maxhp / 4, this);
 		return true;
 	}
 	/**
@@ -1123,29 +1175,19 @@ export class Pokemon {
 		this.speed = this.storedStats.spe;
 		return species;
 	}
+	announceSize() { this.battle.add('-heightweight', this, this.heightmm, this.weighthg, this.set.size || 'M', '[silent]'); }
 	/**
 	 * Changes this Pokemon's forme to match the given speciesId (or species).
 	 * This function handles all changes to stats, ability, type, species, etc.
 	 * as well as sending all relevant messages sent to the client.
 	 */
-	formeChange(
-		speciesId: string | Species, source: Effect | null = this.battle.effect,
-		isPermanent?: boolean, abilitySlot = '0', message?: string
-	) {
+	formeChange(speciesId: string | Species, source: Effect | null = this.battle.effect, isPermanent?: boolean, abilitySlot = '0', message?: string) {
 		const rawSpecies = this.battle.dex.species.get(speciesId);
 		const species = this.setSpecies(rawSpecies, source);
 		if (!species) return false;
-		// Weapon and Guard Action are species-derived, so a forme change needs to check the new form
-		// Transform intentionally does NOT do this — see transformInto 
-		// If the new forme doesn't define its own weapon stats, keep the current ones instead of hard-zeroing them
-		// e.g. reverting zama crowned -> base on weapon break shouldn't erase max durability, or recovery can never finish.
 		const newMaxWeaponDurability = species.weapondurability || this.maxWeaponDurability;
 		if (newMaxWeaponDurability !== this.maxWeaponDurability) {
-			// Scale current durability proportionally rather than resetting, so a partially broken weapon
-			// transferring between formes with different maxes keeps the same relative durability
-			this.weaponDurability = this.maxWeaponDurability > 0 ?
-				Math.round(this.weaponDurability * newMaxWeaponDurability / this.maxWeaponDurability) :
-				newMaxWeaponDurability;
+			this.weaponDurability = this.maxWeaponDurability > 0 ? Math.round(this.weaponDurability * newMaxWeaponDurability / this.maxWeaponDurability) : newMaxWeaponDurability;
 			this.maxWeaponDurability = newMaxWeaponDurability;
 			this.sendWeaponState();
 		}
@@ -1165,6 +1207,36 @@ export class Pokemon {
 				this.moveSlots = this.baseMoveSlots.slice();
 			}
 		}
+		// Species that swap a signature move for its Mega+Stellar-Tera combo-forme exclusive
+		// version as they enter or leave that forme - letter-agnostic (Mega-<any letter>-Stellar,
+		// or plain Mega-Stellar) so this doesn't need updating if more lettered Megas are added later.
+		const stellarComboMoves: { [k: string]: [ID, ID] } = {
+			Glimmora: ['teracannon' as ID, 'meteorbeam' as ID],
+			Baxcalibur: ['terasever' as ID, 'glaiverush' as ID],
+		};
+		const comboMoves = stellarComboMoves[species.baseSpecies];
+		if (comboMoves) {
+			const [comboMoveId, baseMoveId] = comboMoves;
+			const isStellarCombo = /^Mega(-[A-Z])?-Stellar$/.test(species.forme);
+			const targetMoveId = isStellarCombo ? comboMoveId : baseMoveId;
+			const moveSlot = this.baseMoveSlots.findIndex(slot => slot.id === comboMoveId || slot.id === baseMoveId);
+			if (moveSlot >= 0 && this.baseMoveSlots[moveSlot].id !== targetMoveId) {
+				const oldSlot = this.baseMoveSlots[moveSlot];
+				const newMove = this.battle.dex.moves.get(targetMoveId);
+				(this as any).justRenamedMove = { from: oldSlot.id, to: newMove.id };
+				this.baseMoveSlots[moveSlot] = {
+					move: newMove.name, id: newMove.id, pp: oldSlot.pp, maxpp: newMove.pp,
+					target: newMove.target, disabled: false, disabledSource: '', used: oldSlot.used,
+				};
+				this.moveSlots = this.baseMoveSlots.slice();
+				for (const queuedAction of this.battle.queue.list) {
+					if (queuedAction.choice === 'move' && queuedAction.pokemon === this && queuedAction.move.id === oldSlot.id) {
+						queuedAction.move = this.battle.dex.getActiveMove(newMove.id);
+						queuedAction.moveid = newMove.id;
+					}
+				}
+			}
+		}
 		const guardActionPool = (species.guardAction || []).map(toID);
 		if (guardActionPool.length) { if (!guardActionPool.includes(this.guardAction)) { this.guardAction = guardActionPool[0]; } } 
 		else { this.guardAction = '' as ID; }
@@ -1175,11 +1247,10 @@ export class Pokemon {
 			this.details = this.getUpdatedDetails();
 			let details = (this.illusion || this).details;
 			if (this.terastallized) details += `, tera:${this.terastallized}`;
-			this.battle.add('detailschange', this, details);
+			this.battle.add('detailschange', this, details, '[silent]');
 			this.updateMaxHp();
 			if (!source) { this.formeRegression = true; } // Tera forme text goes here
 			else if (source.effectType === 'Item' && species.requiredItem) {
-				this.canTerastallize = null; // National Dex behavior
 				this.battle.add('-mega', this, apparentSpecies, species.requiredItem);
 				this.moveThisTurnResult = true; // Mega Evolution counts as an action for Truant
 				this.formeRegression = true;
@@ -1221,16 +1292,7 @@ export class Pokemon {
 		if (this.hp) this.battle.add('-heal', this, this.getHealth, '[silent]');
 	}
 	clearVolatile(includeSwitchFlags = true) {
-		this.boosts = {
-			atk: 0,
-			def: 0,
-			spa: 0,
-			spd: 0,
-			spe: 0,
-			accuracy: 0,
-			evasion: 0,
-			crit: 0,
-		};
+		this.boosts = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0, crit: 0, };
 		if (this.volatiles['shapememory']) { // Shape Memory: persist size scaling across switching/untransform
 			const size = (this.set as any).size || 'M';
 			let tiers = 0;
@@ -1291,11 +1353,7 @@ export class Pokemon {
 		this.hp = 0;
 		this.switchFlag = false;
 		this.faintQueued = true;
-		this.battle.faintQueue.push({
-			target: this,
-			source,
-			effect,
-		});
+		this.battle.faintQueue.push({ target: this, source, effect, });
 		return d;
 	}
 	damage(d: number, source: Pokemon | null = null, effect: Effect | null = null) {
@@ -1369,21 +1427,17 @@ export class Pokemon {
 			if (!eff || (eff.id !== 'aura' && !(eff as Move).flags?.aura)) { return false; }
 		}
 		this.battle.add('-curestatus', this, this.status, silent ? '[silent]' : '[msg]');
-		if (this.status === 'slp' && this.removeVolatile('nightmare')) { this.battle.add('-end', this, 'Nightmare', '[silent]'); }
+		// Clear status before removing Nightmare, not after - its onEnd decides whether to apply
+		// fear by checking pokemon.status !== 'slp', so it needs to already see the wake-up.
+		const wasAsleep = this.status === 'slp';
 		this.setStatus('');
+		if (wasAsleep && this.removeVolatile('nightmare')) { this.battle.add('-end', this, 'Nightmare', '[silent]'); }
 		return true;
 	}
-	setStatus(
-		status: string | Condition,
-		source: Pokemon | null = null,
-		sourceEffect: Effect | null = null,
-		ignoreImmunities = false
-	) {
+	setStatus(status: string | Condition, source: Pokemon | null = null, sourceEffect: Effect | null = null, ignoreImmunities = false) {
 		if (!this.hp) return false;
 		status = this.battle.dex.conditions.get(status);
-		if (status.id === 'aura' && this.status && this.status !== 'aura') {
-			this.clearStatus();
-		}
+		if (status.id === 'aura' && this.status && this.status !== 'aura') { this.clearStatus(); }
 		if (this.battle.event) {
 			if (!source) source = this.battle.event.source;
 			if (!sourceEffect) sourceEffect = this.battle.effect;
@@ -1397,9 +1451,7 @@ export class Pokemon {
 			}
 			return false;
 		}
-		if ( !ignoreImmunities && status.id && !(source?.hasAbility('corrosion') && ['tox', 'psn'].includes(status.id)) ) 
-		{
-			// the game currently never ignores immunities
+		if ( !ignoreImmunities && status.id && !(source?.hasAbility('corrosion') && ['tox', 'psn'].includes(status.id)) ) {
 			if (!this.runStatusImmunity(status.id === 'tox' ? 'psn' : status.id)) {
 				this.battle.debug('immune to status');
 				if ((sourceEffect as Move)?.status) { this.battle.add('-immune', this); }
@@ -1430,16 +1482,15 @@ export class Pokemon {
 		if (status.id && !this.battle.runEvent('AfterSetStatus', this, source, sourceEffect, status)) { return false; }
 		return true;
 	}
-	// Unlike cureStatus, does not give cure message
-	clearStatus() {
+	clearStatus() { // Unlike cureStatus, does not give cure message
 		if (!this.hp || !this.status) return false;
-		// Same aura protection as cureStatus
 		if (this.status === 'aura') {
 			const eff = this.battle.effect;
 			if (!eff || eff.id !== 'aura') return false;
 		}
-		if (this.status === 'slp' && this.removeVolatile('nightmare')) { this.battle.add('-end', this, 'Nightmare', '[silent]'); }
+		const wasAsleep = this.status === 'slp';
 		this.setStatus('');
+		if (wasAsleep && this.removeVolatile('nightmare')) { this.battle.add('-end', this, 'Nightmare', '[silent]'); }
 		return true;
 	}
 	getStatus() { return this.battle.dex.conditions.getByID(this.status); }
@@ -1449,10 +1500,7 @@ export class Pokemon {
 		if (!sourceEffect && this.battle.effect) sourceEffect = this.battle.effect;
 		if (!source && this.battle.event?.target) source = this.battle.event.target;
 		const item = this.getItem();
-		if (sourceEffect?.effectType === 'Item' && this.item !== sourceEffect.id && source === this) {
-			// if an item is telling us to eat it but we aren't holding it, we probably shouldn't eat what we are holding
-			return false;
-		}
+		if (sourceEffect?.effectType === 'Item' && this.item !== sourceEffect.id && source === this) { return false; } // if an item is telling us to eat it but we aren't holding it, we probably shouldn't eat what we aren't holding
 		if (this.battle.runEvent('UseItem', this, null, null, item) && (force || this.battle.runEvent('TryEatItem', this, null, null, item))) {
 			this.battle.add('-enditem', this, item, '[eat]');
 			this.battle.singleEvent('Eat', item, this.itemState, this, source, sourceEffect);
@@ -1484,10 +1532,7 @@ export class Pokemon {
 		if (!sourceEffect && this.battle.effect) sourceEffect = this.battle.effect;
 		if (!source && this.battle.event?.target) source = this.battle.event.target;
 		const item = this.getItem();
-		if (sourceEffect?.effectType === 'Item' && this.item !== sourceEffect.id && source === this) {
-			// if an item is telling us to eat it but we aren't holding it, we probably shouldn't eat what we are holding
-			return false;
-		}
+		if (sourceEffect?.effectType === 'Item' && this.item !== sourceEffect.id && source === this) { return false; } // if an item is telling us to eat it but we aren't holding it, we probably shouldn't eat what we aren't holding
 		if (this.battle.runEvent('UseItem', this, null, null, item)) {
 			switch (item.id) {
 			case 'redcard':
@@ -1532,7 +1577,8 @@ export class Pokemon {
 			const inflicted = ['trick', 'switcheroo'].includes(effectid);
 			const external = inflicted && source && !source.isAlly(this);
 			this.pendingStaleness = external ? 'external' : 'internal';
-		} else { this.pendingStaleness = undefined; }
+		} 
+		else { this.pendingStaleness = undefined; }
 		const oldItem = this.getItem();
 		const oldItemState = this.itemState;
 		this.item = item.id;
@@ -1548,10 +1594,7 @@ export class Pokemon {
 		return !this.ignoringItem();
 	}
 	clearItem() { return this.setItem(''); }
-	setAbility(
-		ability: string | Ability, source?: Pokemon | null, sourceEffect?: Effect | null,
-		isFromFormeChange = false, isTransform = false, slot: 1 | 2 = 1,
-	) {
+	setAbility(ability: string | Ability, source?: Pokemon | null, sourceEffect?: Effect | null, isFromFormeChange = false, isTransform = false, slot: 1 | 2 = 1,) {
 		if (!this.hp) return false;
 		if (typeof ability === 'string') ability = this.battle.dex.abilities.get(ability);
 		if (!sourceEffect && this.battle.effect) sourceEffect = this.battle.effect;
@@ -1577,7 +1620,7 @@ export class Pokemon {
 				else { this.battle.add('-ability', this, ability.name, oldAbility.name, `[from] ${sourceEffect.fullname}`); }
 			}
 		}
-		if (ability.id && this.battle.gen > 3 && (!isTransform || oldAbility.id !== ability.id || this.battle.gen <= 4)) { this.battle.singleEvent('Start', ability, this[abilityStateKey], this, source); }
+		if (ability.id && (!isTransform || oldAbility.id !== ability.id)) { this.battle.singleEvent('Start', ability, this[abilityStateKey], this, source); }
 		return oldAbility.id;
 	}
 	getAbility(slot: 1 | 2 = 1) {
@@ -1592,12 +1635,8 @@ export class Pokemon {
 	}
 	getAbilitySlots(): AbilitySlot[] {
 		const slots: AbilitySlot[] = [];
-		if (this.ability1) {
-			slots.push({ slot: 1, id: this.ability1, effect: this.battle.dex.abilities.getByID(this.ability1), state: this.abilityState1 });
-		}
-		if (this.ability2) {
-			slots.push({ slot: 2, id: this.ability2, effect: this.battle.dex.abilities.getByID(this.ability2), state: this.abilityState2 });
-		}
+		if (this.ability1) { slots.push({ slot: 1, id: this.ability1, effect: this.battle.dex.abilities.getByID(this.ability1), state: this.abilityState1 }); }
+		if (this.ability2) { slots.push({ slot: 2, id: this.ability2, effect: this.battle.dex.abilities.getByID(this.ability2), state: this.abilityState2 }); }
 		return slots;
 	}
 	getActiveAbilitySlots(): AbilitySlot[] {
@@ -1664,8 +1703,7 @@ export class Pokemon {
 		if (status.duration) this.volatiles[status.id].duration = status.duration;
 		if (status.durationCallback) { this.volatiles[status.id].duration = status.durationCallback.call(this.battle, this, source, sourceEffect); }
 		result = this.battle.singleEvent('Start', status, this.volatiles[status.id], this, source, sourceEffect);
-		if (!result) {
-			// cancel
+		if (!result) { // cancel
 			delete this.volatiles[status.id];
 			return result;
 		}
@@ -1741,28 +1779,30 @@ export class Pokemon {
 		this.addedType = '';
 		this.knownType = true;
 		this.apparentType = this.types.join('/');
+		if (this.m.dragoncheer) this.syncDragonCheerCrit();
 		return true;
 	}
 	/** Removes any types added previously and adds another one. */
 	addType(newType: string) {
 		if (this.terastallized) return false;
 		this.addedType = newType;
+		if (this.m.dragoncheer) this.syncDragonCheerCrit();
 		return true;
 	}
 	getTypes(excludeAdded?: boolean, preterastallized?: boolean): string[] {
-		if (!preterastallized && this.terastallized) { return [this.terastallized]; }
+		if (!preterastallized && this.terastallized) {
+			if (!excludeAdded && this.teraShellAddedType) return [this.terastallized, this.teraShellAddedType];
+			return [this.terastallized];
+		}
 		const types = this.battle.runEvent('Type', this, null, null, this.types);
-		if (!types.length) types.push(this.battle.gen >= 5 ? 'Normal' : '???');
+		if (!types.length) types.push('Normal');
 		if (!excludeAdded && this.addedType) return types.concat(this.addedType);
 		return types;
 	}
 	isGrounded(negateImmunity = false): boolean | null {
 		if (!this.battle.suppressingAbility(this)) {
 			// these abilities are immune to grounding effects
-			const groundingImmunity = this.hasAbility('antigravitysystem') ? 'antigravitysystem' :
-				this.hasAbility('cargoflier') && !('roost' in this.volatiles) ? 'cargoflier' :
-				this.hasAbility('icestilts') ? 'icestilts' :
-				this.hasAbility('lunamancy') ? 'lunamancy' : '';
+			const groundingImmunity = this.hasAbility('antigravitysystem') ? 'antigravitysystem' : this.hasAbility('cargoflier') && !('roost' in this.volatiles) ? 'cargoflier' : this.hasAbility('icestilts') ? 'icestilts' : this.hasAbility('lunamancy') ? 'lunamancy' : '';
 			if (groundingImmunity) {
 				this.battle.add('-activate', this, `ability: ${this.battle.dex.abilities.get(groundingImmunity).name}`);
 				return false;
@@ -1771,14 +1811,15 @@ export class Pokemon {
 			if (this.foes().some(pokemon => pokemon.hp && pokemon.hasAbility('lunamancy') && !this.battle.suppressingAbility(pokemon)) && this.battle.field.isWeather(['sunnyday', 'desolateland', 'eclipse'])) { return true; }
 			// Lunamancy protects an ally that is naturally airborne
 			if (this.side.pokemon.some(pokemon => pokemon !== this && pokemon.hp && pokemon.hasAbility('lunamancy') && !this.battle.suppressingAbility(pokemon))) { 
-				if ( 
-					this.hasType('Flying') || this.hasAbility('levitate') || this.hasAbility('eelevate') || this.hasAbility('aerodynamic') ||
-					'magnetrise' in this.volatiles || 'telekinesis' in this.volatiles || 'discombobulated' in this.volatiles || (!this.ignoringItem() && this.item === 'airballoon')
+				if (
+					this.hasType('Flying') || this.hasAbility('levitate') || this.hasAbility('eelevate') || this.hasAbility('aerodynamic') || this.hasAbility('stormswrath') ||
+					'magnetriseairborne' in this.volatiles || 'discombobulated' in this.volatiles || (!this.ignoringItem() && this.item === 'airballoon')
 				) { return false; }
 			}
 		}
 		let result: boolean | null = true;
-		if ('gravity' in this.battle.field.pseudoWeather) { result = true; }
+		if (!negateImmunity && this.hasType('Flying') && this.battle.field.isWeather(['turbulentwinds', 'deltastream'])) { result = false; }
+		else if ('gravity' in this.battle.field.pseudoWeather) { result = true; }
 		else if ('ingrain' in this.volatiles) { result = true; }
 		else if ('smackdown' in this.volatiles) { result = true; }
 		else {
@@ -1788,13 +1829,29 @@ export class Pokemon {
 			else if (this.hasAbility('levitate') && !this.battle.suppressingAbility(this)) { result = null; }
 			else if (this.hasAbility('eelevate') && !this.battle.suppressingAbility(this)) { result = null; }
 			else if (this.hasAbility('aerodynamic') && !this.battle.suppressingAbility(this)) { result = null; }
-			else if (this.hasType('bug') && (this.effectiveWeather('turbulentwinds') || this.effectiveWeather('deltastream'))) { result = false; }
-			else if ('magnetrise' in this.volatiles) { result = false; }
-			else if ('telekinesis' in this.volatiles) { result = false; }
+			else if (this.hasAbility('stormswrath') && !this.battle.suppressingAbility(this)) { result = null; }
+			else if (this.hasType('Bug') && this.battle.field.isWeather(['turbulentwinds', 'deltastream'])) { result = false; }
+			else if ('magnetriseairborne' in this.volatiles) { result = false; }
+			else if ('discombobulated' in this.volatiles) { result = false; }
 			else if (item === 'airballoon') { result = false; }
 		}
 		return result;
 	}
+	// Dragon Cheer's persistent stack count 
+	syncDragonCheerCrit() {
+		const stacks = this.m.dragoncheer || 0;
+		const target = stacks * (this.hasType('Dragon') ? 5 : 2);
+		const delta = target - (this.boosts.crit || 0);
+		if (delta) this.battle.boost({ crit: delta }, this, this);
+	}
+	restoreStockpile() {
+		const layers = this.m.stockpile;
+		if (!layers || this.volatiles['stockpile']) return;
+		this.volatiles['stockpile'] = this.battle.initEffectState({ id: 'stockpile' as ID, name: 'Stockpile', target: this });
+		this.volatiles['stockpile'].layers = layers;
+		this.battle.add('-start', this, 'stockpile' + layers, '[silent]');
+	}
+	isChargeProtected() { return !!this.volatiles['focusenergy']; }
 	isSemiInvulnerable() { return (this.volatiles['fly'] || this.volatiles['bounce'] || this.volatiles['dive'] || this.volatiles['dig'] || this.volatiles['phantomforce'] || this.volatiles['shadowforce'] || this.isSkyDropped()); }
 	isSkyDropped() {
 		if (this.volatiles['skydrop']) return true;
@@ -1838,53 +1895,245 @@ export class Pokemon {
 		}
 		return weather;
 	}
-	/**
-	 * chain, if passed, is populated with one entry per contribution, for the effectiveness
-	 * tooltip. kind/label/defendingType describe *what* contributed; mod is on the same
-	 * +1/-1-per-tier scale as the return value (not a raw multiplier); effectLabel is set when an
-	 * ability/item/move-level effect changed that specific contribution's value, naming what did.
-	 */
-	runEffectiveness(move: ActiveMove, chain?: { kind: 'type' | 'flag' | 'special', label: string, defendingType: string, mod: number, effectLabel?: string, immune?: boolean }[]) {
+	getGroundingSourceName(): string {
+		if ('gravity' in this.battle.field.pseudoWeather) return 'Gravity';
+		if ('ingrain' in this.volatiles) return 'Ingrain';
+		if ('smackdown' in this.volatiles) return 'Smack Down';
+		if (!this.ignoringItem() && this.item === 'ironball') return 'Iron Ball';
+		return '';
+	}
+	getGroundingImmuneAbilityName(): string {
+		if (this.battle.suppressingAbility(this)) return '';
+		const id = this.hasAbility('antigravitysystem') ? 'antigravitysystem' :
+			this.hasAbility('cargoflier') && !('roost' in this.volatiles) ? 'cargoflier' :
+			this.hasAbility('icestilts') ? 'icestilts' :
+			this.hasAbility('lunamancy') ? 'lunamancy' : '';
+		return id ? this.battle.dex.abilities.get(id).name : '';
+	}
+	getAirborneSourceName(): string {
+		if (!this.battle.suppressingAbility(this)) {
+			const ability = this.hasAbility('levitate') ? 'levitate' :
+				this.hasAbility('eelevate') ? 'eelevate' :
+				this.hasAbility('aerodynamic') ? 'aerodynamic' :
+				this.hasAbility('stormswrath') ? 'stormswrath' : '';
+			if (ability) return this.battle.dex.abilities.get(ability).name;
+		}
+		if ('magnetriseairborne' in this.volatiles) return 'Magnet Rise';
+		if ('discombobulated' in this.volatiles) return 'Discombobulate';
+		if (!this.ignoringItem() && this.item === 'airballoon') return this.battle.dex.items.get('airballoon').name;
+		return '';
+	}
+	isNaturallyAirborne(): boolean {
+		return this.hasType('Flying') || this.hasAbility(['levitate', 'eelevate', 'aerodynamic', 'stormswrath']) ||
+			'magnetriseairborne' in this.volatiles || 'discombobulated' in this.volatiles ||
+			(!this.ignoringItem() && this.item === 'airballoon');
+	}
+	getEffectivenessSourceLabel(defendingType: string, move: ActiveMove, rawTypeMod: number, afterMove: number): string {
+		if (move.id === 'belch' && afterMove !== rawTypeMod) return 'ITEM:Roseli Berry';
+		if (afterMove !== rawTypeMod) return `MOVE_QUIRK:${move.name}`;
+		if (this.battle.field.isWeather(['sunnyday', 'desolateland']) && move.flags?.slicing &&
+			(defendingType === 'Steel' || defendingType === 'Ice')) return 'FIELD:Sunny Day';
+		if (this.battle.field.isWeather('deltastream') && defendingType === 'Flying' && afterMove > 0) return 'FIELD:Delta Stream';
+		if (this.battle.field.getPseudoWeather('inverseroom')) return 'FIELD:Inverse Room';
+		if (this.side.getSideCondition('fairylock') && afterMove < 0 &&
+			['Dark', 'Dragon', 'Ghost'].includes(defendingType)) return 'FIELD:Fairy Lock';
+		if ('tarshot' in this.volatiles && move.type === 'Fire' && defendingType === this.getTypes()[0]) return 'FIELD:Tar Shot';
+		if (this.hasAbility('adeptfighter') && move.category !== 'Status' &&
+			!!(move.flags?.aura || move.flags?.kick || move.flags?.punch || move.flags?.sweep) &&
+			(defendingType === 'Ice' || defendingType === 'Rock' || defendingType === 'Steel')) return 'ABILITY:Adept Fighter';
+		return 'ABILITY_OR_ITEM';
+	}
+	getAbilityEffectivenessLabel(defendingType: string, move: ActiveMove, attackingType: string = move.type): string {
+		if (defendingType !== this.getTypes()[0]) return '';
+		if (this.hasAbility('mossarmor') && !(this as any).mossArmorBroken && (attackingType === 'Electric' || attackingType === 'Ground' || attackingType === 'Water')) return `Moss Armor:${attackingType}:resist`;
+		if (this.hasAbility('mudarmor') && !(this as any).mudArmorBroken && (attackingType === 'Electric' || attackingType === 'Fire' || attackingType === 'Rock')) return `Mud Armor:${attackingType}:resist`;
+		if (this.hasAbility('magmaarmor') && (attackingType === 'Fire' || attackingType === 'Ice')) return `Magma Armor:${attackingType}:resist`;
+		if (this.hasAbility('magneticpulse') && attackingType === 'Electric') return `Magnetic Pulse:${attackingType}:resist`;
+		if (this.hasAbility('thickfat') && (attackingType === 'Ice' || attackingType === 'Fire')) return `Thick Fat:${attackingType}:resist`;
+		if (this.hasAbility('heatproof') && (attackingType === 'Fire' || attackingType === 'Ice')) return `Heatproof:${attackingType}:resist`;
+		if (this.hasAbility('flareboost') && attackingType === 'Fire') return `Flare Boost:${attackingType}:resist`;
+		if (this.hasAbility('dragonskin') && (attackingType === 'Dragon' || attackingType === 'Electric' || attackingType === 'Fire' || attackingType === 'Grass' || attackingType === 'Water')
+		) return `Dragon Skin:${attackingType}:resist`;
+		if (this.hasAbility('purifyingsalt') && (attackingType === 'Ghost' || attackingType === 'Water')) return `Purifying Salt:${attackingType}:resist`;
+		if (this.hasAbility('waterbubble') && attackingType === 'Fire') return `Water Bubble:${attackingType}:resist`;
+		if (this.hasAbility('fluffy') && attackingType === 'Fire') return `Fluffy:${attackingType}:weak`;
+		if (this.hasAbility('illuminate') && attackingType === 'Dark') return `Illuminate:${attackingType}:resist`;
+		if (this.status === 'fear' && attackingType === 'Dark') return `Fear:${attackingType}:weak`;
+		return '';
+	}
+	getFieldEffectivenessLabel(defendingType: string): string {
+		if (this.side.getSideCondition('fairylock') && !this.volatiles['fairylockfree'] && ['Dark', 'Dragon', 'Ghost'].includes(defendingType)) return 'FIELD:Fairy Lock';
+		return '';
+	}
+	getAbilityFlagEffectivenessLabel(flag: string): string {
+		if (this.hasAbility('thickfat') && flag === 'punch') return `Thick Fat:${flag}:resist`;
+		if (this.hasAbility('illuminate') && flag === 'shadow') return `Illuminate:${flag}:resist`;
+		if (this.hasAbility('fluffy') && flag === 'contact') return `Fluffy:${flag}:resist`;
+		if (this.hasAbility('waterbubble') && ['crush', 'explosive', 'sound'].includes(flag)) return `Water Bubble:${flag}:resist`;
+		return '';
+	}
+	getVolatileFlagEffectivenessLabel(flag: string): string {
+		if (this.volatiles['harden']) {
+			if (flag === 'sweep') return `Harden:${flag}:weak`;
+			if (['claw', 'crush', 'explosive', 'kick', 'punch', 'slicing', 'throw', 'weapon'].includes(flag)) return `Harden:${flag}:resist`;
+		}
+		if (this.volatiles['disperse']) {
+			if (flag === 'breath' || flag === 'wing') return `Disperse:${flag}:resist`;
+			if (flag === 'explosive' || flag === 'wind') return `Disperse:${flag}:weak`;
+		}
+		return '';
+	}
+	// assumeGrounded: for computing the hypothetical "would-be" mod shown struck through next to a
+	// LEVITATE_STYLE Ground-immunity label - without it, this would just detect the Pokemon's own
+	// current airborne source again and report the same immunity (0x) as its own would-be value.
+	runEffectiveness(move: ActiveMove, chain?: { kind: 'type' | 'flag' | 'special', label: string, defendingType: string, mod: number, effectLabel?: string, immune?: boolean, rawMod?: number }[], assumeGrounded?: boolean) {
 		let totalTypeMod = 0;
-		if (this.terastallized && move.type === 'Stellar') {
+		// "Ignores Tera" (Teraform Blade's Slicing moves, or the existing Magic flag) means this whole
+		// computation should see the target as if it weren't Terastallized at all - both the Stellar
+		// auto-effective rule below and the normal type/immunity lookups further down.
+		const ignoresTera = !!(move as any).ignoresTera || !!move.flags?.magic;
+		if (this.terastallized && ignoresTera && chain) {
+			const tagSource = (move as any).ignoresTeraSource || 'Magic Move';
+			if (move.type === 'Stellar') {
+				// This hit would have gotten the automatic "Stellar move vs. Terastallized target"
+				// bonus (mod 1, i.e. x2) below, but ignoresTera suppresses it - render that as a
+				// struck-through would-be next to the (neutral, mod 0) actual contribution of this
+				// row specifically, the same way an ability quirk's rawMod/mod pair renders elsewhere.
+				chain.push({
+					kind: 'type', label: move.type, defendingType: this.terastallized, mod: 0, rawMod: 1,
+					effectLabel: `TERA_IGNORED:${tagSource}`,
+				});
+			} else {
+				chain.push({
+					kind: 'special', label: 'Tera Ignored', defendingType: '', mod: 0,
+					effectLabel: `TERA_IGNORED:${tagSource}`,
+				});
+			}
+		}
+		// Tera Shell having granted a real defensive type (see getTypes()) means this Pokemon is no
+		// longer purely its Tera type - the automatic "Stellar move vs. Terastallized target" bonus
+		// is specifically about facing a pure single type, so it stops applying once that's no longer
+		// true, letting the added type's real resistance/immunity actually matter against Stellar hits.
+		if (this.terastallized && move.type === 'Stellar' && !ignoresTera && !this.teraShellAddedType) {
 			totalTypeMod = 1;
 			if (chain) chain.push({ kind: 'special', label: 'Stellar Tera', defendingType: '', mod: 1 });
 		} else {
+			if (this.terastallized && move.type === 'Stellar' && !ignoresTera && this.teraShellAddedType && chain) {
+				chain.push({
+					kind: 'type', label: move.type, defendingType: this.terastallized, mod: 0, rawMod: 1,
+					effectLabel: 'TERA_IGNORED:Tera Shell',
+				});
+			}
 			const moveTypes = [move.type];
 			if (move.type2 && move.type2 !== move.type) moveTypes.push(move.type2);
-			if (!move.flags?.magic) {
-				const fullyImmuneType = moveTypes.find(t => !this.battle.dex.getImmunity(t, this));
-				if (fullyImmuneType) {
-					if (chain) chain.push({ kind: 'type', label: fullyImmuneType, defendingType: '', mod: 0, immune: true });
-					return -99; // sentinel: battle-actions.ts reads this as "0x - Immune", not clamped like a normal mod
-				}
-			}
-			const defendingTypes = (move.flags?.magic) ? this.getTypes(false, true) : this.getTypes();
-			for (const attackingType of moveTypes) {
-				for (const defendingType of defendingTypes) {
-					let rawTypeMod = this.battle.dex.getEffectiveness(attackingType, defendingType);
-					const afterMove = this.battle.singleEvent('Effectiveness', move, null, this, defendingType, move, rawTypeMod);
-					const afterAbility = this.battle.runEvent('Effectiveness', this, defendingType, move, afterMove);
-					totalTypeMod += afterAbility;
-					if (chain && afterAbility !== 0) {
+			const immunityCheckTypes = ignoresTera ? this.getTypes(false, true) : this.getTypes();
+			const fullyImmuneType = moveTypes.find(t => {
+				if (t === 'Ground') return assumeGrounded ? false : this.isGrounded() !== true;
+				return !this.battle.dex.getImmunity(t, immunityCheckTypes);
+			});
+			if (fullyImmuneType) {
+				const blockingDefType = immunityCheckTypes.find(dt => this.battle.dex.types.get(dt)?.damageTaken[fullyImmuneType] === 3) || '';
+				const rawTypeMod = -99;
+				const afterMove = this.battle.singleEvent('Effectiveness', move, null, this, fullyImmuneType, move, rawTypeMod);
+				const afterAbility = this.battle.runEvent('Effectiveness', this, fullyImmuneType, move, afterMove);
+				const hasPowderImmunity = this.hasAbility(['filter', 'overcoat']) || this.hasItem('safetygoggles');
+				const moveIsMagic = !!move.flags?.magic;
+				const hasMagicDust = !!this.side.getSideCondition('magicdust');
+				// A move's own onEffectiveness hook (e.g. Bitter Extract) can change this independent of Magic.
+				const moveChangedIt = afterMove !== rawTypeMod;
+				if (!moveChangedIt && (hasPowderImmunity || (afterAbility <= -99 && !moveIsMagic && !hasMagicDust))) {
+					if (chain) {
 						let effectLabel: string | undefined;
-						if (afterAbility !== rawTypeMod) { effectLabel = afterMove !== rawTypeMod ? `move: ${move.name}` : 'ability/item effect'; }
-						chain.push({ kind: 'type', label: attackingType, defendingType, mod: afterAbility, effectLabel });
+						if (fullyImmuneType === 'Ground') {
+							const groundingSource = this.getGroundingSourceName();
+							const protectingAbility = groundingSource ? this.getGroundingImmuneAbilityName() : '';
+							if (protectingAbility) effectLabel = `GROUND_PROTECTED:${protectingAbility}:${groundingSource}`;
+							else if (!blockingDefType) {
+								const airborneSource = this.getAirborneSourceName();
+								if (airborneSource) effectLabel = `LEVITATE_STYLE:${airborneSource}`;
+							}
+						}
+						chain.push({ kind: 'type', label: fullyImmuneType, defendingType: blockingDefType, mod: 0, immune: true, effectLabel });
+					}
+					return -99;
+				}
+				let finalMod: number;
+				let effectLabel: string | undefined;
+				let rawMod: number | undefined;
+				if (moveChangedIt) {
+					finalMod = afterAbility;
+					effectLabel = this.getEffectivenessSourceLabel(fullyImmuneType, move, rawTypeMod, afterMove);
+					rawMod = rawTypeMod;
+				} else {
+					const bothBypass = moveIsMagic && hasMagicDust;
+					// Bypassed immunity reads as a real resist (-1), not the untouched -99 sentinel.
+					finalMod = bothBypass ? 0 : (afterAbility <= -99 ? -1 : afterAbility);
+					if (bothBypass) { effectLabel = 'Magic Move + Magic Dust'; }
+					else if (moveIsMagic || hasMagicDust) { effectLabel = moveIsMagic ? 'Magic Move' : 'Magic Dust'; }
+					else if (afterAbility !== rawTypeMod) {
+						effectLabel = this.getFieldEffectivenessLabel(blockingDefType) || 'ABILITY_OR_ITEM';
+						rawMod = rawTypeMod;
+					}
+				}
+				totalTypeMod = finalMod;
+				if (chain) { chain.push({ kind: 'type', label: fullyImmuneType, defendingType: blockingDefType, mod: finalMod, effectLabel, rawMod: effectLabel ? rawMod : undefined, }); }
+			} else {
+				if (chain && moveTypes.includes('Ground') && this.isGrounded() === true && this.isNaturallyAirborne()) {
+					const groundingSource = this.getGroundingSourceName();
+					if (groundingSource) { chain.push({ kind: 'special', label: 'Ground', defendingType: '', mod: 0, effectLabel: `GROUND_FORCED:${groundingSource}` }); }
+				}
+				const defendingTypes = ignoresTera ? this.getTypes(false, true) : this.getTypes();
+				for (const attackingType of moveTypes) {
+					for (const defendingType of defendingTypes) {
+						let rawTypeMod = this.battle.dex.getEffectiveness(attackingType, defendingType);
+						const afterMove = this.battle.singleEvent('Effectiveness', move, null, this, defendingType, move, rawTypeMod);
+						const afterAbility = this.battle.runEvent('Effectiveness', this, defendingType, move, afterMove);
+						totalTypeMod += afterAbility;
+						if (chain) {
+							if (afterMove !== rawTypeMod) {
+								if (afterAbility !== 0 || rawTypeMod !== 0) {
+									const effectLabel = this.getEffectivenessSourceLabel(defendingType, move, rawTypeMod, afterMove);
+									chain.push({ kind: 'type', label: attackingType, defendingType, mod: afterAbility, effectLabel, rawMod: effectLabel ? rawTypeMod : undefined, });
+								}
+							} else if (afterAbility !== afterMove) {
+								if (afterMove !== 0 || rawTypeMod !== 0) { chain.push({ kind: 'type', label: attackingType, defendingType, mod: afterMove }); }
+								const fieldLabel = this.getFieldEffectivenessLabel(defendingType);
+								const abilityInfo = fieldLabel ? '' : this.getAbilityEffectivenessLabel(defendingType, move, attackingType);
+								const abilityName = abilityInfo.split(':')[0];
+								chain.push({
+									kind: 'type', label: attackingType, defendingType: fieldLabel ? defendingType : (abilityName || 'Ability'),
+									mod: afterAbility - afterMove,
+									effectLabel: fieldLabel || (abilityInfo ? `ABILITY_QUIRK:${abilityInfo}` : undefined),
+								});
+							} else if (afterAbility !== 0 || rawTypeMod !== 0) { chain.push({ kind: 'type', label: attackingType, defendingType, mod: afterAbility }); }
+						}
+					}
+				}
+				if (chain && (move as any).abilityImmunityBypasses) {
+					for (const bypass of (move as any).abilityImmunityBypasses as { type: string, abilityName: string }[]) {
+						if (!moveTypes.includes(bypass.type)) continue;
+						chain.push({ kind: 'type', label: bypass.type, defendingType: bypass.abilityName, mod: 0, effectLabel: `MOVE_QUIRK:${move.name}`, rawMod: -99, });
+					}
+				}
+				if (chain && (move as any).effectivenessNotes) {
+					for (const note of (move as any).effectivenessNotes as { type: string, sourceName: string, mod: number }[]) {
+						if (!moveTypes.includes(note.type)) continue;
+						chain.push({ kind: 'type', label: note.type, defendingType: note.sourceName, mod: note.mod, effectLabel: `EFFECT_QUIRK:${note.sourceName}:${note.type}:${note.mod > 0 ? 'weak' : 'resist'}`, });
 					}
 				}
 			}
 		}
-		for (const defendingType of this.getTypes()) {
+		for (const defendingType of this.getTypes(false, true)) {
 			const typeData = this.battle.dex.types.get(defendingType);
 			if (!typeData || !typeData.damageTaken) continue;
 			for (const flag in move.flags) {
 				let flagMod = typeData.damageTaken[flag];
 				let effectLabel: string | undefined;
-				if (flag === 'contact' && defendingType === 'Ghost' && this.volatiles && this.volatiles['magicdust']) {
+				if (flag === 'contact' && defendingType === 'Ghost' && this.side.getSideCondition('magicdust')) {
 					if (flagMod === 2) {
 						this.battle.debug(`Magic Dust flips ${defendingType} contact resist to weak`);
 						flagMod = 1;
-						effectLabel = 'ability: Magic Dust';
+						effectLabel = "Magic Dust flips this resistance into a weakness";
 					}
 				}
 				if (flagMod === 1) {
@@ -1897,36 +2146,51 @@ export class Pokemon {
 					totalTypeMod -= 0.415;
 					if (chain) chain.push({ kind: 'flag', label: flag, defendingType, mod: -0.415, effectLabel });
 				}
+				const flagMoveIsMagic = !!move.flags?.magic;
+				const flagHasMagicDust = !!this.side.getSideCondition('magicdust');
+				if (flagMod === 3 && (flagMoveIsMagic || flagHasMagicDust)) {
+					const bothFlagBypass = flagMoveIsMagic && flagHasMagicDust;
+					const flagBypassMod = bothFlagBypass ? 0 : -0.415;
+					this.battle.debug(`Magic bypasses ${defendingType}'s flag immunity to ${flag} (${bothFlagBypass ? 'neutral' : '0.75x'})`);
+					totalTypeMod += flagBypassMod;
+					if (chain) { chain.push({ kind: 'flag', label: flag, defendingType, mod: flagBypassMod, effectLabel: bothFlagBypass ? 'Magic Move + Magic Dust' : (flagMoveIsMagic ? 'Magic Move' : 'Magic Dust'), }); }
+				}
 			}
 		}
-		if (this.species.name === 'Terapagos-Terastal' && this.hasAbility('Tera Shell') &&
-			!this.battle.suppressingAbility(this)) {
-			const teraShellSlot = this.ability1 === 'terashell' ? 1 : 2;
-			const abilityStateKey = teraShellSlot === 1 ? 'abilityState1' : 'abilityState2';
-			if (this[abilityStateKey].resisted) return -1;
-			if (move.category === 'Status' || move.id === 'struggle' || !this.runImmunity(move) || totalTypeMod < 0 || this.hp < this.maxhp) { return totalTypeMod; }
-			this.battle.add('-activate', this, 'ability: Tera Shell');
-			this[abilityStateKey].resisted = true;
-			if (chain) chain.push({ kind: 'special', label: 'Tera Shell', defendingType: '', mod: -1 - totalTypeMod, effectLabel: 'ability: Tera Shell' });
-			return -1;
+		for (const flag in move.flags) {
+			const afterFlagAbility = this.battle.runEvent('Effectiveness', this, flag, move, 0);
+			if (afterFlagAbility) {
+				totalTypeMod += afterFlagAbility;
+				if (chain) {
+					const quirkInfo = this.getAbilityFlagEffectivenessLabel(flag) || this.getVolatileFlagEffectivenessLabel(flag);
+					const quirkName = quirkInfo.split(':')[0];
+					chain.push({ kind: 'flag', label: flag, defendingType: quirkName || 'Ability', mod: afterFlagAbility, effectLabel: quirkInfo ? `ABILITY_QUIRK:${quirkInfo}` : undefined, });
+				}
+			}
 		}
 		return totalTypeMod;
 	}
-		/** false = immune, true = not immune */
+	/** false = immune, true = not immune */
 	runImmunity(source: ActiveMove | string, message?: string | boolean) {
 		if (!source) return true;
 		const move = typeof source !== 'string' ? source : undefined;
 		const type: string = typeof source !== 'string' ? source.type : source;
-		if (move && move.ignoreImmunity && (move.ignoreImmunity === true || move.ignoreImmunity[type])) return true;
+		if (move && move.ignoreImmunity && type !== 'Ground' && move.type2 !== 'Ground' && (move.ignoreImmunity === true || move.ignoreImmunity[type])) return true;
 		if (!type || type === '???') return true;
 		if (!this.battle.dex.types.isName(type)) throw new Error("Use runStatusImmunity for " + type);
 		if (move) {
-			for (const defendingType of this.getTypes()) {
+			for (const defendingType of this.getTypes(false, true)) {
 				const typeData = this.battle.dex.types.get(defendingType);
 				if (!typeData?.damageTaken) continue;
 				for (const flag in move.flags) {
 					if (typeData.damageTaken[flag] === 3) {
-						if (message) this.battle.add('-immune', this);
+						if (move.flags?.magic || this.side.getSideCondition('magicdust')) continue;
+						if (!message) return false;
+						const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
+						const targetTypes = this.getTypes(false, true);
+						const header = [move.name, move.type, move.type2 || '', move.category, moveFlags.join(','), this.name, this.species.name, targetTypes[0] || '', targetTypes[1] || '', -99, this.terastallized ? '1' : '0',].join('~');
+						const entry = ['flag', flag, defendingType, 0, '', '1'].join('~');
+						this.battle.add('-resisted', this, "It doesn't affect [POKEMON]...", '[chain] ' + header + '##' + entry);
 						return false;
 					}
 				}
@@ -1945,14 +2209,41 @@ export class Pokemon {
 			}
 		}
 		if (notImmune) return true;
-		if (move?.flags?.magic && notImmune === false) return true;
+		if ((move?.flags?.magic || this.side.getSideCondition('magicdust')) && notImmune === false) return true;
+		if (notImmune === false && this.side.getSideCondition('fairylock') && !this.volatiles['fairylockfree'] && this.hasType(['Dark', 'Dragon', 'Ghost'])) return true;
 		if (!message) return false;
-		if (notImmune === null) { this.battle.add('-immune', this, '[from] ability: Levitate'); return false; }
+		if (notImmune === null) {
+			const groundAbility = ['levitate', 'eelevate', 'aerodynamic', 'stormswrath'].find(a => this.hasAbility(a));
+			if (groundAbility && move) {
+				const abilityName = this.battle.dex.abilities.get(groundAbility).name;
+				const wouldBeMod = this.runEffectiveness(move, undefined, true);
+				const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
+				const targetTypes = this.getTypes();
+				const header = [move.name, move.type, move.type2 || '', move.category, moveFlags.join(','), this.name, this.species.name, targetTypes[0] || '', targetTypes[1] || '', -99, this.terastallized ? '1' : '0'].join('~');
+				const entry = ['type', 'Ground', '', 0, `LEVITATE_STYLE:${abilityName}:${wouldBeMod}`, '1'].join('~');
+				this.battle.add('-resisted', this, "It doesn't affect [POKEMON]...", '[chain] ' + header + '##' + entry);
+			} 
+			else { this.battle.add('-immune', this, '[from] ability: Levitate'); }
+			return false;
+		}
 		if (!move) { this.battle.add('-immune', this); return false; }
+		if (blockedType === 'Ground' && !this.hasType('Flying')) {
+			const airborneLabel = this.volatiles['windswept'] ? 'Windswept' : this.getAirborneSourceName();
+			if (airborneLabel) {
+				const wouldBeMod = this.runEffectiveness(move, undefined, true);
+				const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
+				const targetTypes = this.getTypes();
+				const header = [move.name, move.type, move.type2 || '', move.category, moveFlags.join(','), this.name, this.species.name, targetTypes[0] || '', targetTypes[1] || '', -99, this.terastallized ? '1' : '0'].join('~');
+				const entry = ['type', 'Ground', '', 0, `LEVITATE_STYLE:${airborneLabel}:${wouldBeMod}`, '1'].join('~');
+				this.battle.add('-resisted', this, "It doesn't affect [POKEMON]...", '[chain] ' + header + '##' + entry);
+				return false;
+			}
+		}
 		const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
 		const targetTypes = this.getTypes();
-		const header = [move.name, move.type, move.type2 || '', move.category, moveFlags.join(','), this.name, this.species.name, targetTypes[0] || '', targetTypes[1] || '', -99,].join('~');
-		const entry = ['type', blockedType, '', 0, '', '1'].join('~');
+		const header = [move.name, move.type, move.type2 || '', move.category, moveFlags.join(','), this.name, this.species.name, targetTypes[0] || '', targetTypes[1] || '', -99, this.terastallized ? '1' : '0',].join('~');
+		const blockingDefType = blockedType === 'Ground' ? (this.hasType('Flying') ? 'Flying' : '') : this.getTypes().find(dt => this.battle.dex.types.get(dt)?.damageTaken[blockedType] === 3) || '';
+		const entry = ['type', blockedType, blockingDefType, 0, '', '1'].join('~');
 		this.battle.add('-resisted', this, "It doesn't affect [POKEMON]...", '[chain] ' + header + '##' + entry);
 		return false;
 	}
@@ -1991,9 +2282,6 @@ export class Pokemon {
 		// For isMildlyFragile, only trigger the effect, do not remove the item
 		return false;
 	}
-	/**
-	 * Tracks Necrozma's light-charge counter and, once it reaches 3, transforms. No player choice is involved.
-	 */
 	tryLightCharge(source: Pokemon, move: ActiveMove) {
 		if (!move.flags['light']) return;
 		if (this.fainted) return;

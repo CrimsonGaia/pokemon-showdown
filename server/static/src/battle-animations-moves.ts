@@ -698,11 +698,175 @@ export const BattleMoveAnims: AnimTable = {
 			scene.backgroundEffect(`url('https://${Config.routes.client}/fx/weather-hail.png')`, 750, 1, 800);
 		},
 	},
+	hottake: {
+		anim(scene, [attacker, defender]) {
+			scene.backgroundEffect('#000000', 750, 1, 50);
+			if (attacker.sp.url) {
+				const url = attacker.sp.url;
+				const sprite = {
+					url: url.replace('-back', ''),
+					w: attacker.sp.w,
+					h: attacker.sp.h,
+				};
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 1,
+					time: 50,
+				}, {
+					opacity: 0,
+					time: 800,
+				}, 'decel');
+				sprite.url = url;
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 0,
+					time: 800,
+				}, {
+					opacity: 1,
+					time: 1550,
+				}, 'decel');
+			}
+			scene.backgroundEffect(`url('https://${Config.routes.client}/fx/weather-sunnyday.png')`, 750, 1, 800);
+		},
+	},
+	sparkofbrilliance: {
+		anim(scene, [attacker, defender]) {
+			scene.backgroundEffect('#000000', 750, 1, 50);
+			if (attacker.sp.url) {
+				const url = attacker.sp.url;
+				const sprite = {
+					url: url.replace('-back', ''),
+					w: attacker.sp.w,
+					h: attacker.sp.h,
+				};
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 1,
+					time: 50,
+				}, {
+					opacity: 0,
+					time: 800,
+				}, 'decel');
+				sprite.url = url;
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 0,
+					time: 800,
+				}, {
+					opacity: 1,
+					time: 1550,
+				}, 'decel');
+			}
+			scene.backgroundEffect(`url('https://${Config.routes.client}/fx/weather-electricterrain.png')`, 750, 1, 800);
+		},
+	},
+	throwshade: {
+		anim(scene, [attacker, defender]) {
+			scene.backgroundEffect('#000000', 750, 1, 50);
+			if (attacker.sp.url) {
+				const url = attacker.sp.url;
+				const sprite = {
+					url: url.replace('-back', ''),
+					w: attacker.sp.w,
+					h: attacker.sp.h,
+				};
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 1,
+					time: 50,
+				}, {
+					opacity: 0,
+					time: 800,
+				}, 'decel');
+				scene.showEffect('exclamation', {
+						x: scene.battle.mySide.x + 65,
+						y: scene.battle.mySide.y + 5,
+						z: scene.battle.mySide.z,
+						scale: 1,
+						opacity: 1,
+						time: 800,
+					}, {
+						y: scene.battle.mySide.y - 15,
+						opacity: 0,
+						time: 500,
+					}, 'decel');
+				sprite.url = url;
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 0,
+					time: 800,
+				}, {
+					opacity: 1,
+					time: 1550,
+				}, 'decel');
+			}
+			scene.backgroundEffect(`url('https://${Config.routes.client}/fx/weather-sandstorm.png')`, 750, 1, 800);
+		},
+	},
+	toxicdiscourse: {
+		anim(scene, [attacker, defender]) {
+			scene.backgroundEffect('#000000', 750, 1, 50);
+			if (attacker.sp.url) {
+				const url = attacker.sp.url;
+				const sprite = {
+					url: url.replace('-back', ''),
+					w: attacker.sp.w,
+					h: attacker.sp.h,
+				};
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 1,
+					time: 50,
+				}, {
+					opacity: 0,
+					time: 800,
+				}, 'decel');
+				sprite.url = url;
+				scene.showEffect(sprite, {
+					x: scene.battle.mySide.x + 65,
+					y: scene.battle.mySide.y + 65,
+					z: scene.battle.mySide.z,
+					scale: 1.5,
+					opacity: 0,
+					time: 800,
+				}, {
+					opacity: 1,
+					time: 1550,
+				}, 'decel');
+			}
+			scene.backgroundEffect(`url('https://${Config.routes.client}/fx/weather-toxicterrain.png')`, 750, 1, 800);
+		},
+	},
 	sandstorm: { anim: BattleOtherAnims.dance.anim, },
+	turbulentwinds: { anim: BattleOtherAnims.dance.anim, },
 	gravity: { anim() { }, }, // do not give Gravity an animation, it'll conflict with the gravity animation in BattleOtherAnims this one prevents the wisp from showing up
 	trickroom: { anim: BattleOtherAnims.dance.anim, },
 	magicroom: { anim: BattleOtherAnims.dance.anim, },
 	wonderroom: { anim: BattleOtherAnims.dance.anim, },
+	escaperoom: { anim: BattleOtherAnims.dance.anim, },
+	inverseroom: { anim: BattleOtherAnims.dance.anim, },
+	rageroom: { anim: BattleOtherAnims.dance.anim, },
 	afteryou: { anim: BattleOtherAnims.dance.anim, },
 	allyswitch: { anim() { }, }, // do not give Ally Switch an animation, it'll conflict with the animation of the switch itself
 	babydolleyes: { anim: BattleOtherAnims.dance.anim, },
@@ -2680,6 +2844,7 @@ export const BattleMoveAnims: AnimTable = {
 	wideguard: { anim: BattleOtherAnims.selfstatus.anim, },
 	guard: { anim: BattleOtherAnims.selfstatus.anim, },
 	guardlv2: { anim: BattleOtherAnims.selfstatus.anim, },
+	mirrorshield: { anim: BattleOtherAnims.selfstatus.anim, },
 	endure: { anim: BattleOtherAnims.selfstatus.anim, },
 	bide: { anim: BattleOtherAnims.bidecharge.anim, },
 	focusenergy: { anim: BattleOtherAnims.selfstatus.anim, },
@@ -4773,11 +4938,18 @@ export const BattleMoveAnims: AnimTable = {
 	skydrop: {
 		anim: BattleOtherAnims.contactattack.anim,
 		prepareAnim(scene, [attacker, defender]) {
+			// Swoop over to the target first, then carry it up together - two sprites just
+			// separately rising in place didn't read as a "pickup." z must move to the target's
+			// depth too (matching contactattack.anim's own convention below), or the attacker
+			// keeps its own side's depth and this just reads as a small sideways nudge instead of
+			// actually crossing the field.
+			attacker.anim({ x: defender.x, y: defender.y, z: defender.behind(-30), time: 300, }, 'ballistic');
 			attacker.anim({
 				opacity: 0.2,
-				y: attacker.y + 80,
+				y: defender.y + 80,
 				time: 300,
 			}, 'linear');
+			defender.delay(300);
 			defender.anim({
 				opacity: 0.2,
 				y: defender.y + 80,
@@ -6677,6 +6849,109 @@ export const BattleMoveAnims: AnimTable = {
 			defender.anim({
 				time: 300,
 			}, 'swing');
+		},
+	},
+	lunaralignment: {
+		// Unlike Blood Moon (a directed attack: moon glow behind the attacker, flareballs launched
+		// at a specific defender), this is target:"all" and deals no damage - it's two celestial
+		// bodies drifting into alignment across the whole field, not an attacker-vs-defender beat.
+		// Eclipse's own ongoing background tint is already handled generically by the weather
+		// system (see updateWeather in battle-animations.ts, which lists 'eclipse' as an intense
+		// weather) - this is just the one-time cast flourish, turn 1 charge and turn 2 release.
+		prepareAnim(scene, [attacker]) {
+			// Quiet and small-scale on purpose - the payoff is the release turn below, not this.
+			scene.showEffect('moon', {
+				x: attacker.x,
+				y: attacker.y + 20,
+				z: attacker.z,
+				scale: 0.3,
+				opacity: 0,
+				time: 0,
+			}, {
+				scale: 0.6,
+				opacity: 0.5,
+				time: 400,
+			}, 'decel');
+			scene.showEffect('moon', {
+				x: attacker.x,
+				y: attacker.y + 20,
+				z: attacker.z,
+				scale: 0.6,
+				opacity: 0.5,
+				time: 400,
+			}, {
+				scale: 0.45,
+				opacity: 0.25,
+				time: 700,
+			}, 'linear');
+			scene.wait(700);
+		},
+		anim(scene) {
+			// mySide (used elsewhere in this file, e.g. chillyreception) ties to "which side is the
+			// active player's," which can be null in some viewing contexts - nearSide/farSide are
+			// the always-populated equivalent, based on rendering position rather than player
+			// identity, which is exactly what's wanted here anyway (reads the same regardless of
+			// who's watching or who cast it). yourSide was never a real property on Battle at all.
+			const nearSide = scene.battle.nearSide;
+			const farSide = scene.battle.farSide;
+			const midX = (nearSide.x + farSide.x) / 2;
+			const midY = (nearSide.y + farSide.y) / 2 + 40;
+			const midZ = (nearSide.z + farSide.z) / 2;
+			// Sun (near side) and moon (far side) drift toward the field's midpoint from opposite
+			// ends - no attacker/defender line, this reads the same regardless of who cast it.
+			scene.showEffect('shine', {
+				x: nearSide.x,
+				y: nearSide.y + 40,
+				z: nearSide.z,
+				scale: 1.2,
+				opacity: 0,
+				time: 0,
+			}, {
+				x: midX,
+				y: midY,
+				z: midZ,
+				scale: 1.6,
+				opacity: 0.9,
+				time: 900,
+			}, 'decel');
+			scene.showEffect('moon', {
+				x: farSide.x,
+				y: farSide.y + 40,
+				z: farSide.z,
+				scale: 1,
+				opacity: 0,
+				time: 0,
+			}, {
+				x: midX,
+				y: midY,
+				z: midZ,
+				scale: 1.8,
+				opacity: 1,
+				time: 900,
+			}, 'decel');
+			// The moment of alignment - a slow eclipse fade, not Blood Moon's sharp punch.
+			scene.backgroundEffect('#000000', 1800, 0.7, 900);
+			// Darkness spreading outward from the overlap point, handing off into the weather
+			// system's own persistent tint once this settles.
+			for (let i = 0; i < 6; i++) {
+				const angle = (Math.PI * 2 * i) / 6;
+				scene.showEffect('blackwisp', {
+					x: midX,
+					y: midY,
+					z: midZ,
+					scale: 0.5,
+					opacity: 0.8,
+					time: 1000 + i * 40,
+				}, {
+					x: midX + Math.cos(angle) * 80,
+					y: midY + Math.sin(angle) * 40,
+					z: midZ,
+					scale: 1.2,
+					opacity: 0,
+					time: 1800 + i * 40,
+				}, 'linear');
+			}
+			scene.wait(2000);
 		},
 	},
 	gigatonhammer: {
@@ -14966,6 +15241,17 @@ export const BattleMoveAnims: AnimTable = {
 		anim(scene, [attacker, defender]) {
 			scene.backgroundEffect('#FF99FF', 250, 0.3);
 			scene.backgroundEffect('#AA44BB', 250, 0.2, 400);
+			scene.showEffect('stare', {
+				x: defender.x,
+				y: defender.y,
+				z: defender.z,
+				scale: 1,
+				yscale: 0,
+				opacity: 1,
+			}, {
+				yscale: 1,
+				time: 700,
+			}, 'decel', 'fade');
 			scene.wait(700);
 		},
 	},
@@ -20141,7 +20427,7 @@ export const BattleMoveAnims: AnimTable = {
                 y: y + 30,
                 z: side.z,
                 scale: 0.5,
-                opacity: 1,
+                opacity: 0.85,
             }, 'ballistic');
             scene.showEffect('rocks', {
                 x: attacker.x,
@@ -20155,7 +20441,7 @@ export const BattleMoveAnims: AnimTable = {
                 y: y + 40,
                 z: side.z,
                 scale: 0.5,
-                opacity: 1,
+                opacity: 0.85,
             }, 'ballistic');
             scene.showEffect('rocks', {
                 x: attacker.x,
@@ -20169,7 +20455,7 @@ export const BattleMoveAnims: AnimTable = {
                 y: y + 35,
                 z: side.z,
                 scale: 0.5,
-                opacity: 1,
+                opacity: 0.85,
             }, 'ballistic');
             scene.showEffect('rocks', {
                 x: attacker.x,
@@ -20183,7 +20469,7 @@ export const BattleMoveAnims: AnimTable = {
                 y: y + 45,
                 z: side.z,
                 scale: 0.5,
-                opacity: 1,
+                opacity: 0.85,
             }, 'ballistic');
         },
     },
@@ -37633,6 +37919,63 @@ BattleMoveAnims['charm'] = { anim: BattleMoveAnims['attract'].anim };
 BattleMoveAnims['flatter'] = { anim: BattleMoveAnims['attract'].anim };
 BattleMoveAnims['armthrust'] = { anim: BattleMoveAnims['smellingsalts'].anim };
 BattleMoveAnims['phantomforce'] = { anim: BattleMoveAnims['shadowforce'].anim, prepareAnim: BattleMoveAnims['shadowforce'].prepareAnim, };
+// Abduct/Hold Down are Sky Drop variants (physical/special clone, and a no-damage longer-trap
+// clone respectively). Each gets its own prepareAnim instead of just aliasing Sky Drop's, since
+// their charging-turn visuals are meant to look meaningfully different from it.
+BattleMoveAnims['abduct'] = {
+	anim: BattleMoveAnims['skydrop'].anim,
+	prepareAnim(scene, [attacker, defender]) {
+		// Like Sky Drop, swoop over to the target first - but end up hovering directly above it
+		// (not beside it), then leave a faint green tractor-beam glow shining down from where the
+		// attacker now hovers to where the target was picked up, widening only very slightly as
+		// it reaches the ground.
+		attacker.anim({ x: defender.x, y: defender.y + 40, z: defender.behind(-30), time: 300, }, 'ballistic');
+		attacker.anim({ opacity: 0.2, y: defender.y + 90, time: 300, }, 'linear');
+		defender.delay(300);
+		defender.anim({ opacity: 0.2, y: defender.y + 80, time: 300, }, 'linear');
+
+		for (let i = 0; i < 3; i++) {
+			const dx = (i - 1) * 3; // -3, 0, 3: a very slight left-right spread
+			scene.showEffect('energyball', {
+				x: defender.x + dx,
+				y: defender.y + 85,
+				z: attacker.z,
+				scale: 0.3,
+				opacity: 0.5,
+				time: 300 + i * 150,
+			}, {
+				x: defender.x + dx * 3,
+				y: defender.y,
+				scale: 1.3,
+				opacity: 0,
+				time: 750 + i * 150,
+			}, 'linear', 'fade');
+		}
+	},
+};
+BattleMoveAnims['holddown'] = {
+	anim(scene, [attacker, defender]) {
+		// Ending the hold isn't a contact hit - the user's been standing right there with the
+		// target the whole time (see prepareAnim below), so this should read as quietly breaking
+		// away and stepping back rather than the generic swoop-in-and-bounce contact animation.
+		// On an actual miss, `defender` here is the invisible missedPokemon placeholder (parked
+		// off to the side of its side, not anywhere near the real target) rather than the real
+		// target - Battle#animateMove swaps it in for any kwArgs.miss case (battle.ts). Snapping
+		// to it would be the "moves to the side" bug; only re-anchor on the target when it's real.
+		if (!defender.isMissedPokemon) {
+			attacker.anim({ x: defender.x, y: defender.y, z: defender.behind(-30), time: 1, });
+		}
+		attacker.anim({ z: attacker.behind(-20), time: 300, }, 'decel');
+		attacker.anim({ time: 400, }, 'ballistic2Back');
+	},
+	prepareAnim(scene, [attacker, defender]) {
+		// Pins the target down rather than carrying it into the sky - the attacker moves to the
+		// target and just stays there (no fade, no rise). Nothing re-animates either sprite again
+		// until the hold actually ends and the real hit/release plays, so this holds for however
+		// many turns Hold Down keeps them locked together this time.
+		attacker.anim({ x: defender.x, y: defender.y, z: defender.behind(-30), time: 300, }, 'ballistic');
+	},
+};
 BattleMoveAnims['shadowstrike'] = { anim: BattleMoveAnims['shadowforce'].anim };
 BattleMoveAnims['smackdown'] = { anim: BattleMoveAnims['rockblast'].anim };
 BattleMoveAnims['fairywind'] = { anim: BattleMoveAnims['dazzlinggleam'].anim };
@@ -37651,7 +37994,81 @@ BattleMoveAnims['barrage'] = { anim: BattleMoveAnims['magnetbomb'].anim };
 BattleMoveAnims['eggbomb'] = { anim: BattleMoveAnims['magnetbomb'].anim };
 BattleMoveAnims['spitup'] = { anim: BattleMoveAnims['magnetbomb'].anim };
 BattleMoveAnims['rollingkick'] = { anim: BattleMoveAnims['doublekick'].anim };
-BattleMoveAnims['triplekick'] = { anim: BattleMoveAnims['doublekick'].anim };
+BattleMoveAnims['triplekick'] = {
+	anim(scene, [attacker, defender]) {
+		// Smart-target hits bounce attacker <-> the two foes instead of homing back to attacker's
+		// own slot between hits (unlike the generic doublekick/xattack pattern), since Triple Kick
+		// is meant to read as Hitmontop spinning like a top between targets. tripleKickLastTarget
+		// (set on the sprite, reset once per move use in Battle#useMove) tracks the previous hit's
+		// target so a repeat hit on the same target (forced by protect/immunity elsewhere) can get
+		// a distinct "overshoots toward the other foe, then loops back" animation instead of just
+		// repeating the same kick in place.
+		// There's no protocol signal for "this is the last hit", but Triple Kick always maxes out
+		// at 3 - tripleKickHitCount (also reset in Battle#useMove) counts hits so the 3rd one can
+		// deterministically leap home right away instead of guessing. A miss is an even earlier,
+		// equally certain end-of-sequence signal (hitStepMoveHitLoop stops the whole move on any
+		// hit's failure): the server swaps in the shared 'missed pokemon' placeholder sprite for a
+		// missed hit, detected here via isMissedPokemon, so that's handled immediately too rather
+		// than through the fallback timer below - which used to be the only way this ever ended
+		// early, and its multi-second guess could easily still be pending when the next Pokemon's
+		// turn had already started.
+		const attackerAny = attacker as any;
+		attackerAny.tripleKickHitCount = (attackerAny.tripleKickHitCount || 0) + 1;
+		clearTimeout(attackerAny.tripleKickReturnTimer);
+
+		if (defender.isMissedPokemon) {
+			attacker.delay(150);
+			attacker.anim({ x: attacker.x, y: attacker.y, z: attacker.z, time: 300, }, 'ballistic2Back');
+			return;
+		}
+
+		const defenderSide = scene.battle.sides.find(side => side.isFar === defender.isFrontSprite);
+		const otherFoePokemon = defenderSide?.active.find(p => p && p.sprite && p.sprite !== defender && !p.fainted);
+		const otherFoe = otherFoePokemon?.sprite;
+		const isRepeat = attackerAny.tripleKickLastTarget === defender;
+		attackerAny.tripleKickLastTarget = defender;
+		const isLastHit = attackerAny.tripleKickHitCount >= 3;
+
+		scene.showEffect('foot', {
+			x: defender.x, y: defender.y, z: defender.z, scale: 1, opacity: 1, time: 300,
+		}, {
+			x: defender.leftof(20), y: defender.y, z: defender.behind(20), scale: 2, opacity: 0, time: 550,
+		}, 'linear');
+
+		if (isRepeat && otherFoe) {
+			attacker.anim({
+				x: otherFoe.leftof(-30), y: otherFoe.y + 70, z: otherFoe.behind(-40), time: 180,
+			}, 'ballisticUp');
+			attacker.anim({
+				x: defender.leftof(-30), y: defender.y + 70, z: defender.behind(-30), time: 200,
+			}, 'ballistic');
+		} else {
+			attacker.anim({
+				x: defender.leftof(-30), y: defender.y + 70, z: defender.behind(-30), time: 220,
+			}, 'ballistic');
+		}
+		// A bit more hold time at the contact pose between hits, and a deliberate beat after the
+		// last hit specifically before leaping home, rather than snapping back immediately.
+		// The contact pose sits a bit lower and a step toward attacker's own side than defender's
+		// exact position, so it reads as standing in front of the target rather than on top of it.
+		const contactPos = { x: defender.leftof(30), y: defender.y - 15, z: defender.behind(-20), };
+		attacker.anim({ ...contactPos, time: 100, });
+		attacker.anim({ ...contactPos, time: isLastHit ? 500 : 200, });
+
+		if (isLastHit) {
+			attacker.anim({ x: attacker.x, y: attacker.y, z: attacker.z, time: 300, }, 'ballistic2Back');
+		} else {
+			attackerAny.tripleKickReturnTimer = setTimeout(() => {
+				if (!attacker.$el) return;
+				attacker.anim({ x: attacker.x, y: attacker.y, z: attacker.z, time: 300, }, 'ballistic2Back');
+			}, 3000);
+		}
+
+		defender.delay(250);
+		defender.anim({ z: defender.behind(20), time: 100, }, 'swing');
+		defender.anim({ time: 200, }, 'swing');
+	},
+};
 BattleMoveAnims['aromaticmist'] = { anim: BattleMoveAnims['mistyterrain'].anim };
 BattleMoveAnims['sweetscent'] = { anim: BattleMoveAnims['mistyterrain'].anim };
 BattleMoveAnims['psychicterrain'] = { anim: BattleMoveAnims['mistyterrain'].anim };
@@ -37692,6 +38109,26 @@ BattleMoveAnims['stuffcheeks'] = { anim: BattleMoveAnims['stockpile'].anim };
 BattleMoveAnims['noretreat'] = { anim: BattleMoveAnims['stockpile'].anim };
 BattleMoveAnims['tarshot'] = { anim: BattleMoveAnims['mudbomb'].anim };
 BattleMoveAnims['magicpowder'] = { anim: BattleMoveAnims['spore'].anim };
+BattleMoveAnims['silverpowder'] = { anim: BattleMoveAnims['spore'].anim };
+// The powder igniting - a smaller version of Explosion/Aftermath's fireball bursts (same
+// technique, same 'fireball' effect asset), but without their trailing attacker.anim({scale:4,
+// opacity:0}) sprite fade-out. That fade reads as "this Pokemon is gone" (fitting for an actual
+// faint/KO explosion), which is wrong here since the affected Pokemon just takes damage and
+// stays right where it is - only self-targeted (no defender), matching how this is always
+// triggered (the afflicted Pokemon exploding on itself, not attacking anyone).
+BattleMoveAnims['silverpowderexplosion'] = {
+	anim(scene, [attacker]) {
+		scene.showEffect('fireball', {
+			x: attacker.x + 20, y: attacker.y, z: attacker.z, scale: 0, opacity: 0.7,
+		}, { scale: 2, opacity: 0, time: 350, }, 'decel');
+		scene.showEffect('fireball', {
+			x: attacker.x - 20, y: attacker.y - 10, z: attacker.z, scale: 0, opacity: 0.7, time: 80,
+		}, { scale: 2, opacity: 0, time: 350, }, 'decel');
+		scene.showEffect('fireball', {
+			x: attacker.x + 5, y: attacker.y + 12, z: attacker.z, scale: 0, opacity: 0.7, time: 160,
+		}, { scale: 1.8, opacity: 0, time: 350, }, 'decel');
+	},
+};
 BattleMoveAnims['dragondarts'] = { anim: BattleMoveAnims['dragonbreath'].anim };
 BattleMoveAnims['teatime'] = { anim: BattleMoveAnims['healbell'].anim };
 BattleMoveAnims['octolock'] = { anim: BattleMoveAnims['bind'].anim };

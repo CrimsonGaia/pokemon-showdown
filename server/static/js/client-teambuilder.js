@@ -44,6 +44,62 @@
 				 aversion: { breath: 6, crash: 6, drain: 6, explosive: 6, pierce: 6, slice: 6, weapon: 6 } }	
 	};
 	var TypeAffinityAversion = exports.TypeAffinityAversion;
+	//region Natural-type Tera bans
+	// Every natural type is barred from Terastallizing into one specific other type (independent
+	// of the Banal -> Stellar ban above, which is handled separately since Banal is a move-flag
+	// pseudo-type rather than a real one). A dual-type Pokemon is barred from each of its two
+	// types' banned Tera types.
+	var NATURAL_TYPE_TERA_BANS = {
+		bug: 'Dragon',
+		dark: 'Fighting',
+		dragon: 'Fairy',
+		electric: 'Ice',
+		fairy: 'Dark',
+		fighting: 'Poison',
+		fire: 'Water',
+		flying: 'Ground',
+		ghost: 'Normal',
+		grass: 'Ghost',
+		ground: 'Flying',
+		ice: 'Rock',
+		normal: 'Psychic',
+		poison: 'Steel',
+		psychic: 'Bug',
+		rock: 'Electric',
+		steel: 'Grass',
+		water: 'Fire',
+	};
+	//region Self-inflicted Aura triggers
+	// The Aura status replaces a Pokemon's 2nd ability slot while active. These are every move and
+	// ability in the dex that grants an Aura to its OWN user (not to an opponent) with a fixed,
+	// known Aura type - used to build the "After successfully using X" / "After X activates"
+	// conditional ability sections, the same way Mega/Tera formes get one. Deliberately excludes:
+	// - Soothing Feelers (ability), Extrasensory and Shattered Psyche (moves): all three inflict
+	//   their Aura on an opponent, not the holder.
+	// - Aura Master (ability): reactively copies whichever Aura another Pokemon just self-inflicted,
+	//   so the resulting Aura type is battle-state-dependent rather than a fixed value - there's
+	//   nothing static to preview here.
+	var MOVE_AURA_TRIGGERS = {
+		bonerush: {
+			auraAbility: 'weaponconjuration',
+			// Bone Rush's Aura-granting onTry check only fires for Lucario/Lucario-formes.
+			speciesGate: function (species) { return species.name === 'Lucario' || species.baseSpecies === 'Lucario'; },
+		},
+		chistrike: { auraAbility: 'indomitablespirit' },
+		fellstinger: { auraAbility: 'fellstinger' },
+		focuspunch: { auraAbility: 'indomitablespirit' },
+		ragingbull: { auraAbility: 'ragingbull' },
+		dragonrage: { auraAbility: 'dragonsfury' },
+		esperwing: { auraAbility: 'esperwing' },
+	};
+	var ABILITY_AURA_TRIGGERS = {
+		firemane: { auraAbility: 'kinglyauthority' },
+		flameemperor: { auraAbility: 'kinglyauthority' },
+		seaguardianscurse: { auraAbility: 'mentalsurge' },
+		slowstart: { auraAbility: 'craftergod' },
+		dauntlessshield: { auraAbility: 'imperialbastion' },
+		intrepidsword: { auraAbility: 'giantslayer' },
+	};
 	exports.TeambuilderRoom = exports.Room.extend({
 		type: 'teambuilder',
 		title: 'Teambuilder',
@@ -99,8 +155,11 @@
 			'click button.teratype': 'teraTypeSelect',
 			'click button.typechart': 'typeChartSelect',
 			'click button.mega': 'megaSelect',
+			'click a[data-aura-move]': 'auraMoveSelect',
+			'click a[data-aura-ability]': 'auraAbilitySelect',
 			'click button.infusion': 'infusionSelect',
 			'click button.ultraburst': 'ultraBurstSelect',
+			'click button.teraforme': 'teraFormeSelect',
 			'click button[name=formeToggle]': 'formeToggleSelect',
 			'click button[name=genderToggle]': 'genderToggleChange',
 			// stats
@@ -1217,7 +1276,7 @@
 					var sp = dex.species.get(formeName);
 					if (!sp) continue;
 					// EXCLUDE Mega ONLY for this forme UI
-					if (sp.isMega || sp.forme === 'Mega' || /-Mega(-[XYZAQ])?$/i.test(sp.name)) { continue; }
+					if (sp.isMega || (sp.forme && sp.forme.indexOf('Mega') === 0)) { continue; }
 					eligibleAltCount++;
 					var isCosmetic = !!cosmeticLookup[formeId] || !!(sp && (sp.isCosmeticForme || sp.isCosmetic));
 					if (!isCosmetic) { hasRealFormes = true; }
@@ -1229,7 +1288,7 @@
 					var cfName = baseSpecies.cosmeticFormes[c2];
 					var cfSp = dex.species.get(cfName);
 					if (!cfSp) continue;
-					if (cfSp.isMega || cfSp.forme === 'Mega' || /-Mega(-[XYZAQ])?$/i.test(cfSp.name)) { continue; }
+					if (cfSp.isMega || (cfSp.forme && cfSp.forme.indexOf('Mega') === 0)) { continue; }
 					hasCosmeticForms = true;
 					eligibleAltCount++;
 					break;
@@ -1296,7 +1355,7 @@
 				for (var ti = 0; ti < types.length; ti++) buf += Dex.getTypeIcon(types[ti]);
 				buf += '</span></button>';
 				// Tera Type icon
-				var teraType = set.teraType || species.requiredTeraType || species.types[0];
+				var teraType = this.getEffectiveTeraType(set, species);
 				buf += '<br><button type="button" class="teratype" name="teraType" value="' + BattleLog.escapeHTML(teraType) + '" style="background: none; border: none; padding: 0; cursor: pointer; width: 20px; height: 20px; margin-left: 4px; position: relative; top: 4px;">';
 				buf += '<img src="' + Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png" alt="' + teraType + '" style="width: 20px; height: 20px; object-fit: contain; display: block; filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.5));" />';
 				buf += '</button>';
@@ -1305,6 +1364,8 @@
 			buf += this.getMegaIconsHTML(set, species);
 			// Ultra Burst
 			buf += this.getUltraBurstIconHTML(set, species);
+			// Tera Forme (Terapagos, Ogerpon)
+			buf += this.getTeraFormeIconHTML(set, species);
 			// Infusion
 			var infusibleSlots = species.infusibleSlots || 0;
 			for (var slot = 0; slot < infusibleSlots; slot++) {
@@ -1954,7 +2015,7 @@
 			// smogon samples don't usually have sample names, box samples usually do; either way, don't use them
 			curSet.name = this.curSet.name || undefined;
 			// never preserve current set tera, even if smogon set used default
-			curSet.teraType = sampleSet.teraType || species.requiredTeraType || species.types[0];
+			curSet.teraType = this.getEffectiveTeraType(sampleSet, species);
 			var text = Storage.exportTeam([curSet], this.curTeam.gen);
 			this.$('.teambuilder-pokemon-import .pokemonedit').val(text);
 		},
@@ -2173,9 +2234,12 @@
 		},
 		curChartType: '',
 		curChartName: '',
+		// 'ability' is intentionally excluded: updateAbilitySetsForm renders straight into $chart and
+		// never routes through this.search, so including it here made scroll events call
+		// search.updateScroll() against stale resultSet/renderedIndex state left over from
+		// whatever chart (e.g. items) last used the real search engine.
 		searchChartTypes: {
 			pokemon: 'pokemon',
-			ability: 'abilities',
 			move: 'moves',
 			item: 'items',
 			flag: 'flag',
@@ -2296,6 +2360,220 @@
 			else if (format === 'anythinggoes') { smogdexid += '/ag'; } 
 			return 'http://smogon.com/dex/' + generation + '/pokemon/' + smogdexid + '/';
 		},
+		getEffectiveTeraType: function (set, species) {
+			// Banal is a move-flag pseudo-type, not a real Tera Type - a naturally Banal-typed Pokemon
+			// (e.g. Type: Null) defaults to Normal instead when nothing else overrides the default.
+			var defaultType = toID(species.types[0]) === 'banal' ? 'Normal' : species.types[0];
+			return set.teraType || species.requiredTeraType || defaultType;
+		},
+		getTeraTypeRestriction: function (species) {
+			// Some Pokemon can only Terastallize into one specific type (Ogerpon's masks, Terapagos),
+			// while others are naturally banned from one or more types: Banal-typed Pokemon can't go
+			// Stellar, and every other natural type has one Tera type it's barred from (see
+			// NATURAL_TYPE_TERA_BANS) - a dual-type Pokemon collects a ban from each of its types.
+			if (species.requiredTeraType) return { mode: 'only', type: species.requiredTeraType };
+			var bannedTypes = [];
+			var speciesTypes = species.types || [];
+			for (var i = 0; i < speciesTypes.length; i++) {
+				var id = toID(speciesTypes[i]);
+				if (id === 'banal') { bannedTypes.push('Stellar'); continue; }
+				var banned = NATURAL_TYPE_TERA_BANS[id];
+				if (banned) bannedTypes.push(banned);
+			}
+			if (!bannedTypes.length) return null;
+			return { mode: 'banned', types: bannedTypes };
+		},
+		isTeraTypeLegal: function (species, typeName, restriction) {
+			if (restriction === undefined) restriction = this.getTeraTypeRestriction(species);
+			if (!restriction) return true;
+			if (restriction.mode === 'only') return toID(typeName) === toID(restriction.type);
+			if (restriction.mode === 'banned') {
+				var id = toID(typeName);
+				return !restriction.types.some(function (t) { return toID(t) === id; });
+			}
+			return true;
+		},
+		getFormeAbilityList: function (formeSpecies) {
+			// Always report both slots (not just the one(s) that change) so the section reads as a
+			// complete before/after picture, even when a slot is shared with the current ability set.
+			var table = (formeSpecies && formeSpecies.abilities) || {};
+			return [table['0'], table['1']].filter(Boolean);
+		},
+		conditionalAbilitySectionIconStyle: 'width:16px; height:16px; vertical-align:middle; margin-left:5px; object-fit:contain;',
+		getConditionalAbilitySections: function (set, species) {
+			var dex = this.curTeam.dex;
+			var sections = [];
+			var megaIconHtml = '<img src="' + Dex.resourcePrefix + 'sprites/misc/mega.png" alt="Mega" width="16" height="16" style="' + this.conditionalAbilitySectionIconStyle + '" />';
+			// A forme's own ability can itself be one of the ABILITY_AURA_TRIGGERS (e.g. a Mega whose
+			// ability happens to be Intrepid Sword) - checked wherever a forme's ability list is
+			// already being read below, so that nested case ("after Mega Evolution, THEN after its
+			// ability activates") isn't missed. These compound sections stay informational (like the
+			// forme section they extend), since there's no ability-set choice to make once you've
+			// mega evolved / terastallized into a forme with a fixed ability. The Aura always
+			// replaces ability slot 2 specifically, not "whichever slot happens to hold the trigger"
+			// - abilityNames[0] (the forme's own slot 1) is what survives regardless of whether the
+			// trigger itself was in slot 1 or slot 2 (e.g. Mega Emboar is {0: Friend Guard, 1: Flame
+			// Emperor} - Flame Emperor triggering Kingly Authority replaces ITSELF, leaving Friend
+			// Guard, not "Flame Emperor + Kingly Authority" as if both were kept).
+			var pushFormeAuraSections = function (abilityNames, headerPrefix) {
+				for (var k = 0; k < abilityNames.length; k++) {
+					var formeAuraTrigger = ABILITY_AURA_TRIGGERS[toID(abilityNames[k])];
+					if (!formeAuraTrigger) continue;
+					var formeTriggerInfo = dex.abilities.get(abilityNames[k]);
+					sections.push({
+						label: headerPrefix + ', then after ' + formeTriggerInfo.name + ' activates',
+						abilityNames: [abilityNames[0], formeAuraTrigger.auraAbility].filter(Boolean),
+					});
+				}
+			};
+			// After Mega Evolution: only shown while the matching stone is actually equipped. Some megas
+			// (e.g. Baxcalibur, Glimmora) also have a Stellar upgrade reached by then Terastallizing into
+			// Stellar - when that's active too, show both the mega and mega+stellar sections together.
+			var megaGroups = this.getMegaFormeGroups(species);
+			for (var i = 0; i < megaGroups.length; i++) {
+				var megaSpecies = megaGroups[i].species;
+				var requiredItem = (megaSpecies.requiredItems && megaSpecies.requiredItems[0]) || '';
+				var stoneEquipped = !!requiredItem && toID(set.item) === toID(requiredItem);
+				if (!stoneEquipped) continue;
+				var megaAbilities = this.getFormeAbilityList(megaSpecies);
+				if (megaAbilities.length) {
+					sections.push({ label: 'After Mega Evolution', iconHtml: megaIconHtml, abilityNames: megaAbilities });
+					pushFormeAuraSections(megaAbilities, 'After Mega Evolution');
+				}
+				var stellarSpecies = megaGroups[i].stellarSpecies;
+				if (stellarSpecies && toID(set.teraType || '') === 'stellar') {
+					var megaStellarAbilities = this.getFormeAbilityList(stellarSpecies);
+					if (megaStellarAbilities.length) {
+						sections.push({
+							label: 'After Mega Evolution, then Terastallization into Stellar Type',
+							iconHtml: '<img src="' + Dex.resourcePrefix + 'sprites/types/TeraStellar.png" alt="Tera-Stellar" width="16" height="16" style="' + this.conditionalAbilitySectionIconStyle + '" />',
+							abilityNames: megaStellarAbilities,
+						});
+						pushFormeAuraSections(megaStellarAbilities, 'After Mega Evolution, then Terastallization into Stellar Type');
+					}
+				}
+			}
+			// After Terastallization: only shown while holding any required mask/item and Tera Type matches.
+			var baseSpecies = species.baseSpecies ? dex.species.get(species.baseSpecies) : species;
+			// Special case: Terapagos's base forme is never actually battled with - Tera Shift makes it
+			// present as Terapagos-Terastal (the only forme setPokemon/setSpecies will ever assign) the
+			// instant it switches in, so Terapagos-Stellar's battleOnly ("Terapagos") is matched against
+			// that base name here instead of literally requiring species.name to be "Terapagos".
+			var battleOnlyMatchName = species.name;
+			if (toID(baseSpecies.name) === 'terapagos') battleOnlyMatchName = baseSpecies.name;
+			var otherFormes = baseSpecies.otherFormes || [];
+			var effectiveTeraType = this.getEffectiveTeraType(set, species);
+			for (var j = 0; j < otherFormes.length; j++) {
+				var teraSpecies = dex.species.get(otherFormes[j]);
+				if (!teraSpecies.exists || !teraSpecies.requiredTeraType) continue;
+				if (toID(teraSpecies.battleOnly || '') !== toID(battleOnlyMatchName)) continue;
+				var teraItem = (teraSpecies.requiredItems && teraSpecies.requiredItems[0]) || '';
+				if (teraItem && toID(set.item) !== toID(teraItem)) continue;
+				if (toID(effectiveTeraType) !== toID(teraSpecies.requiredTeraType)) continue;
+				var teraAbilities = this.getFormeAbilityList(teraSpecies);
+				if (teraAbilities.length) {
+					sections.push({
+						label: 'After Terastallization',
+						iconHtml: '<img src="' + Dex.resourcePrefix + 'sprites/types/Tera' + teraSpecies.requiredTeraType + '.png" alt="Tera-' + teraSpecies.requiredTeraType + '" width="16" height="16" style="' + this.conditionalAbilitySectionIconStyle + '" />',
+						abilityNames: teraAbilities,
+					});
+					pushFormeAuraSections(teraAbilities, 'After Terastallization');
+				}
+			}
+			// Self-inflicted Auras: shown for any move/ability the species can actually have, not just
+			// ones already on the set - clicking the Aura ability row in a move section equips that
+			// move (the Aura is a side effect of using it, not a choice in the ability set), and
+			// clicking the trigger-ability row in an ability section selects whichever ability-set
+			// (1 = slots 0/1, 2 = slots H/S) contains that ability - same "set 1 vs set 2" mechanism
+			// abilitySetToggle uses, kept as the current selection if it already satisfies it. Only
+			// the actionable row (actionableAbilityId) is clickable, not the header, matching how the
+			// main Set 1/Set 2 ability rows are the interactive part rather than their header. Each
+			// section previews the resulting ability pair (the species' currently-effective ability
+			// alongside the Aura it grants, since the Aura only ever replaces the 2nd ability slot).
+			// See MOVE_AURA_TRIGGERS/ABILITY_AURA_TRIGGERS for why only some Aura sources appear here
+			// (self-inflicted with a fixed Aura type).
+			var abilTable = species.abilities || {};
+			var speciesAbilitySet1 = [abilTable['0'], abilTable['1']].filter(Boolean);
+			var speciesAbilitySet2 = [abilTable['H'], abilTable['S']].filter(Boolean);
+			var speciesAbilityNames = speciesAbilitySet1.concat(speciesAbilitySet2);
+			for (var moveKey in MOVE_AURA_TRIGGERS) {
+				var moveTrigger = MOVE_AURA_TRIGGERS[moveKey];
+				if (!this.speciesLearnsMoveNaturally(species, moveKey)) continue;
+				if (moveTrigger.speciesGate && !moveTrigger.speciesGate(species)) continue;
+				var moveInfo = dex.moves.get(moveKey);
+				var currentAbility = set.ability || speciesAbilityNames[0] || '';
+				sections.push({
+					label: 'After successfully using ' + moveInfo.name,
+					abilityNames: [currentAbility, moveTrigger.auraAbility].filter(Boolean),
+					actionableAbilityId: moveTrigger.auraAbility,
+					moveTrigger: moveInfo.name,
+				});
+			}
+			for (var abilityKey in ABILITY_AURA_TRIGGERS) {
+				var abilityTrigger = ABILITY_AURA_TRIGGERS[abilityKey];
+				// The Aura always replaces ability slot 2 specifically, not "whichever slot holds the
+				// trigger" - so the preview uses slot 1 of whichever set (1 = 0/1, 2 = H/S) actually
+				// contains the trigger, which survives unchanged whether the trigger itself was in
+				// slot 1 (stays put) or slot 2 (gets replaced by the Aura, same as any other slot-2
+				// ability would).
+				var triggerAbilitySet = null;
+				if (speciesAbilitySet1.some(function (n) { return toID(n) === abilityKey; })) triggerAbilitySet = speciesAbilitySet1;
+				else if (speciesAbilitySet2.some(function (n) { return toID(n) === abilityKey; })) triggerAbilitySet = speciesAbilitySet2;
+				if (!triggerAbilitySet) continue;
+				var triggerAbilityInfo = dex.abilities.get(abilityKey);
+				sections.push({
+					label: 'After ' + triggerAbilityInfo.name + ' activates',
+					abilityNames: [triggerAbilitySet[0], abilityTrigger.auraAbility].filter(Boolean),
+					actionableAbilityId: abilityKey,
+					abilityTrigger: abilityKey,
+				});
+			}
+			return sections;
+		},
+		renderConditionalAbilitySectionsHTML: function (sections) {
+			var dex = this.curTeam.dex;
+			var buf = '';
+			for (var i = 0; i < sections.length; i++) {
+				var section = sections[i];
+				buf += '<li class="result"><h3 style="margin:10px 0 6px">' + BattleLog.escapeHTML(section.label) + '</h3></li>';
+				for (var j = 0; j < section.abilityNames.length; j++) {
+					var abilityNameOrId = section.abilityNames[j];
+					var ability = dex.abilities.get(abilityNameOrId);
+					var desc = ability.shortDesc || ability.desc || '';
+					var abilityDisplayName = ability.name || abilityNameOrId;
+					var isActionable = section.actionableAbilityId && toID(abilityNameOrId) === toID(section.actionableAbilityId);
+					if (isActionable && section.moveTrigger) {
+						buf += (
+							'<li class="result abilityrow">' +
+							'<a class="cur" style="cursor:pointer;" data-aura-move="' + BattleLog.escapeHTML(section.moveTrigger) + '" title="Click to add ' + BattleLog.escapeHTML(section.moveTrigger) + ' to this set">' +
+								'<span class="col abilitynamecol">' + BattleLog.escapeHTML(abilityDisplayName) + '</span> ' +
+								'<span class="col abilitydesccol">' + BattleLog.escapeHTML(desc) + '</span>' +
+							'</a>' +
+							'</li>'
+						);
+					} else if (isActionable && section.abilityTrigger) {
+						buf += (
+							'<li class="result abilityrow">' +
+							'<a class="cur" style="cursor:pointer;" data-aura-ability="' + BattleLog.escapeHTML(section.abilityTrigger) + '" title="Click to select the ability set containing this ability">' +
+								'<span class="col abilitynamecol">' + BattleLog.escapeHTML(abilityDisplayName) + '</span> ' +
+								'<span class="col abilitydesccol">' + BattleLog.escapeHTML(desc) + '</span>' +
+							'</a>' +
+							'</li>'
+						);
+					} else {
+						buf += (
+							'<li class="result abilityrow">' +
+							'<span style="display:block; padding:4px 6px; opacity:0.85; cursor:default;">' +
+								'<span class="col abilitynamecol">' + BattleLog.escapeHTML(abilityDisplayName) + '</span> ' +
+								'<span class="col abilitydesccol">' + BattleLog.escapeHTML(desc) + '</span>' +
+							'</span>' +
+							'</li>'
+						);
+					}
+				}
+			}
+			return buf;
+		},
 		updateAbilitySetsForm: function () {
 			var set = this.curSet;
 			if (!set) return;
@@ -2328,6 +2606,7 @@
 				}
 				buf += renderAbilityRow(abil1);
 				if (abil2 && abil2 !== abil1) buf += renderAbilityRow(abil2);
+				buf += this.renderConditionalAbilitySectionsHTML(this.getConditionalAbilitySections(set, species));
 				buf += '</ul>';
 				this.$chart.html(buf);
 				this.$('input[name=ability]').val(abil1);
@@ -2360,7 +2639,7 @@
 			var mismatch =
 				(set.ability || '') !== (expected[0] || '') ||
 				(set.ability2 || '') !== (expected[1] || '');
-			if (mismatch) applySetNum.call(this, curSetNum);
+			if (mismatch) { applySetNum.call(this, curSetNum); this.refreshGuardActionForAbility(); }
 			var buf = '';
 			buf += '<div class="resultheader"><h3>Abilities</h3></div>';
 			buf += '<ul class="utilichart">';
@@ -2386,6 +2665,7 @@
 				buf += '<li class="result"><h3 style="margin:10px 0 6px">Set 2</h3></li>';
 				for (var j = 0; j < set2.length; j++) buf += renderAbilityRow(set2[j], 2);
 			}
+			buf += this.renderConditionalAbilitySectionsHTML(this.getConditionalAbilitySections(set, species));
 			buf += '</ul>';
 			this.$chart.html(buf);
 			this.$('button[name=abilitySetToggle]').text('' + (set.abilitySet || 1));
@@ -2763,21 +3043,31 @@
 					applyAbilitySetButtonStyle(btns[i], next);
 				}
 				this.updateAbilitySetsForm();
-			} 
+				this.refreshGuardActionForAbility();
+			}
 			else { this.updateTeamView(); }
 			this.curTeam.iconCache = '!';
 			this.save();
 		},
+		getGuardActionSource: function (set) {
+			// 3-tier priority mirroring the server (sim/pokemon.ts getGuardActionMove): Item -> Ability1 -> Ability2.
+			var dex = this.curTeam.dex;
+			var candidates = [dex.items.get(set.item), dex.abilities.get(set.ability), dex.abilities.get(set.ability2)];
+			for (var i = 0; i < candidates.length; i++) {
+				if (candidates[i].blocksGuardAction || candidates[i].forcedGuardAction) return candidates[i];
+			}
+			return null;
+		},
 		getGuardActionButtonHTML: function (set, species) {
 			var dex = this.curTeam.dex;
-			var ability = dex.abilities.get(set.ability);
+			var source = this.getGuardActionSource(set);
 			var pool = species.guardAction || [];
-			if (ability.blocksGuardAction) {
+			if (source && source.blocksGuardAction) {
 				set.guardAction = '';
-				return '<span class="guardActionCell" style="color:#d33; font-size:8.5px; line-height:11px; display:inline-block; max-width:70px;">Blocked by ' + BattleLog.escapeHTML(ability.name) + '</span>';
+				return '<span class="guardActionCell" style="color:#d33; font-size:8.5px; line-height:11px; display:inline-block; max-width:70px;">Blocked by ' + BattleLog.escapeHTML(source.name) + '</span>';
 			}
-			if (ability.forcedGuardAction) {
-				var forcedMove = dex.moves.get(ability.forcedGuardAction);
+			if (source && source.forcedGuardAction) {
+				var forcedMove = dex.moves.get(source.forcedGuardAction);
 				set.guardAction = forcedMove.name;
 				return '<button type="button" class="textbox guardActionCell" style="pointer-events:none; height:18px; width:65px; font-size:7pt; background:rgba(128,128,128,0.3); text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + BattleLog.escapeHTML(forcedMove.name) + '</button>';
 			}
@@ -2806,7 +3096,7 @@
 			if (!set) return;
 			var dex = this.curTeam.dex;
 			var species = dex.species.get(set.species);
-			var ability = dex.abilities.get(set.ability);
+			var source = this.getGuardActionSource(set);
 			var pool = species.guardAction || [];
 			function renderMoveRow(move, isCur) {
 				var acc = move.accuracy === true ? '—' : (move.accuracy + '%');
@@ -2837,12 +3127,12 @@
 			var buf = '';
 			buf += '<div class="resultheader"><h3 class="has-tooltip" data-tooltip="guardactioninfo">Guard Action</h3></div>';
 			buf += '<ul class="utilichart">';
-			if (ability.blocksGuardAction) {
-				buf += '<li class="result"><em style="color:#d33;">No Guard Action - blocked by ' + BattleLog.escapeHTML(ability.name) + '</em></li>';
+			if (source && source.blocksGuardAction) {
+				buf += '<li class="result"><em style="color:#d33;">No Guard Action - blocked by ' + BattleLog.escapeHTML(source.name) + '</em></li>';
 				set.guardAction = '';
-			} else if (ability.forcedGuardAction) {
-				var forcedMove = dex.moves.get(ability.forcedGuardAction);
-				buf += '<li class="result"><em>Forced by ' + BattleLog.escapeHTML(ability.name) + ':</em></li>';
+			} else if (source && source.forcedGuardAction) {
+				var forcedMove = dex.moves.get(source.forcedGuardAction);
+				buf += '<li class="result"><em>Forced by ' + BattleLog.escapeHTML(source.name) + ':</em></li>';
 				buf += renderMoveRow(forcedMove, true);
 				set.guardAction = forcedMove.name;
 			} else if (!pool.length) {
@@ -2858,7 +3148,7 @@
 			}
 			buf += '</ul>';
 			this.$chart.html(buf);
-			this.$('.guardActionCell').text(set.guardAction || (ability.blocksGuardAction ? 'Blocked' : (!pool.length ? 'None' : set.guardAction)));
+			this.$('.guardActionCell').text(set.guardAction || ((source && source.blocksGuardAction) ? 'Blocked' : (!pool.length ? 'None' : set.guardAction)));
 		},
 		refreshGuardActionForAbility: function () {
 			var set = this.curSet;
@@ -2883,6 +3173,25 @@
 				if (halfStep2) multiplier /= 1.5;
 			}
 			return multiplier;
+		},
+		// Same named tiers/thresholds as the real effectiveness message (sim/battle-actions.ts getDamage,
+		// mirrored client-side in battle-tooltips.ts showEffectivenessTooltip).
+		effectivenessTierLabel: function (multiplier) {
+			if (multiplier > 1) {
+				if (multiplier >= Math.sqrt(4 * 5)) return 'Supremely Effective';
+				if (multiplier >= Math.sqrt(3 * 4)) return 'Extremely Effective';
+				if (multiplier >= Math.sqrt(2 * 3)) return 'Severely Effective';
+				if (multiplier >= Math.sqrt(1.5 * 2)) return 'Super Effective';
+				return 'Very Effective';
+			}
+			if (multiplier < 1) {
+				if (multiplier <= Math.sqrt(0.2 * 0.25)) return 'Ineffective';
+				if (multiplier <= Math.sqrt(0.25 * (1 / 3))) return 'Barely Effective';
+				if (multiplier <= Math.sqrt((1 / 3) * 0.5)) return 'Hardly Effective';
+				if (multiplier <= Math.sqrt(0.5 * (1 / 1.5))) return 'Not Very Effective';
+				return 'Mostly Effective';
+			}
+			return 'Neutral';
 		},
 		computeTypeChart: function (types) {
 			var allTypeNames = Dex.types.names().filter(function (t) { return t !== 'Banal'; });
@@ -2924,9 +3233,10 @@
 				defTypes.forEach(function (defendType) {
 					var defendTypeData = Dex.types.get(defendType);
 					var val = defendTypeData.damageTaken ? defendTypeData.damageTaken[flag] : undefined;
-					if (val === 3) { immune = true; } 
-					else if (val === 1) { multiplier *= 1.5; } 
-					else if (val === 2) { multiplier *= 0.67; }
+					if (val === 3) { immune = true; }
+					// Matches sim/pokemon.ts runEffectiveness's additive flag steps (+0.585/-0.415 on the log2 typeMod).
+					else if (val === 1) { multiplier *= Math.pow(2, 0.585); }
+					else if (val === 2) { multiplier *= Math.pow(2, -0.415); }
 				});
 				if (immune) { immunities.push({ kind: 'flag', name: flag }); } 
 				else if (multiplier !== 1) { defense.push({ kind: 'flag', name: flag, multiplier: multiplier, thick: false }); }
@@ -3011,12 +3321,10 @@
 				var multiplier = tierKeys[t];
 				var rowItems = tiers[multiplier];
 				var label;
-				if ((opts.offense) && (multiplier >= 1.5)) { label = (Math.round(multiplier * 100) / 100) + 'x Damage [STAB]'; } 
-				else if ((opts.offense) && (multiplier > 1)) { label = (Math.round(multiplier * 100) / 100) + 'x Damage [Affinity]'; } 
-				else if ((opts.offense) && (multiplier < 1)) { label = (Math.round(multiplier * 100) / 100) + 'x Damage [Aversion]'; } 
-				else if (multiplier > 1) { label = (Math.round(multiplier * 100) / 100) + 'x weak'; } 
-				else if (multiplier < 1) { label = (Math.round((1 / multiplier) * 100) / 100) + 'x resist'; } 
-				else { label = '1x [Neutral]'; }
+				if ((opts.offense) && (multiplier >= 1.5)) { label = (Math.round(multiplier * 100) / 100) + 'x Damage [STAB]'; }
+				else if ((opts.offense) && (multiplier > 1)) { label = (Math.round(multiplier * 100) / 100) + 'x Damage [Affinity]'; }
+				else if ((opts.offense) && (multiplier < 1)) { label = (Math.round(multiplier * 100) / 100) + 'x Damage [Aversion]'; }
+				else { label = (Math.round(multiplier * 100) / 100) + 'x [' + this.effectivenessTierLabel(multiplier) + ']'; }
 				buf += '<div class="typechart-group" style="display:flex; align-items:center; gap:8px;' + (t > 0 ? dividerStyle : '') + '">';
 				buf += '<div style="flex:1 1 auto; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px;">';
 				for (var k = 0; k < rowItems.length; k++) {
@@ -3168,6 +3476,67 @@
 			var $target = $scope ? $scope.find('.ultraburst-icon') : this.$('.ultraburst-icon');
 			$target.replaceWith(this.getUltraBurstIconHTML(set, species));
 		},
+		// Regular (non-Mega) Tera-triggered forme changes: Terapagos (Terastal -> Stellar) and
+		// Ogerpon (each mask -> its own -Tera forme). Mega+Stellar combo formes stay in the Mega
+		// popup - this is only for Pokemon whose Tera Forme doesn't require Mega Evolving first.
+		getTeraFormeSpecies: function (species) {
+			var dex = this.curTeam.dex;
+			var baseSpecies = species.baseSpecies ? dex.species.get(species.baseSpecies) : species;
+			if (baseSpecies.name === 'Terapagos') { return dex.species.get('Terapagos-Stellar'); }
+			if (baseSpecies.name === 'Ogerpon') {
+				var otherFormes = baseSpecies.otherFormes || [];
+				for (var j = 0; j < otherFormes.length; j++) {
+					var forme = dex.species.get(otherFormes[j]);
+					if (forme.exists && toID(forme.battleOnly || '') === toID(species.name) && /-Tera$/.test(forme.forme || '')) return forme;
+				}
+			}
+			return null;
+		},
+		ensureTeraRainbowStyle: function () {
+			if (document.getElementById('teraRainbowStyle')) return;
+			var style = document.createElement('style');
+			style.id = 'teraRainbowStyle';
+			// Unlike the Mega icon's glow (which only needs to add a glow, since the outline is
+			// baked into that sprite), this one must keep the icon's own outline drop-shadows present
+			// at every keyframe too - animating `filter` replaces the whole property, so a keyframe
+			// that only listed the glow would wipe out the outline while it plays.
+			style.textContent =
+				'@keyframes teraRainbowGlow {' +
+				'0% { filter: drop-shadow(2px 0 0 #000) drop-shadow(-2px 0 0 #000) drop-shadow(0 2px 0 #000) drop-shadow(0 -2px 0 #000) drop-shadow(0 0 3px rgba(0,0,0,0.6)) drop-shadow(0 0 4px #ff4d4d) hue-rotate(0deg); }' +
+				'100% { filter: drop-shadow(2px 0 0 #000) drop-shadow(-2px 0 0 #000) drop-shadow(0 2px 0 #000) drop-shadow(0 -2px 0 #000) drop-shadow(0 0 3px rgba(0,0,0,0.6)) drop-shadow(0 0 4px #ff4d4d) hue-rotate(360deg); }' +
+				'}';
+			document.head.appendChild(style);
+		},
+		getTeraFormeIconHTML: function (set, species) {
+			var teraFormeSpecies = this.getTeraFormeSpecies(species);
+			if (!teraFormeSpecies) return '<span class="teraforme-icon"></span>';
+			this.ensureTeraRainbowStyle();
+			var requiredTeraType = teraFormeSpecies.requiredTeraType || '';
+			var conditionMet = !!requiredTeraType && toID(set.teraType || '') === toID(requiredTeraType);
+			// TeraIcon.png has no baked-in contrast the way the MegaSymbol sprites do (a dark
+			// outline drawn into the artwork itself) - simulate one here with layered drop-shadows
+			// (a solid stroke, since a single shadow doesn't read well against light backgrounds),
+			// plus a soft shadow behind it.
+			var outlineFilter = 'drop-shadow(2px 0 0 #000) drop-shadow(-2px 0 0 #000) drop-shadow(0 2px 0 #000) drop-shadow(0 -2px 0 #000) drop-shadow(0 0 3px rgba(0,0,0,0.6))';
+			var imgStyle = 'width:22px;height:22px;object-fit:contain; position: relative; top: -3px; display:block; opacity:' + (conditionMet ? '1' : '0.4') + '; filter:' + outlineFilter + ';';
+			if (conditionMet) { imgStyle += 'animation:teraRainbowGlow 2s linear infinite;'; }
+			var titleText = conditionMet ?
+				BattleLog.escapeHTML(species.name) + ' will become ' + BattleLog.escapeHTML(teraFormeSpecies.name) + ' when Terastallized' :
+				BattleLog.escapeHTML(species.name) + ' has a Tera Forme (needs ' + BattleLog.escapeHTML(requiredTeraType) + ' Tera type)';
+			var buf = '<span class="teraforme-icon">';
+			buf += '<button type="button" class="teraforme" style="background:none;border:none;padding:0;cursor:pointer;width:20px;height:20px;margin-left:8px;position:relative;top:4px;" title="' + titleText + '">';
+			buf += '<img src="' + Dex.resourcePrefix + 'sprites/misc/TeraIcon.png" alt="' + BattleLog.escapeHTML(teraFormeSpecies.name) + '" class="teraforme-icon-img" style="' + imgStyle + '" />';
+			buf += '</button>';
+			buf += '</span>';
+			return buf;
+		},
+		refreshTeraFormeIcon: function (set, $scope) {
+			set = set || this.curSet;
+			if (!set) return;
+			var species = this.curTeam.dex.species.get(set.species);
+			var $target = $scope ? $scope.find('.teraforme-icon') : this.$('.teraforme-icon');
+			$target.replaceWith(this.getTeraFormeIconHTML(set, species));
+		},
 		//#region Set Detail Form
 		updateDetailsForm: function () {
 			var buf = '';
@@ -3204,7 +3573,7 @@
 				buf += '<div class="formrow"><label class="formlabel" title="Tera Type">Tera Type:</label><div>';
 				buf += '<select name="teratype" class="button">';
 				var types = Dex.types.all();
-				var teraType = set.teraType || species.requiredTeraType || species.types[0];
+				var teraType = this.getEffectiveTeraType(set, species);
 				for (var i = 0; i < types.length; i++) { buf += '<option value="' + types[i].name + '"' + (teraType === types[i].name ? ' selected="selected"' : '') + '>' + types[i].name + '</option>'; }
 				buf += '</select></div></div>';
 			}
@@ -3303,7 +3672,7 @@
 				buf += '<span class="detailcell"><label>Gender</label>' + GenderChart[set.gender || 'N'] + '</span>';
 				if (isLetsGo) { buf += '<span class="detailcell"><label>Happiness</label>70</span>'; }
 				buf += '<span class="detailcell"><label>Shiny</label>' + (set.shiny ? 'Yes' : 'No') + '</span>';
-				if (this.curTeam.gen === 9) { buf += '<span class="detailcell"><label>Tera Type</label>' + (set.teraType || species.requiredTeraType || species.types[0]) + '</span>'; }
+				if (this.curTeam.gen === 9) { buf += '<span class="detailcell"><label>Tera Type</label>' + this.getEffectiveTeraType(set, species) + '</span>'; }
 			}
 			this.$('button[name=details]').html(buf);
 			this.save();
@@ -3378,6 +3747,77 @@
 			var groups = this.getMegaFormeGroups(species);
 			app.addPopup(MegaPopup, { curSet: set, index: i, room: this, species: species, groups: groups, });
 		},
+		// Equips a self-inflicted Aura's triggering move (see MOVE_AURA_TRIGGERS) into the first
+		// empty move slot, since the Aura is a side effect of using the move rather than a choice
+		// made in the ability set - mirrors InfusibleMovePopup.selectMove's minimal grant pattern
+		// (direct slot assignment, no move-search chooseMove/unChooseMove bookkeeping) since this is
+		// the same kind of "grant a move from outside the move-search chart" action.
+		auraMoveSelect: function (e) {
+			var set, i;
+			if (this.curSet) {
+				set = this.curSet;
+				i = this.curSetLoc;
+			} else {
+				i = +$(e.currentTarget).closest('li').attr('value');
+				set = this.curSetList[i];
+			}
+			if (!set) return;
+			var moveName = $(e.currentTarget).attr('data-aura-move');
+			var move = this.curTeam.dex.moves.get(moveName);
+			if (!move.exists) return;
+			if (!set.moves) set.moves = ['', '', '', ''];
+			if (set.moves.indexOf(move.name) !== -1) return;
+			var moveSlotIndex = -1;
+			for (var idx = 0; idx < 4; idx++) { if (!set.moves[idx]) { moveSlotIndex = idx; break; } }
+			if (moveSlotIndex === -1) return;
+			set.moves[moveSlotIndex] = move.name;
+			this.save();
+			if (this.curSet === set) {
+				this.$('input[name=move' + (moveSlotIndex + 1) + ']').val(move.name);
+				this.updateAbilitySetsForm();
+			}
+		},
+		// Equips a self-inflicted Aura's triggering ability (see ABILITY_AURA_TRIGGERS) by selecting
+		// whichever ability-set (1 = ability slots 0/1, 2 = slots H/S) contains that ability - the
+		// same set1/set2 + abilitySet mechanism abilitySetToggle/applySetNum use, kept unchanged if
+		// the currently-selected set already contains the ability (including the edge case where
+		// both sets happen to contain it).
+		auraAbilitySelect: function (e) {
+			var set, i;
+			if (this.curSet) {
+				set = this.curSet;
+				i = this.curSetLoc;
+			} else {
+				i = +$(e.currentTarget).closest('li').attr('value');
+				set = this.curSetList[i];
+			}
+			if (!set) return;
+			var abilityId = $(e.currentTarget).attr('data-aura-ability');
+			var dex = this.curTeam.dex;
+			var species = dex.species.get(set.species);
+			var abilTable = (species && species.abilities) || {};
+			var set1 = [abilTable['0'], abilTable['1']].filter(Boolean);
+			var set2 = [abilTable['H'], abilTable['S']].filter(Boolean);
+			var inSet1 = set1.some(function (n) { return toID(n) === abilityId; });
+			var inSet2 = set2.some(function (n) { return toID(n) === abilityId; });
+			if (!inSet1 && !inSet2) return;
+			var targetSet;
+			if (inSet1 && inSet2) { targetSet = (set.abilitySet === 2) ? 2 : 1; }
+			else { targetSet = inSet1 ? 1 : 2; }
+			if (set.abilitySet === targetSet) return;
+			var chosen = (targetSet === 2 ? set2 : set1);
+			set.abilitySet = targetSet;
+			set.ability = chosen[0] || '';
+			set.ability2 = chosen[1] || '';
+			this.save();
+			if (this.curSet === set) {
+				this.$('input[name=ability]').val(set.ability);
+				this.$('input[name=ability2]').val(set.ability2);
+				this.$('input[name=abilitySet]').val('' + targetSet);
+				this.$('button[name=abilitySetToggle]').text('' + targetSet);
+				this.updateAbilitySetsForm();
+			}
+		},
 		ultraBurstSelect: function (e) {
 			var set, i;
 			if (this.curSet) {
@@ -3392,6 +3832,21 @@
 			var ultraSpecies = this.getUltraBurstSpecies(species);
 			if (!ultraSpecies) return;
 			app.addPopup(UltraBurstPopup, { curSet: set, room: this, species: species, ultraSpecies: ultraSpecies, });
+		},
+		teraFormeSelect: function (e) {
+			var set, i;
+			if (this.curSet) {
+				set = this.curSet;
+				i = this.curSetLoc;
+			} else {
+				i = +$(e.currentTarget).closest('li').attr('value');
+				set = this.curSetList[i];
+			}
+			if (!set) return;
+			var species = this.curTeam.dex.species.get(set.species);
+			var teraFormeSpecies = this.getTeraFormeSpecies(species);
+			if (!teraFormeSpecies) return;
+			app.addPopup(TeraFormePopup, { curSet: set, index: i, room: this, species: species, teraFormeSpecies: teraFormeSpecies, });
 		},
 		infusionSelect: function (e) {
 			var set, i;
@@ -3501,6 +3956,7 @@
 					this.$('button[name=abilitySetToggle]').text('' + setNum);
 					this.curTeam.iconCache = '!';
 					this.updateAbilitySetsForm();
+					this.refreshGuardActionForAbility();
 					this.save();
 					return;
 				}
@@ -3698,6 +4154,8 @@
 				this.updatePokemonSprite();
 				this.refreshMegaIcons();
 				this.refreshUltraBurstIcon();
+				this.refreshTeraFormeIcon();
+				this.refreshGuardActionForAbility();
 				if (selectNext) this.$(this.$('input[name=ability]').length ? 'input[name=ability]' : 'input[name=move' + (this.slot + 1) + ']').select();
 				break;
 			case 'ability':
@@ -3709,6 +4167,7 @@
 			case 'ability2':
 				this.curSet.ability2 = val;
 				this.curTeam.iconCache = '!';
+				this.refreshGuardActionForAbility();
 				if (selectNext) this.$('input[name=move' + (this.slot + 1) + ']').select();
 				break;
 			case 'guardAction':
@@ -3825,22 +4284,44 @@
 		getISLTeambuilderLevel: function (formatid) {
 			formatid = toID(formatid);
 			// only handle ISL formats
-			if (!formatid.includes('isl')) return 100;
-			if (formatid.includes('babyleague')) return 20; // Reg α
-			if (formatid.includes('nfeleague')) return 30; // Reg Δ
-			if (formatid.includes('singlestageonly')) return 40; // Reg ι
-			if (formatid.includes('2ndstageleague')) return 50; // Reg β
-			if (formatid.includes('betaparadox') || (formatid.includes('beta') && formatid.includes('paradox'))) return 60; // Reg ζ
-			if (formatid.includes('3rdstageleague')) return 70; // Reg γ
-			if (formatid.includes('norestricted') || formatid.includes('norestrictedspecial')) return 80; // Reg Θ
-			if (formatid.includes('restrictedparadox')) return 90; // Reg ε
-			// λ/ψ/ν/φ and anything else default to 100
+			if (!formatid.includes('isl') && !formatid.includes('indigostarstorm')) return 100;
+			// Each ISL Regulation's actual name is "ISL Regulation Set <Greek letter> [<English name>]"
+			// (config/formats.ts) - toID() strips the Greek letter (non a-z0-9) but keeps the bracketed
+			// English name, so e.g. "ISL Regulation Set α [Alpha]" becomes
+			// "islregulationsetalpha". Matched against that English name rather than any invented
+			// format id, since these don't have explicit ids or a client-side teambuilderLevel field.
+			if (formatid.includes('alpha')) return 20; // Reg α
+			if (formatid.includes('delta')) return 30; // Reg Δ
+			if (formatid.includes('iota')) return 40; // Reg ι
+			if (formatid.includes('beta')) return 50; // Reg β
+			if (formatid.includes('zeta')) return 60; // Reg ζ
+			if (formatid.includes('gamma')) return 70; // Reg γ
+			if (formatid.includes('theta')) return 80; // Reg Θ
+			if (formatid.includes('epsilon')) return 90; // Reg ε
+			// λ/ψ/ν/φ (lambda/psi/nu/phi) and anything else default to 100
 			return 100;
 		},
 		setPokemon: function (val, selectNext) {
 			var set = this.curSet;
 			var species = this.curTeam.dex.species.get(val);
-			if (!species.exists || set.species === species.name) { 
+			var isHackmons = !!(this.curTeam && this.curTeam.format && (this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh')));
+			var megaRequiredItem = '';
+			if (species.exists && toID(species.baseSpecies || species.name) === 'terapagos') {
+				// Terapagos never actually battles in its base forme - Tera Shift makes it present as
+				// Terapagos-Terastal instantly on switch-in - so that's the only forme worth configuring
+				// here; Terapagos-Stellar is reached later by Terastallizing from Terastal, not by
+				// picking it directly from Dex.
+				species = this.curTeam.dex.species.get('Terapagos-Terastal');
+				val = species.name;
+			} else if (species.exists && species.battleOnly && species.battleOnly === species.baseSpecies) {
+				// Picking a Mega/Primal forme directly (e.g. from Dex search) should equip the base
+				// species + its required stone/orb, not switch the set's species to the battle-only forme.
+				megaRequiredItem = species.requiredItems[0] || '';
+				species = this.curTeam.dex.species.get(species.baseSpecies);
+				val = species.name;
+			}
+			if (!species.exists || set.species === species.name) {
+				if (!isHackmons && megaRequiredItem) set.item = megaRequiredItem;
 				if (selectNext) this.$('input[name=item]').select();
 				return;
 			}
@@ -3872,7 +4353,8 @@
 			if (set.happiness) delete set.happiness;
 			if (set.shiny) delete set.shiny;
 			if (set.teraType) delete set.teraType;
-			if (!(this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh')) && species.requiredItems.length === 1) { set.item = species.requiredItems[0]; } 
+			if (!isHackmons && species.requiredItems.length === 1) { set.item = species.requiredItems[0]; }
+			else if (!isHackmons && megaRequiredItem) { set.item = megaRequiredItem; }
 			else { set.item = ''; }
 			set.abilitySet = 1;
 			set.ability = species.abilities['0'];
@@ -4001,8 +4483,7 @@
 					if (!sp) continue;
 					if (
 						sp.isPrimal || sp.isUltra || sp.forme === 'Primal' || sp.forme === 'Ultra' ||
-						sp.isMega || sp.forme === 'Mega' || sp.forme === 'Mega-X' || sp.forme === 'Mega-Y' || sp.forme === 'Mega-Z' || sp.forme === 'Mega-A' || sp.forme === 'Mega-Q'
-						
+						sp.isMega || (sp.forme && sp.forme.indexOf('Mega') === 0)
 					) { continue; }
 					formeIds.push(toID(formeName));
 				}
@@ -4030,9 +4511,7 @@
 						sp.isMega ||
 						sp.isPrimal ||
 						sp.isUltra ||
-						sp.forme === 'Mega' ||
-						sp.forme === 'Mega-X' ||
-						sp.forme === 'Mega-Y' ||
+						(sp.forme && sp.forme.indexOf('Mega') === 0) ||
 						sp.forme === 'Primal' ||
 						sp.forme === 'Ultra' ||
 						sp.battleOnly
@@ -4062,7 +4541,7 @@
 				var requiredItemDisplay = '';
 				if (requiredItem) {
 					requiredItemDisplay =
-						'<div style="position:absolute; bottom:0; left:-10px; width:calc(100% + 20px); height:25px; z-index:3; text-align:center; pointer-events:none; color:#fff; font-weight:bold; white-space:nowrap; background:rgba(0,0,0,0.4);">' +
+						'<div style="position:absolute; bottom:-2px; left:-10px; width:calc(100% + 20px); height:25px; z-index:3; text-align:center; pointer-events:none; color:#fff; font-weight:bold; white-space:nowrap; background:rgba(0,0,0,0.4);">' +
 							'<div style="position:absolute; top:2px; left:0; width:100%; font-size:9px; line-height:10px;">Requires</div>' +
 							'<div style="position:absolute; bottom:-1px; left:0; width:100%; font-size:10px; line-height:12px; display:flex; align-items:center; justify-content:center; gap:2px;">' +
 								'<span style="position:relative; top:3px;">' + BattleLog.escapeHTML(requiredItem) + '</span>' +
@@ -4090,7 +4569,6 @@
 				buf += '</div>';
 				buf += '<div style="display:block; width:100%; font-size:11px; line-height:12px; margin-top: 4px; text-align:center;">' +
 					BattleLog.escapeHTML(displayName) + '</div>';
-				buf += requiredItemDisplay;
 				buf += '</div>';
 			}
 			buf += '<div style="clear:both"></div>';
@@ -4102,10 +4580,24 @@
 			var oldSpecies = dex.species.get(this.curSet.species);
 			var oldSpeciesName = oldSpecies.name;
 			var newSpecies = dex.species.get(speciesName);
+			var megaRequiredItem = '';
+			if (newSpecies.exists && toID(newSpecies.baseSpecies || newSpecies.name) === 'terapagos') {
+				// Terapagos never actually battles in its base forme - Tera Shift makes it present as
+				// Terapagos-Terastal instantly on switch-in - so that's the only forme worth configuring
+				// here; Terapagos-Stellar is reached later by Terastallizing from Terastal, not by
+				// picking it directly.
+				newSpecies = dex.species.get('Terapagos-Terastal');
+			} else if (newSpecies.exists && newSpecies.battleOnly && newSpecies.battleOnly === newSpecies.baseSpecies) {
+				// Picking a Mega/Primal forme directly should equip the base species + its required
+				// stone/orb, not switch the set's species to the battle-only forme itself.
+				megaRequiredItem = (newSpecies.requiredItems && newSpecies.requiredItems[0]) || '';
+				newSpecies = dex.species.get(newSpecies.baseSpecies);
+			}
 			this.curSet.species = newSpecies.name;
 			// If nickname is blank OR was effectively the old species name, update it to match the new species
 			if (!this.curSet.name || toID(this.curSet.name) === toID(oldSpeciesName)) { this.curSet.name = newSpecies.name; }
-			if (newSpecies.requiredItems && newSpecies.requiredItems.length === 1) { this.curSet.item = newSpecies.requiredItems[0]; }
+			if (megaRequiredItem) { this.curSet.item = megaRequiredItem; }
+			else if (newSpecies.requiredItems && newSpecies.requiredItems.length === 1) { this.curSet.item = newSpecies.requiredItems[0]; }
 			this.close();
 			var room = this.room;
 			// In focused view, the correct slot is curSetLoc.
@@ -4230,6 +4722,19 @@
 			this.room.refreshInfusionIcons(this.chartIndex);
 		}
 	});
+	//region Mega explanation popup
+	var MegaExplanationPopup = this.MegaExplanationPopup = Popup.extend({
+		type: 'normal',
+		initialize: function () {
+			var buf = '<div style="width:520px; max-width:90vw;">';
+			buf += '<p style="font-size:20px;">' + '<strong>Mega Evolution</strong> ' + '<button name="close" class="button">Cancel</button>' + '</p>';
+			buf += '<p style="width:unset;">This Pokémon is capable of Mega Evolution!</p>';
+			buf += '<p style="width:unset;">Mega Evolution is a powerful mid battle transformation that can alter type, abilities, and boosts stats, but requires a certain Mega Stone to be held, and 100 Mega Charge to activate. 20 charge is gained per turn. Drain rates depend on the letter associated with that Mega Evolution. While Terastallized, your Mega Charge does not drain. Mega stones cannot be destroyed or knocked off.</p>';
+			buf += '</div>';
+			this.$el.html(buf).appendTo('body');
+			this.$el.css({ width: '520px', maxWidth: '90vw', boxSizing: 'border-box' });
+		}
+	});
 	//region Mega popup
 	var MegaPopup = this.MegaPopup = Popup.extend({
 		type: 'semimodal',
@@ -4267,10 +4772,25 @@
 				var displayName = formatMegaDisplayName(formeSpecies.name);
 				var isIllegal = formeSpecies.tier === 'Illegal';
 				var borderColor = '#4CAF50';
-				if (isIllegal) { borderColor = '#dc2626'; } 
+				if (isIllegal) { borderColor = '#dc2626'; }
+				var turnsByLetter = { X: 5, Y: 5, A: 5, Q: 4, Z: 3 };
+				var letterColors = { X: '#3d6f96', Y: '#6e2f2a', Z: '#5c9a3c', A: '#cf87ab', Q: '#c19a4b' };
+				var drainTurns = turnsByLetter[letter] || 5;
+				var drainRate = Math.ceil(100 / drainTurns);
+				var letterColor = letterColors[letter] || '#555';
 				var cardBuf = '';
-				cardBuf += '<div style="display:flex; width:' + cardWidth + 'px; flex-shrink:0; gap:0;">';
-				cardBuf += '<button name="' + selectName + '" value="' + letter + '" style="background:none; border:3px solid ' + borderColor + '; border-radius:10px 0 0 10px; cursor:pointer; padding-bottom:6px; display:flex; flex-direction:column; width:140px; overflow:hidden;">';
+				cardBuf += '<div style="width:' + cardWidth + 'px; flex-shrink:0;">';
+				cardBuf += '<div style="display:flex; align-items:center; gap:6px; margin-bottom:4px; color:' + letterColor + ';">';
+				cardBuf += '<div style="font-weight:900; font-size:15px; line-height:1; white-space:nowrap;">' + letter + ' MEGA</div>';
+				cardBuf += '<div style="display:flex; flex-direction:column; font-size:9px; font-weight:bold; line-height:1.3; white-space:nowrap;">';
+				cardBuf += '<span>DRAINS ' + drainRate + ' MEGA CHARGE PER TURN</span>';
+				cardBuf += '<span>LASTS ' + drainTurns + ' TURNS</span>';
+				cardBuf += '</div>';
+				cardBuf += '</div>';
+				var equipTooltip = selectName === 'selectStellarForme' ?
+					'Click to equip the stone and set Tera type to Stellar' : 'Click to equip the stone';
+				cardBuf += '<div style="display:flex; width:100%; gap:0;">';
+				cardBuf += '<button name="' + selectName + '" value="' + letter + '" title="' + BattleLog.escapeHTML(equipTooltip) + '" style="background:none; border:3px solid ' + borderColor + '; border-radius:10px 0 0 10px; cursor:pointer; padding-bottom:6px; display:flex; flex-direction:column; width:140px; overflow:hidden;">';
 				cardBuf += '<div style="position:relative; width:128px; height:128px; right:4px; margin:0 auto;">';
 				cardBuf += '<div style="position:absolute; top:4px; left:4px; z-index:2; display:flex; flex-direction:column; gap:1px;">';
 				var formeTypes = formeSpecies.types || [];
@@ -4299,7 +4819,17 @@
 					var color = '#888';
 					if (newValue > oldValue) color = '#3b82f6';
 					if (newValue < oldValue) color = '#dc2626';
-					cardBuf += '<div style="display:flex; align-items:center; border-radius:4px; padding:0px 1px; font-size:12px; gap:2px;">';
+					// underlaid stat bar: same hue/color formula as the teambuilder statgraph bars,
+					// scaled against 255 (max possible base stat) instead of 504 (max calculated
+					// battle stat) since these are raw base stats, not final in-battle stats
+					var barWidth = Math.min(100, newValue * 100 / 255);
+					var barHue = Math.floor(newValue * (key === 'hp' ? 343 : 475) / 714);
+					if (barHue > 360) barHue = 360;
+					if (barHue <= 25) barHue = Math.floor(barHue * 0.5);
+					else if (barHue >= 300) barHue = Math.floor(barHue * 1);
+					else { var barM = 0.5 + (barHue - 25) * (1 - 0.5) / (300 - 25); barHue = Math.floor(barHue * barM); }
+					var barColor = 'hsl(' + barHue + ',60%,75%)';
+					cardBuf += '<div style="display:flex; align-items:center; border-radius:4px; padding:0px 1px; font-size:12px; gap:2px; background:linear-gradient(to right, ' + barColor + ' 0, ' + barColor + ' ' + barWidth + 'px, transparent ' + barWidth + 'px, transparent 100%);">';
 					cardBuf += '<span style="font-weight:bold; width:28px;">' + label + '</span>';
 					cardBuf += '<span style="width:25px; text-align:center;">' + oldValue + '</span>';
 					cardBuf += '→ ';
@@ -4329,14 +4859,26 @@
 				cardBuf += '</div>';
 				cardBuf += '</div>'; // sidebar
 				cardBuf += '</div>'; // card wrapper
+				// Stellar combo formes swap a signature move for a unique one (see
+				// Pokemon#formeChange's stellarComboMoves map) - explain that here.
+				var stellarComboMoves = { Glimmora: ['teracannon', 'meteorbeam'], Baxcalibur: ['terasever', 'glaiverush'] };
+				var comboPair = /-Stellar$/.test(formeSpecies.forme || '') ?
+					stellarComboMoves[formeSpecies.baseSpecies || species.baseSpecies || species.name] : null;
+				if (comboPair) {
+					var comboMove = dex.moves.get(comboPair[0]);
+					var baseMove = dex.moves.get(comboPair[1]);
+					cardBuf += '<div style="width:100%; box-sizing:border-box; font-size:11px; margin-top:6px; padding:4px 6px; background:#e5e5e5; border-radius:6px;">';
+					cardBuf += '<b>Unique Move:</b> If this Pokémon knows ' + BattleLog.escapeHTML(baseMove.name) +
+						', it becomes ' + BattleLog.escapeHTML(comboMove.name) + '.';
+					cardBuf += '</div>';
+				}
+				cardBuf += '</div>'; // outer wrapper (drain rate + card)
 				return cardBuf;
 			}
 			var buf = '';
 			buf += '<div style="width:100%; max-width:95vw;">';
 			buf += '<p style="font-size:20px;">' + '<strong>Mega Evolution</strong> ' + '<button name="close" class="button">Cancel</button>' + '</p>';
-			buf += '<p style="width:unset;">This Pokémon is capable of Mega Evolution!</p>';
-			buf += '<p style="width:unset;">Mega Evolution is a powerful mid battle transformation that can alter type, abilities, and boosts stats, but requires a certain Mega Stone to be held, and 100 Mega Charge to activate. 20 charge is gained per turn. Drain rates depend on the letter associated with that Mega Evolution. While Terastallized, your Mega Charge does not drain. Mega stones cannot be destroyed or knocked off.</p>';
-			if (!this.groups.length) { buf += '<p style="opacity:0.75; width:unset;">' + BattleLog.escapeHTML(this.species.name) + ' has no Mega Evolutions.</p>'; } 
+			if (!this.groups.length) { buf += '<p style="opacity:0.75; width:unset;">' + BattleLog.escapeHTML(this.species.name) + ' has no Mega Evolutions.</p>'; }
 			else { // Normal Mega cards
 				buf += '<div style="display:flex; flex-direction:row; flex-wrap:nowrap; gap:0; padding-bottom:8px; width:100%;">';
 				for (var i = 0; i < this.groups.length; i++) {
@@ -4351,7 +4893,7 @@
 				var stellarGroups = this.groups.filter(function (g) { return !!g.stellarSpecies; });
 				if (stellarGroups.length) {
 					buf += '<hr />';
-					buf += '<p style="opacity:0.8; width:unset;">These Mega formes have a Stellar upgrade. First Mega evolve, then on the next turn Terastallize into the Stellar type to use.</p>';
+					buf += '<p style="opacity:0.8; width:unset;">' + BattleLog.escapeHTML(species.name) + '\'s Mega forme has a Stellar upgrade. To use, first Mega Evolve, then while in the mega forme, Terastallize into the Stellar type.</p>';
 					buf += '<div style="display:flex; flex-direction:row; flex-wrap:nowrap; gap:0; padding-bottom:8px; width:100%;">';
 					for (var s = 0; s < stellarGroups.length; s++) {
 						var sGroup = stellarGroups[s];
@@ -4363,9 +4905,21 @@
 					buf += '</div>';
 				}
 			}
+			buf += '<p style="width:unset;"><button type="button" name="seeExplanation" class="button">See Explanation</button></p>';
 			buf += '</div>';
 			this.$el.html(buf).appendTo('body');
 			this.$el.css({ width: popupWidth + 'px', maxWidth: '95vw', boxSizing: 'border-box'	});
+		},
+		seeExplanation: function () {
+			this.explanationPopup = app.addPopup(MegaExplanationPopup, {});
+		},
+		close: function () {
+			if (this.explanationPopup) {
+				var idx = app.popups.indexOf(this.explanationPopup);
+				if (idx !== -1) { app.popups.splice(idx, 1); this.explanationPopup.remove(); }
+				this.explanationPopup = null;
+			}
+			app.closePopup();
 		},
 		selectForme: function (letter) {
 			var group = this.groups.filter(function (g) { return g.letter === letter; })[0];
@@ -4387,12 +4941,19 @@
 			var species = this.room.curTeam.dex.species.get(this.curSet.species);
 			var $teamchart = this.room.$('.teamchart li[value="' + this.chartIndex + '"]');
 			$teamchart.find('input[name=item]').val(this.curSet.item);
-			var teraType = this.curSet.teraType || species.requiredTeraType || species.types[0];
+			var teraType = this.room.getEffectiveTeraType(this.curSet, species);
 			$teamchart.find('button.teratype').attr('value', teraType);
 			$teamchart.find('button.teratype img')
 				.attr('src', Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png')
 				.attr('alt', teraType);
 			this.room.refreshMegaIcons(this.curSet, $teamchart);
+			this.room.refreshTeraFormeIcon(this.curSet, $teamchart);
+			this.room.refreshGuardActionForAbility();
+			var $topTeraBtn = this.room.$('button.teratype[name=teraType]');
+			$topTeraBtn.attr('value', teraType);
+			$topTeraBtn.find('img').attr('src', Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png').attr('alt', teraType);
+			if (this.room.curSet === this.curSet) { this.room.refreshTeraFormeIcon(this.curSet); }
+			if (this.room.curSet === this.curSet && this.room.curChartType === 'ability') { this.room.updateAbilitySetsForm(); }
 		}
 	});
 	//region Ultra Burst popup
@@ -4478,6 +5039,129 @@
 			this.$el.css({ width: cardWidth + 'px', maxWidth: '95vw', boxSizing: 'border-box' });
 		}
 	});
+	//region Tera Forme popup
+	var TeraFormePopup = this.TeraFormePopup = Popup.extend({
+		type: 'semimodal',
+		initialize: function (data) {
+			this.room = data.room;
+			this.curSet = data.curSet;
+			this.chartIndex = data.index;
+			this.species = data.species;
+			this.teraFormeSpecies = data.teraFormeSpecies;
+			var dex = this.room.curTeam.dex;
+			var set = this.curSet;
+			var species = this.species;
+			var teraFormeSpecies = this.teraFormeSpecies;
+			var cardWidth = 300;
+			this.$el.addClass('mega-popup');
+			var requiredTeraType = teraFormeSpecies.requiredTeraType || '';
+			var isActive = toID(set.teraType || '') === toID(requiredTeraType);
+			var baseForCompare = dex.species.get(species.baseSpecies || species.name);
+			var formeStats = teraFormeSpecies.baseStats || {};
+			var baseStatsForCompare = baseForCompare.baseStats || {};
+			var spriteName = teraFormeSpecies.id;
+			var borderColor = isActive ? '#4CAF50' : '#888';
+			var equipTooltip = 'Click to set Tera type to ' + requiredTeraType;
+			var cardBuf = '';
+			cardBuf += '<div style="width:' + cardWidth + 'px; flex-shrink:0;">';
+			cardBuf += '<div style="display:flex; width:100%; gap:0;">';
+			cardBuf += '<button name="selectTeraForme" title="' + BattleLog.escapeHTML(equipTooltip) + '" style="background:none; border:3px solid ' + borderColor + '; border-radius:10px 0 0 10px; cursor:pointer; padding-bottom:6px; display:flex; flex-direction:column; width:140px; overflow:hidden;">';
+			cardBuf += '<div style="position:relative; width:128px; height:128px; right:4px; margin:0 auto;">';
+			cardBuf += '<div style="position:absolute; top:4px; left:4px; z-index:2; display:flex; flex-direction:column; gap:1px;">';
+			var formeTypes = teraFormeSpecies.types || [];
+			for (var ti = 0; ti < formeTypes.length; ti++) { cardBuf += Dex.getTypeIcon(formeTypes[ti]); }
+			cardBuf += '</div>';
+			cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/dex2d/' + spriteName + '.png" ' + 'alt="' + BattleLog.escapeHTML(teraFormeSpecies.name) + '" ' + 'style="width:128px; height:128px; position: relative; top: 6px; object-fit:contain;" />';
+			cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/types/Tera' + requiredTeraType + '.png" ' + 'alt="" ' + 'style="position:absolute; top:-4px; right:-4px; width:36px; height:36px; object-fit:contain; z-index:2; filter:drop-shadow(2px 2px 2px rgba(0,0,0,0.5));" />';
+			cardBuf += '</div>';
+			cardBuf += '<span style="font-size: 12px; text-align:center; margin-top:6px; margin-bottom:2px;">' + BattleLog.escapeHTML(teraFormeSpecies.name) + '</span>';
+			cardBuf += '<div style="background:#111; width:calc(100% + 16px); margin:auto 0 -8px -8px; display:flex; align-items:center; justify-content:center; gap:4px;">';
+			cardBuf += '<span style="width:20px; height:20px; display:inline-block; background:transparent url(' + Dex.resourcePrefix + 'sprites/types/Tera' + requiredTeraType + '.png) no-repeat center center; background-size:20px 20px;"></span>';
+			cardBuf += '<span style="font-size:14px; color:white;">' + BattleLog.escapeHTML(requiredTeraType) + ' Tera Type</span>';
+			cardBuf += '</div>';
+			cardBuf += '</button>';
+			cardBuf += '<div class="mega-sidebar" style="background:#e5e5e5; width:110px; gap:2px;">';
+			var statList = [ ['HP', 'hp'], ['Atk', 'atk'], ['Def', 'def'], ['SpA', 'spa'], ['SpD', 'spd'], ['Spe', 'spe'],];
+			for (var st = 0; st < statList.length; st++) {
+				var label = statList[st][0];
+				var key = statList[st][1];
+				var oldValue = baseStatsForCompare[key] || 0;
+				var newValue = formeStats[key] || 0;
+				var color = '#888';
+				if (newValue > oldValue) color = '#3b82f6';
+				if (newValue < oldValue) color = '#dc2626';
+				var barWidth = Math.min(100, newValue * 100 / 255);
+				var barHue = Math.floor(newValue * (key === 'hp' ? 343 : 475) / 714);
+				if (barHue > 360) barHue = 360;
+				if (barHue <= 25) barHue = Math.floor(barHue * 0.5);
+				else if (barHue >= 300) barHue = Math.floor(barHue * 1);
+				else { var barM = 0.5 + (barHue - 25) * (1 - 0.5) / (300 - 25); barHue = Math.floor(barHue * barM); }
+				var barColor = 'hsl(' + barHue + ',60%,75%)';
+				cardBuf += '<div style="display:flex; align-items:center; border-radius:4px; padding:0px 1px; font-size:12px; gap:2px; background:linear-gradient(to right, ' + barColor + ' 0, ' + barColor + ' ' + barWidth + 'px, transparent ' + barWidth + 'px, transparent 100%);">';
+				cardBuf += '<span style="font-weight:bold; width:28px;">' + label + '</span>';
+				cardBuf += '<span style="width:25px; text-align:center;">' + oldValue + '</span>';
+				cardBuf += '→ ';
+				cardBuf += '<span style="color:' + color + '; width:25px; text-align:center; font-weight:bold;">' + newValue + '</span>';
+				cardBuf += '</div>';
+			}
+			cardBuf += '<div style="border-radius:4px; padding:1px; font-size:12px;">';
+			cardBuf += '<b>Guard Action</b>';
+			var guardActions = teraFormeSpecies.guardAction || [];
+			if (!Array.isArray(guardActions)) guardActions = [guardActions];
+			if (guardActions.length) {
+				for (var ga = 0; ga < guardActions.length; ga++) {
+					var guardMove = dex.moves.get(guardActions[ga]);
+					if (guardMove && guardMove.exists) { cardBuf += '<div>' + BattleLog.escapeHTML(guardMove.name) + '</div>'; }
+				}
+			} else { cardBuf += '<div style="margin-top:2px;">None</div>'; }
+			cardBuf += '</div>';
+			cardBuf += '<div style="border-radius:4px; padding:1px; font-size:12px;">';
+			cardBuf += '<b>Ability Set</b>';
+			var primaryAbility = (teraFormeSpecies.abilities && teraFormeSpecies.abilities['0']) || '&mdash;';
+			var secondaryAbility = (teraFormeSpecies.abilities && teraFormeSpecies.abilities['1']) || '&mdash;';
+			cardBuf += '<div style="margin-top:2px;">' + BattleLog.escapeHTML(primaryAbility || 'Unknown') + '</div>';
+			cardBuf += '<div style="margin-top:1px;">' + BattleLog.escapeHTML(secondaryAbility || 'Unknown') + '</div>';
+			cardBuf += '</div>';
+			cardBuf += '</div>'; // sidebar
+			cardBuf += '</div>'; // card wrapper
+			cardBuf += '</div>'; // outer wrapper
+			var buf = '';
+			buf += '<div style="width:100%; max-width:95vw;">';
+			buf += '<p style="font-size:20px;">' + '<strong>Tera Forme</strong> ' + '<button name="close" class="button">Cancel</button>' + '</p>';
+			buf += '<p style="width:unset;">' + BattleLog.escapeHTML(species.name) + ' changes forme when Terastallized into its required Tera type.</p>';
+			buf += '<div style="display:flex; flex-direction:row; flex-wrap:nowrap; gap:0; padding-bottom:8px; width:100%;">';
+			buf += cardBuf;
+			buf += '</div>';
+			buf += '</div>';
+			this.$el.html(buf).appendTo('body');
+			this.$el.css({ width: (cardWidth + 40) + 'px', maxWidth: '95vw', boxSizing: 'border-box' });
+		},
+		selectTeraForme: function () {
+			this.curSet.teraType = this.teraFormeSpecies.requiredTeraType || '';
+			this.close();
+			this.applyChanges();
+		},
+		applyChanges: function () {
+			this.room.save();
+			var species = this.room.curTeam.dex.species.get(this.curSet.species);
+			var teraType = this.room.getEffectiveTeraType(this.curSet, species);
+			var $teamchart = this.room.$('.teamchart li[value="' + this.chartIndex + '"]');
+			$teamchart.find('button.teratype').attr('value', teraType);
+			$teamchart.find('button.teratype img')
+				.attr('src', Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png')
+				.attr('alt', teraType);
+			var $topTeraBtn = this.room.$('button.teratype[name=teraType]');
+			$topTeraBtn.attr('value', teraType);
+			$topTeraBtn.find('img').attr('src', Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png').attr('alt', teraType);
+			this.room.refreshMegaIcons(this.curSet, $teamchart);
+			this.room.refreshTeraFormeIcon(this.curSet, $teamchart);
+			if (this.room.curSet === this.curSet) {
+				this.room.refreshMegaIcons(this.curSet);
+				this.room.refreshTeraFormeIcon(this.curSet);
+			}
+			if (this.room.curSet === this.curSet && this.room.curChartType === 'ability') { this.room.updateAbilitySetsForm(); }
+		}
+	});
 	//region Type popup
 	var TypePopup = this.TypePopup = Popup.extend({
 		type: 'semimodal',
@@ -4527,8 +5211,8 @@
 			this.curSet = data.curSet;
 			this.chartIndex = data.index;
 			var species = this.room.curTeam.dex.species.get(this.curSet.species);
-			var currentTeraType = this.curSet.teraType || species.requiredTeraType || species.types[0];
-			buf += '<select name="teratype" class="button">';
+			var currentTeraType = this.room.getEffectiveTeraType(this.curSet, species);
+			var restriction = this.room.getTeraTypeRestriction(species);
 			var types = Dex.types.all().filter(function (t) { return t.name !== 'Banal'; });
 			var buf = '';
 			buf += '<p>Select Tera Type or <button name="close" class="button">Cancel</button></p>';
@@ -4536,29 +5220,57 @@
 			for (var i = 0; i < types.length; i++) {
 				var type = types[i];
 				var isSelected = (currentTeraType === type.name);
+				var isLegal = this.room.isTeraTypeLegal(species, type.name, restriction);
 				buf += '<button name="selectType" value="' + type.name + '" style="';
-				buf += 'border: 2px solid ' + (isSelected ? '#4CAF50' : '#ddd') + '; ';
+				buf += 'position: relative; border: 2px solid ' + (isLegal ? (isSelected ? '#4CAF50' : '#ddd') : '#dc2626') + '; ';
+				buf += (isSelected && !isLegal ? 'box-shadow: 0 0 0 2px #4CAF50 inset; ' : '');
 				buf += 'border-radius: 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center;';
-				buf += '" title="' + type.name + '">';
-				buf += '<img src="' + Dex.resourcePrefix + 'sprites/types/Tera' + type.name + '.png" alt="' + type.name + '" style="width: 32px; height: 32px; object-fit: contain;" />';
-				buf += '<span style="font-size: 10px; text-align: center;">' + type.name + '</span>';
+				buf += (isLegal ? '' : ' opacity: 0.55;');
+				buf += '" title="' + type.name + (isLegal ? '' : ' (illegal on ' + species.name + ')') + '">';
+				buf += '<div style="position:relative; width:32px; height:32px;">';
+				buf += '<img src="' + Dex.resourcePrefix + 'sprites/types/Tera' + type.name + '.png" alt="' + type.name + '" style="width: 32px; height: 32px; object-fit: contain;' + (isLegal ? '' : ' filter: grayscale(1) saturate(0);') + '" />';
+				if (!isLegal) {
+					buf += '<div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none;">';
+					buf += '<span style="border: 1.5px solid #dc2626; border-radius: 4px; background: rgba(0,0,0,0.65); padding: 1px 3px; font-weight:900; font-size:6.5px; line-height:1.4; letter-spacing:0.2px; color:#fff; text-transform:uppercase;">ILLEGAL</span>';
+					buf += '</div>';
+				}
+				buf += '</div>';
+				buf += '<span style="font-size: 10px; text-align: center;' + (isLegal ? '' : ' color:#dc2626;') + '">' + type.name + '</span>';
 				buf += '</button>';
 			}
 			buf += '</div>';
+			if (restriction) {
+				buf += '<hr style="margin:10px 0; border:none; border-top:1px solid #ddd;" />';
+				var explanation = restriction.mode === 'only'
+					? BattleLog.escapeHTML(species.name) + ' can only Terastallize into the ' + BattleLog.escapeHTML(restriction.type) + ' type.'
+					: BattleLog.escapeHTML(species.name) + ' cannot Terastallize into the ' + BattleLog.escapeHTML(restriction.types.join(' or ')) + ' type' + (restriction.types.length > 1 ? 's' : '') + '.';
+				buf += '<p style="text-align:center; font-size:12px; opacity:0.85; margin:0;">' + explanation + '</p>';
+			}
 			this.$el.html(buf).appendTo('body');
 		},
 		selectType: function (value) {
 			var species = this.room.curTeam.dex.species.get(this.curSet.species);
-			if (value === species.types[0]) { delete this.curSet.teraType; } 
+			var defaultTeraType = this.room.getEffectiveTeraType({}, species);
+			if (value === defaultTeraType) { delete this.curSet.teraType; }
 			else { this.curSet.teraType = value; }
 			this.close();
 			this.room.save();
 			// Update the tera type icon without focusing/updating the whole view
-			var teraType = this.curSet.teraType || species.requiredTeraType || species.types[0];
+			var teraType = this.room.getEffectiveTeraType(this.curSet, species);
 			var $teamchart = this.room.$('.teamchart li[value="' + this.chartIndex + '"]');
 			$teamchart.find('button.teratype').attr('value', teraType);
 			$teamchart.find('button.teratype img').attr('src', Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png').attr('alt', teraType);
 			this.room.refreshMegaIcons(this.curSet, $teamchart);
+			if (this.room.curSet === this.curSet) {
+				// Also refresh the always-visible top-form Tera Type button (outside .teamchart) and any
+				// currently-open ability chart, since mega/tera-conditional ability sections depend on it.
+				var $topTeraBtn = this.room.$('button.teratype[name=teraType]');
+				$topTeraBtn.attr('value', teraType);
+				$topTeraBtn.find('img').attr('src', Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png').attr('alt', teraType);
+				this.room.refreshMegaIcons(this.curSet);
+				this.room.refreshGuardActionForAbility();
+				if (this.room.curChartType === 'ability') this.room.updateAbilitySetsForm();
+			}
 		}
-	});	
+	});
 })(window, jQuery);

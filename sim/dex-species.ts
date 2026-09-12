@@ -570,8 +570,7 @@ export class DexSpecies {
 			}
 			if (species.evoRegion) {
 				// species can only evolve in this gen, so prevo can't have any moves from after that gen
-				if (this.dex.gen >= 9) eggMovesOnly = true;
-				if (this.dex.gen === 8 && species.evoRegion === 'Alola') maxGen = 7;
+				eggMovesOnly = true;
 			}
 		}
 		return movePool;

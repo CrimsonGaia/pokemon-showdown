@@ -50,6 +50,7 @@ export class BattleSceneStub {
 	updateGen(): void { }
 	updateSidebars(): void { }
 	updateStatbars(): void { }
+	updateTeamBar(): void { }
 	updateWeather(instant?: boolean): void { }
 	upkeepWeather(): void { }
 	wait(time: number): void { }
@@ -64,6 +65,7 @@ export class BattleSceneStub {
 	resetStatbar(pokemon: Pokemon, startHidden?: boolean) { }
 	updateStatbar(pokemon: Pokemon, updatePrevhp?: boolean, updateHp?: boolean) { }
 	updateStatbarIfExists(pokemon: Pokemon, updatePrevhp?: boolean, updateHp?: boolean) { }
+	updateHeightScale(pokemon: Pokemon) { }
 	animTransform(pokemon: Pokemon, useSpeciesAnim?: boolean, isPermanent?: boolean) { }
 	clearEffects(pokemon: Pokemon) { }
 	removeTransform(pokemon: Pokemon) { }

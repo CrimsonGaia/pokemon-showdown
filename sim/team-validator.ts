@@ -8,6 +8,30 @@ import { Tags } from '../data/tags';
 import { Teams } from './teams';
 import { PRNG } from './prng';
 import { type RuleTable } from './dex-formats';
+// Every natural type is barred from Terastallizing into one specific other type (independent of
+// the Banal -> Stellar ban below, which is handled separately since Banal is a move-flag
+// pseudo-type rather than a real one). A dual-type Pokemon is barred from each of its two types'
+// banned Tera types.
+const NATURAL_TYPE_TERA_BANS: { [typeid: string]: string } = {
+	bug: 'Dragon',
+	dark: 'Fighting',
+	dragon: 'Fairy',
+	electric: 'Ice',
+	fairy: 'Dark',
+	fighting: 'Poison',
+	fire: 'Water',
+	flying: 'Ground',
+	ghost: 'Normal',
+	grass: 'Ghost',
+	ground: 'Flying',
+	ice: 'Rock',
+	normal: 'Psychic',
+	poison: 'Steel',
+	psychic: 'Bug',
+	rock: 'Electric',
+	steel: 'Grass',
+	water: 'Fire',
+};
 /**
  * Describes a possible way to get a pokemon. Is not exhaustive!
  * sourcesBefore covers all sources that do not have exclusive
@@ -211,9 +235,16 @@ export class TeamValidator {
 		if (ability2.id && !ability2.exists) { { return [`"${set.ability2}" is an invalid ability.`]; } }
 		if (nature.id && !nature.exists) { { problems.push(`"${set.nature}" is an invalid nature.`); } }
 		if (!ruleTable.has('terastalclause') || ruleTable.has('bonustypemod')) {
-			const type = dex.types.get(set.teraType || species.requiredTeraType || species.types[0]);
-			if (!type.exists || type.isNonstandard) { problems.push(`${name}'s Terastal type (${set.teraType}) is invalid.`); } 
+			// Banal is a move-flag pseudo-type, not a real Tera Type - a naturally Banal-typed
+			// Pokemon (e.g. Type: Null) defaults to Normal instead when no Tera Type is chosen.
+			const isNaturallyBanal = species.types.some(t => toID(t) === 'banal');
+			const defaultTeraType = toID(species.types[0]) === 'banal' ? 'Normal' : species.types[0];
+			const type = dex.types.get(set.teraType || species.requiredTeraType || defaultTeraType);
+			const naturallyBannedType = species.types.map(t => NATURAL_TYPE_TERA_BANS[toID(t)]).find(banned => banned === type.name);
+			if (!type.exists || type.isNonstandard) { problems.push(`${name}'s Terastal type (${set.teraType}) is invalid.`); }
 			else if (species.requiredTeraType && species.requiredTeraType !== type.name && ruleTable.has('obtainablemisc')) { problems.push(`${species.name}'s Terastal type needs to be ${species.requiredTeraType}.`); }
+			else if (isNaturallyBanal && type.name === 'Stellar' && ruleTable.has('obtainablemisc')) { problems.push(`${species.name} cannot Terastallize into the Stellar type.`); }
+			else if (naturallyBannedType && ruleTable.has('obtainablemisc')) { problems.push(`${species.name} cannot Terastallize into the ${naturallyBannedType} type.`); }
 			set.teraType = type.name;
 		} else { delete set.teraType; }
 		let problem = this.checkSpecies(set, species, tierSpecies, setHas);
@@ -549,8 +580,6 @@ export class TeamValidator {
 			const baseSpecies = dex.species.get(species.baseSpecies);
 			if (baseSpecies.isNonstandard === species.isNonstandard) { return null; }
 		}
-		// We can't return here because the `-nonexistent` rule is a bit complicated in terms of what trumps it. We don't want e.g.
-		// +Mythical to unban Shaymin in Gen 1, for instance.
 		let nonexistentCheck = Tags.nonexistent.genericFilter!(tierSpecies) && ruleTable.check('nonexistent');
 		const EXISTENCE_TAG = ['past', 'future', 'lgpe', 'unobtainable', 'cap', 'custom', 'nonexistent'];
 		for (const ruleid of ruleTable.tagRules) {
@@ -700,7 +729,7 @@ export class TeamValidator {
 		// Keep the most useful failure message across all sources - an unmet level
 		// requirement shouldn't hide a later M/T/E source for the same move.
 		let levelFailure: string | null = null;
-		for (const { learnset } of fullLearnset) {
+		for (const { learnset, species: sourceSpecies } of fullLearnset) {
 			const sources = learnset[move.id];
 			if (!sources) continue;
 			for (const learned of sources) {
@@ -719,8 +748,11 @@ export class TeamValidator {
 				case 'S': // Event
 				case 'R': // Restricted
 					return null;
+				case 'X': // Prevo/base-forme-exclusive - obtainable only by the species that directly owns this entry, never inherited by evolutions or alternate formes
+					if (sourceSpecies.id === originalSpecies.id) return null;
+					continue;
 				default:
-					// Any other legacy suffix (e.g. X) is not an obtainable source in Indigo Starstorm.
+					// Any other suffix is not an obtainable source in Indigo Starstorm.
 					continue;
 				}
 			}

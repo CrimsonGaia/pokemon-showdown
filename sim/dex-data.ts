@@ -255,15 +255,9 @@ export class DexStats {
 	readonly mediumNames: { readonly [k in StatID]: string };
 	readonly names: { readonly [k in StatID]: string };
 	constructor(dex: ModdedDex) {
-		if (dex.gen !== 1) {
-			this.shortNames = { __proto__: null, hp: "HP", atk: "Atk", def: "Def", spa: "SpA", spd: "SpD", spe: "Spe", } as any;
-			this.mediumNames = { __proto__: null, hp: "HP", atk: "Attack", def: "Defense", spa: "Sp. Atk", spd: "Sp. Def", spe: "Speed", } as any;
-			this.names = { __proto__: null, hp: "HP", atk: "Attack", def: "Defense", spa: "Special Attack", spd: "Special Defense", spe: "Speed", } as any;
-		} else {
-			this.shortNames = { __proto__: null, hp: "HP", atk: "Atk", def: "Def", spa: "Spc", spd: "[SpD]", spe: "Spe", } as any;
-			this.mediumNames = { __proto__: null, hp: "HP", atk: "Attack", def: "Defense", spa: "Special", spd: "[Sp. Def]", spe: "Speed", } as any;
-			this.names = { __proto__: null, hp: "HP", atk: "Attack", def: "Defense", spa: "Special", spd: "[Special Defense]", spe: "Speed", } as any;
-		}
+		this.shortNames = { __proto__: null, hp: "HP", atk: "Atk", def: "Def", spa: "SpA", spd: "SpD", spe: "Spe", } as any;
+		this.mediumNames = { __proto__: null, hp: "HP", atk: "Attack", def: "Defense", spa: "Sp. Atk", spd: "Sp. Def", spe: "Speed", } as any;
+		this.names = { __proto__: null, hp: "HP", atk: "Attack", def: "Defense", spa: "Special Attack", spd: "Special Defense", spe: "Speed", } as any;
 	}
 	getID(name: string) {
 		if (name === 'Spd') return 'spe' as StatID;

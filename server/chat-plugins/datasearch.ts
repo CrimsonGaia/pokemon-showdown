@@ -41,7 +41,6 @@ interface MoveOrGroup {
 	property: { [k: string]: { [k in Direction]: number } };
 	boost: { [k: string]: boolean };
 	lower: { [k: string]: boolean };
-	zboost: { [k: string]: boolean };
 	status: { [k: string]: boolean };
 	volatileStatus: { [k: string]: boolean };
 	targets: { [k: string]: boolean };
@@ -348,8 +347,6 @@ export const commands: Chat.ChatCommands = {
 			`<details class="readmore"><summary>Parameter Options</summary>` +
 			`- Types can be followed by <code> type</code> for clarity; e.g. <code>dragon type</code>.<br/>` +
 			`- Stat boosts must be preceded with <code>boosts </code>, and stat-lowering moves with <code>lowers </code>; e.g., <code>boosts attack</code> searches for moves that boost the Attack stat of either Pok\u00e9mon.<br/>` +
-			`- Z-stat boosts must be preceded with <code>zboosts </code>; e.g. <code>zboosts accuracy</code> searches for all Status moves with Z-Effects that boost the user's accuracy. Moves that have a Z-Effect of fully restoring the user's health can be searched for with <code>zrecovery</code>.<br/>` +
-			`- <code>zmove</code>, <code>max</code>, or <code>gmax</code> as parameters will search for Z-Moves, Max Moves, and G-Max Moves respectively.<br/>` +
 			`- Move targets must be preceded with <code>targets </code>; e.g. <code>targets user</code> searches for moves that target the user.<br/>` +
 			`- Valid move targets are: one ally, user or ally, one adjacent opponent, all Pokemon, all adjacent Pokemon, all adjacent opponents, user and allies, user's side, user's team, any Pokemon, opponent's side, one adjacent Pokemon, random adjacent Pokemon, scripted, and user.<br/>` +
 			`- Valid flags are: allyanim, bypasssub (bypasses Substitute), bite, bullet, cantusetwice, charge, contact, dance, defrost, distance (can target any Pokemon in Triples), failcopycat, failencore, failinstruct, failmefirst, failmimic, futuremove, gravity, heal, highcrit, metronome, mirror (reflected by Mirror Move), mustpressure, multihit, noassist, nonsky, noparentalbond, nosketch, nosleeptalk, ohko, pivot, pledgecombo, powder, priority, protect, pulse, punch, recharge, recovery, reflectable, secondary, slicing, snatch, sound, and wind.<br/>` +
@@ -599,20 +596,6 @@ export const commands: Chat.ChatCommands = {
 	],
 };
 
-function getMod(target: string) {
-	const arr = target.split(',').map(x => x.trim());
-	const modTerm = arr.find(x => {
-		const sanitizedStr = x.toLowerCase().replace(/[^a-z0-9=]+/g, '');
-		return sanitizedStr.startsWith('mod=') && Dex.dexes[toID(sanitizedStr.split('=')[1])];
-	});
-	const count = arr.filter(x => {
-		const sanitizedStr = x.toLowerCase().replace(/[^a-z0-9=]+/g, '');
-		return sanitizedStr.startsWith('mod=');
-	}).length;
-	if (modTerm) arr.splice(arr.indexOf(modTerm), 1);
-	return { splitTarget: arr, usedMod: modTerm ? toID(modTerm.split(/ ?= ?/)[1]) : undefined, count };
-}
-
 function getRule(target: string) {
 	const arr = target.split(',').map(x => x.trim());
 	const ruleTerms: string[] = [];
@@ -635,8 +618,8 @@ function getRule(target: string) {
 		x => x.toLowerCase().replace(/[^a-z0-9=]+/g, '').split('rule=')[1]), count };
 }
 
-function prepareDexsearchValidator(usedMod: string | undefined, rules: FormatData[], nationalSearch: boolean | null) {
-	const format = Object.entries(Dex.data.Rulesets).find(([a, f]) => f.mod === usedMod)?.[1].name || 'gen9ou';
+function prepareDexsearchValidator(rules: FormatData[], nationalSearch: boolean | null) {
+	const format = 'gen9ou';
 	const ruleTable = Dex.formats.getRuleTable(Dex.formats.get(format));
 	const additionalRules = [];
 	for (const rule of rules) {
@@ -649,18 +632,14 @@ function prepareDexsearchValidator(usedMod: string | undefined, rules: FormatDat
 
 function runDexsearch(target: string, cmd: string, message: string, isTest: boolean) {
 	const searches: DexOrGroup[] = [];
-	const { splitTarget: remainingTargets, usedMod, count: modCount } = getMod(target);
-	const { splitTarget, usedRules } = getRule(remainingTargets.join(','));
-	if (modCount > 1) {
-		return { error: `You can't run searches for multiple mods.` };
-	}
+	const { splitTarget, usedRules } = getRule(target);
 	for (const str of splitTarget) {
 		const sanitizedStr = str.toLowerCase().replace(/[^a-z0-9=]+/g, '');
 		if (sanitizedStr.startsWith('mod=') || sanitizedStr.startsWith('rule=')) {
 			return { error: `${sanitizedStr.split('=')[1]} is an invalid mod or rule, see /dexsearchhelp.` };
 		}
 	}
-	const mod = Dex.mod(usedMod || 'base');
+	const mod = Dex;
 	const rules: FormatData[] = [];
 	for (const rule of usedRules) {
 		if (!dexsearchHelpRules.includes(rule))
@@ -1275,7 +1254,7 @@ function runDexsearch(target: string, cmd: string, message: string, isTest: bool
 	let validator;
 	let pokemonSource;
 	if (Object.values(searches).some(search => !!Object.keys(search.moves).length)) {
-		validator = prepareDexsearchValidator(usedMod, rules, nationalSearch);
+		validator = prepareDexsearchValidator(rules, nationalSearch);
 	}
 
 	const dex: { [k: string]: Species } = {};
@@ -1296,7 +1275,7 @@ function runDexsearch(target: string, cmd: string, message: string, isTest: bool
 		for (const rule of rules) {
 			if (!ruleResult) break;
 			if (!supportedDexsearchRules['banlist'].includes(toID(rule.name))) continue;
-			if (!validator) validator = prepareDexsearchValidator(usedMod, rules, nationalSearch);
+			if (!validator) validator = prepareDexsearchValidator(rules, nationalSearch);
 			ruleResult = !rule.onValidateSet?.call(validator,
 				{ name: species.name, species: species.id } as PokemonSet, validator.format, {}, {});
 		}
@@ -1402,7 +1381,7 @@ function runDexsearch(target: string, cmd: string, message: string, isTest: bool
 				const move = mod.moves.get(targetResist);
 				const attackingType = move.type || targetResist;
 				const notImmune = (move.id === 'thousandarrows' || mod.getImmunity(attackingType, dex[mon])) &&
-					!(move.id === 'sheercold' && mod.gen >= 7 && dex[mon].types.includes('Ice'));
+					!(move.id === 'sheercold' && dex[mon].types.includes('Ice'));
 				if (notImmune && !move.ohko && move.damage === undefined) {
 					for (const defenderType of dex[mon].types) {
 						const baseMod = mod.getEffectiveness(attackingType, defenderType);
@@ -1425,7 +1404,7 @@ function runDexsearch(target: string, cmd: string, message: string, isTest: bool
 				const move = mod.moves.get(targetWeak);
 				const attackingType = move.type || targetWeak;
 				const notImmune = (move.id === 'thousandarrows' || mod.getImmunity(attackingType, dex[mon])) &&
-					!(move.id === 'sheercold' && mod.gen >= 7 && dex[mon].types.includes('Ice'));
+					!(move.id === 'sheercold' && dex[mon].types.includes('Ice'));
 				if (notImmune && !move.ohko && move.damage === undefined) {
 					for (const defenderType of dex[mon].types) {
 						const baseMod = mod.getEffectiveness(attackingType, defenderType);
@@ -1569,22 +1548,6 @@ function runDexsearch(target: string, cmd: string, message: string, isTest: bool
 		results.push(mon);
 	}
 
-	if (usedMod === 'gen7letsgo') {
-		results = results.filter(species => {
-			return (species.num <= 151 || ['Meltan', 'Melmetal'].includes(species.name)) &&
-				(!species.forme || (['Alola', 'Mega', 'Mega-X', 'Mega-Y', 'Starter'].includes(species.forme) &&
-					species.name !== 'Pikachu-Alola'));
-		});
-	}
-
-	if (usedMod === 'gen8bdsp') {
-		results = results.filter(species => {
-			if (species.id === 'pichuspikyeared') return false;
-			if (capSearch) return species.gen <= 4;
-			return species.gen <= 4 && species.num >= 1;
-		});
-	}
-
 	if (randomOutput && randomOutput < results.length) {
 		results = Utils.shuffle(results).slice(0, randomOutput);
 	}
@@ -1610,7 +1573,7 @@ function runDexsearch(target: string, cmd: string, message: string, isTest: bool
 			resultsStr += mapPokemonResults(results);
 		}
 	} else if (results.length === 1) {
-		return { dt: `${results[0]}${usedMod ? `,${usedMod}` : ''}` };
+		return { dt: `${results[0]}` };
 	} else {
 		resultsStr += "No Pok&eacute;mon found.";
 	}
@@ -1629,12 +1592,8 @@ function formatCollapsible(message: string, showall: boolean, results: any[], ma
 
 function runMovesearch(target: string, cmd: string, message: string, isTest: boolean) {
 	const searches: MoveOrGroup[] = [];
-	const { splitTarget, usedMod, count } = getMod(target);
-	if (count > 1) {
-		return { error: `You can't run searches for multiple mods.` };
-	}
-
-	const mod = Dex.mod(usedMod || 'base');
+	const splitTarget = target.split(',').map(x => x.trim());
+	const mod = Dex;
 	const allCategories = ['physical', 'special', 'status'];
 	const allContestTypes = ['beautiful', 'clever', 'cool', 'cute', 'tough'];
 	const allProperties = ['basePower', 'accuracy', 'priority', 'pp'];
@@ -1646,7 +1605,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 
 		// Not flags directly from move data, but still useful to sort by
 		'highcrit', 'multihit', 'ohko', 'protection', 'secondary',
-		'zmove', 'maxmove', 'gmaxmove',
 	];
 	const allStatus = ['psn', 'tox', 'brn', 'par', 'frz', 'slp'];
 	const allVolatileStatus = ['flinch', 'confusion', 'partiallytrapped', 'trapped'];
@@ -1680,7 +1638,7 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 	for (const arg of splitTarget) {
 		const orGroup: MoveOrGroup = {
 			types: {}, categories: {}, contestTypes: {}, flags: {}, gens: {}, other: {}, mon: {}, property: {},
-			boost: {}, lower: {}, zboost: {}, status: {}, volatileStatus: {}, targets: {}, skip: false, multihit: false,
+			boost: {}, lower: {}, status: {}, volatileStatus: {}, targets: {}, skip: false, multihit: false,
 		};
 		const parameters = arg.split("|");
 		if (parameters.length > 3) return { error: "No more than 3 alternatives for each parameter may be used." };
@@ -1751,9 +1709,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 			}
 
 			if (target === 'bypassessubstitute') target = 'bypasssub';
-			if (target === 'z') target = 'zmove';
-			if (target === 'max') target = 'maxmove';
-			if (target === 'gmax') target = 'gmaxmove';
 			if (target === 'multi' || toID(target) === 'multihit') target = 'multihit';
 			if (target === 'crit' || toID(target) === 'highcrit') target = 'highcrit';
 			if (['thaw', 'thaws', 'melt', 'melts', 'defrosts'].includes(target)) target = 'defrost';
@@ -1836,15 +1791,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 				// Validation for this is in the /randmove command
 				randomOutput = parseInt(target.substr(6));
 				orGroup.skip = true;
-				continue;
-			}
-
-			if (target === 'zrecovery') {
-				if (orGroup.other.zrecovery === undefined) {
-					orGroup.other.zrecovery = !isNotSearch;
-				} else if ((orGroup.other.zrecovery && isNotSearch) || (!orGroup.other.zrecovery && !isNotSearch)) {
-					return { error: 'A search cannot both exclude and include z-recovery moves.' };
-				}
 				continue;
 			}
 
@@ -1974,27 +1920,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 				continue;
 			}
 
-			if (target.substr(0, 8) === 'zboosts ') {
-				switch (target.substr(8)) {
-				case 'attack': target = 'atk'; break;
-				case 'defense': target = 'def'; break;
-				case 'specialattack': target = 'spa'; break;
-				case 'spatk': target = 'spa'; break;
-				case 'specialdefense': target = 'spd'; break;
-				case 'spdef': target = 'spd'; break;
-				case 'speed': target = 'spe'; break;
-				case 'acc': target = 'accuracy'; break;
-				case 'evasiveness': target = 'evasion'; break;
-				default: target = target.substr(8);
-				}
-				if (!allBoosts.includes(target)) return { error: `'${target}' is not a recognized stat.` };
-				if ((orGroup.zboost[target] && isNotSearch) || (orGroup.zboost[target] === false && !isNotSearch)) {
-					return { error: 'A search cannot both exclude and include a stat boost.' };
-				}
-				orGroup.zboost[target] = !isNotSearch;
-				continue;
-			}
-
 			const oldTarget = target;
 			if (target.endsWith('s')) target = target.slice(0, -1);
 			switch (target) {
@@ -2076,8 +2001,7 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 		if (move.gen <= mod.gen) {
 			if (
 				(!nationalSearch && move.isNonstandard && move.isNonstandard !== "Gigantamax") ||
-				(nationalSearch && move.isNonstandard && !["Gigantamax", "Past", "Unobtainable"].includes(move.isNonstandard)) ||
-				(move.isMax && mod.gen !== 8)
+				(nationalSearch && move.isNonstandard && !["Gigantamax", "Past", "Unobtainable"].includes(move.isNonstandard))
 			) {
 				continue;
 			} else {
@@ -2091,7 +2015,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 		for (const moveid in dex) {
 			const move = dex[moveid];
 			const recoveryUndefined = alts.other.recovery === undefined;
-			const zrecoveryUndefined = alts.other.zrecovery === undefined;
 			let matched = false;
 			if (Object.keys(alts.types).length) {
 				if (alts.types[move.type]) continue;
@@ -2122,11 +2045,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 						matched = true;
 						break;
 					}
-				} else if (flag === 'zmove') {
-					if (!move.isZ === !alts.flags[flag]) {
-						matched = true;
-						break;
-					}
 				} else if (flag === 'highcrit') {
 					const crit = move.willCrit || (move.critRatio && move.critRatio > 1);
 					if (!crit === !alts.flags[flag]) {
@@ -2135,16 +2053,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 					}
 				} else if (flag === 'multihit') {
 					if (!move.multihit === !alts.flags[flag]) {
-						matched = true;
-						break;
-					}
-				} else if (flag === 'maxmove') {
-					if (!(typeof move.isMax === 'boolean' && move.isMax) === !alts.flags[flag]) {
-						matched = true;
-						break;
-					}
-				} else if (flag === 'gmaxmove') {
-					if (!(typeof move.isMax === 'string') === !alts.flags[flag]) {
 						matched = true;
 						break;
 					}
@@ -2171,13 +2079,11 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 				if (alts.gens[String(move.gen)]) continue;
 				if (Object.values(alts.gens).includes(false) && alts.gens[String(move.gen)] !== false) continue;
 			}
-			if (!zrecoveryUndefined || !recoveryUndefined) {
+			if (!recoveryUndefined) {
 				for (const recoveryType in alts.other) {
 					let hasRecovery = false;
 					if (recoveryType === "recovery") {
 						hasRecovery = !!move.drain || !!move.flags.heal;
-					} else if (recoveryType === "zrecovery") {
-						hasRecovery = (move.zMove?.effect === 'heal');
 					}
 					if (hasRecovery === alts.other[recoveryType]) {
 						matched = true;
@@ -2248,16 +2154,6 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 					}
 				} else if (move.self?.boosts) {
 					if ((move.self.boosts[lower as BoostID]! < 0) === alts.lower[lower]) {
-						matched = true;
-						break;
-					}
-				}
-			}
-			if (matched) continue;
-			for (const boost in alts.zboost) {
-				const zMove = move.zMove;
-				if (zMove?.boost) {
-					if ((zMove.boost[boost as BoostID]! > 0) === alts.zboost[boost]) {
 						matched = true;
 						break;
 					}
@@ -2360,7 +2256,7 @@ function runMovesearch(target: string, cmd: string, message: string, isTest: boo
 			resultsStr += mapMoveResults(results);
 		}
 	} else if (results.length === 1) {
-		return { dt: `${results[0]}${usedMod ? `,${usedMod}` : ''}` };
+		return { dt: `${results[0]}` };
 	} else {
 		resultsStr += "No moves found.";
 	}
@@ -2493,7 +2389,8 @@ function runItemsearch(target: string, cmd: string, message: string) {
 		return { error: "No distinguishing words were used. Try a more specific search." };
 	}
 
-	const dex = maxGen ? Dex.mod(`gen${maxGen}`) : Dex;
+	// maxGen only filters by item.gen below - there's no separate per-gen dex/text to switch to.
+	const dex = Dex;
 	if (searchedWords.includes('fling')) {
 		let basePower = 0;
 		let effect;
@@ -2755,7 +2652,8 @@ function runAbilitysearch(target: string, cmd: string, message: string) {
 	}
 
 	let bestMatched = 0;
-	const dex = maxGen ? Dex.mod(`gen${maxGen}`) : Dex;
+	// maxGen only filters by ability.gen below - there's no separate per-gen dex/text to switch to.
+	const dex = Dex;
 	for (const ability of dex.abilities.all()) {
 		let matched = 0;
 		// splits words in the description into a toID()-esque format except retaining / and . in numbers

@@ -8,16 +8,13 @@ export class TestBattle extends RoomBattle {
 	readonly dualSeat = true;
 	/** 1, 3, or 5. Mutable so /runback can retroactively extend a finished set. */
 	bestOf: 1 | 3 | 5 = 1;
-	wins: { p1: number, p2: number } = { p1: 0, p2: 0 };
 	constructor(room: GameRoom, options: RoomBattleOptions) {
 		super(room, options);
 		const requested = (options as any).bestOf;
 		if (requested === 3 || requested === 5) this.bestOf = requested;
 	}
 	override async end(winnerName: unknown) {
-		const winnerid = toID(winnerName);
-		if (winnerid === this.p1.id) this.wins.p1++;
-		else if (winnerid === this.p2.id) this.wins.p2++;
+		// this.wins (inherited from RoomBattle) is incremented by super.end() itself.
 		await super.end(winnerName);
 		if (this.bestOf > 1) {
 			const decided = this.setDecided();
@@ -36,6 +33,11 @@ export class TestBattle extends RoomBattle {
 	runback(newBestOf: 3 | 5) {
 		if (newBestOf <= this.bestOf) return false;
 		this.bestOf = newBestOf;
+		// Rebuild the format string's 'Best Of' custom rule from scratch rather than trying to patch
+		// it in place - a 1->3 runback has no existing 'Best Of' rule to find (bestOf: 1 never gets
+		// one attached, since the rule itself rejects values under 3), while a 3->5 runback does.
+		const baseFormat = this.format.split('@@@')[0];
+		(this as any).format = `${baseFormat}@@@Best Of = ${newBestOf}`;
 		this.startNextGame();
 		return true;
 	}
@@ -56,12 +58,13 @@ export class TestBattle extends RoomBattle {
 		const slot = player.slot;
 		this[slot] = player;
 		if (playerOpts) {
-			const options = {
+			const options: AnyObject = {
 				name: player.name,
 				avatar: realUser ? `${realUser.avatar}` : '',
 				team: playerOpts.team || undefined,
 				rating: Math.round(playerOpts.rating || 0),
 			};
+			if (playerOpts.carryOverCharge) options.carryOverCharge = playerOpts.carryOverCharge;
 			void this.stream.write(`>player ${slot} ${JSON.stringify(options)}`);
 			player.hasTeam = true;
 		}

@@ -64,6 +64,11 @@ interface BattleOptions {
 	forceRandomChance?: boolean; // force Battle#randomChance to always return true or false (used in some tests)
 	deserialized?: boolean;
 	strictChoices?: boolean; // whether invalid choices should throw
+	/** Which game of a Best-of set this is (1 for a battle that's never used startNextGame). */
+	gameNumber?: number;
+	/** Games won so far in this set, going into this game (0 for game 1). */
+	p1wins?: number;
+	p2wins?: number;
 }
 interface EventListenerWithoutPriority {
 	effect: Effect;
@@ -126,6 +131,11 @@ export class Battle {
 	midTurn: boolean;
 	started: boolean;
 	ended: boolean;
+	/** Which game of a Best-of set this is (1 for a battle that's never used startNextGame). */
+	gameNumber: number;
+	/** Games won so far in this set, going into this game (0 for game 1). */
+	p1wins: number;
+	p2wins: number;
 	winner?: string;
 	effect: Effect;
 	effectState: EffectState;
@@ -199,6 +209,9 @@ export class Battle {
 		this.midTurn = false;
 		this.started = false;
 		this.ended = false;
+		this.gameNumber = options.gameNumber || 1;
+		this.p1wins = options.p1wins || 0;
+		this.p2wins = options.p2wins || 0;
 		this.effect = { id: '' } as Effect;
 		this.effectState = this.initEffectState({ id: '' });
 		this.event = { id: '' };
@@ -260,7 +273,7 @@ export class Battle {
 		this.prng = new PRNG(seed);
 		this.add('message', "The battle's RNG was reset.");
 	}
-	suppressingAbility(target?: Pokemon) { return this.activePokemon && this.activePokemon.isActive && (this.activePokemon !== target || this.gen < 8) && this.activeMove && this.activeMove.ignoreAbility && !target?.hasItem('Ability Shield'); }
+	suppressingAbility(target?: Pokemon) { return this.activePokemon && this.activePokemon.isActive && this.activePokemon !== target && this.activeMove && this.activeMove.ignoreAbility && !target?.hasItem('Ability Shield'); }
 	setActiveMove(move?: ActiveMove | null, pokemon?: Pokemon | null, target?: Pokemon | null) {
 		this.activeMove = move || null;
 		this.activePokemon = pokemon || null;
@@ -334,7 +347,7 @@ export class Battle {
 		if (!effect && this.effect) effect = this.effect;
 		this.speedSort(actives, (a, b) => b.speed - a.speed);
 		for (const pokemon of actives) { this.runEvent(eventid, pokemon, null, effect, relayVar); }
-		if (eventid === 'Weather' && this.gen >= 7) { this.eachEvent('Update'); }
+		if (eventid === 'Weather') { this.eachEvent('Update'); }
 	}
 	/**
 	 * Runs an event with no source on each effect on the field, in Speed order.
@@ -368,7 +381,7 @@ export class Battle {
 			if ((handler.effectHolder as Pokemon).fainted) { if (!(handler.state?.isSlotCondition)) continue; }
 			// Time Break: pause anything with its own per-turn Residual effect, or a genuine multi-turn duration counter, while it's active
 			// except Timebreak's own field handler. Single-tick bookkeeping volatiles 
-			// (duration: 1, no onResidual of their own — flinch, tripped, slip, magicdust) are exempt
+			// (duration: 1, no onResidual of their own — flinch, tripped, slip) are exempt
 			// those always resolve at the end of the turn they were granted regardless of "narrative" time passing, 
 			// so pausing them would strand a Pokemon mid-flinch for the rest of the battle.
 			const isSingleTickExpiry = handler.state?.duration === 1 && !handler.callback;
@@ -960,7 +973,6 @@ export class Battle {
 						return id === 'terablast' || id === 'terastarstorm';
 					});
 					(p as any).canTeraEmpower =
-						this.gen === 9 &&
 						!!hasEmpowerableMove &&
 						!(p as any).terastallized &&
 						charge >= COST &&
@@ -1186,14 +1198,14 @@ export class Battle {
 					if (activeMove.flags['cantusetwice'] && pokemon.lastMove?.id === moveSlot.id) { pokemon.disableMove(pokemon.lastMove.id); }
 				}
 				// If it was an illusion, it's not any more
-				if (pokemon.getLastAttackedBy() && this.gen >= 7) pokemon.knownType = true;
+				if (pokemon.getLastAttackedBy()) pokemon.knownType = true;
 				for (let i = pokemon.attackedBy.length - 1; i >= 0; i--) {
 					const attack = pokemon.attackedBy[i];
 					if (attack.source.isActive) { attack.thisTurn = false; } 
 					else { pokemon.attackedBy.splice(pokemon.attackedBy.indexOf(attack), 1); }
 				}
-				if (this.gen >= 7 && !pokemon.terastallized) {
-					// In Gen 7, the real type of every Pokemon is visible to all players via the bottom screen while making choices
+				if (!pokemon.terastallized) {
+					// The real type of every Pokemon is visible to all players via the bottom screen while making choices
 					const seenPokemon = pokemon.illusion || pokemon;
 					const realTypeString = seenPokemon.getTypes(true).join('/');
 					if (realTypeString !== seenPokemon.apparentType) {
@@ -1210,21 +1222,19 @@ export class Battle {
 				this.runEvent('TrapPokemon', pokemon, pokemon);
 				if (!pokemon.knownType || this.dex.getImmunity('trapped', pokemon)) { this.runAbilityEventNotify('MaybeTrapPokemon', pokemon, pokemon); }
 				// canceling switches would leak information if a foe might have a trapping ability
-				if (this.gen > 2) {
-					for (const source of pokemon.foes()) {
-						const species = (source.illusion || source).species;
-						if (!species.abilities) continue;
-						for (const abilitySlot in species.abilities) {
-							const abilityName = species.abilities[abilitySlot as keyof Species['abilities']];
-							if (abilityName === source.ability1 || abilityName === source.ability2) { continue; } // pokemon event was already run above so we don't need to run it again.
-							const ruleTable = this.ruleTable;
-							if ((ruleTable.has('+hackmons') || !ruleTable.has('obtainableabilities')) && !this.format.team) { continue; } // hackmons format
-							else if (abilitySlot === 'H' && species.unreleasedHidden) { continue; } // unreleased hidden ability
-							const ability = this.dex.abilities.get(abilityName);
-							if (ruleTable.has('-ability:' + ability.id)) continue;
-							if (pokemon.knownType && !this.dex.getImmunity('trapped', pokemon)) continue;
-							this.singleEvent('FoeMaybeTrapPokemon', ability, {}, pokemon, source);
-						}
+				for (const source of pokemon.foes()) {
+					const species = (source.illusion || source).species;
+					if (!species.abilities) continue;
+					for (const abilitySlot in species.abilities) {
+						const abilityName = species.abilities[abilitySlot as keyof Species['abilities']];
+						if (abilityName === source.ability1 || abilityName === source.ability2) { continue; } // pokemon event was already run above so we don't need to run it again.
+						const ruleTable = this.ruleTable;
+						if ((ruleTable.has('+hackmons') || !ruleTable.has('obtainableabilities')) && !this.format.team) { continue; } // hackmons format
+						else if (abilitySlot === 'H' && species.unreleasedHidden) { continue; } // unreleased hidden ability
+						const ability = this.dex.abilities.get(abilityName);
+						if (ruleTable.has('-ability:' + ability.id)) continue;
+						if (pokemon.knownType && !this.dex.getImmunity('trapped', pokemon)) continue;
+						this.singleEvent('FoeMaybeTrapPokemon', ability, {}, pokemon, source);
 					}
 				}
 				if (pokemon.fainted) continue;
@@ -1299,7 +1309,10 @@ export class Battle {
 				if (!timeStopped) {
 					const megaMonOnField = side.active.find(p => p && !!(p as any).megaEvoOriginalSpecies);
 					const megaMonAnywhere = side.pokemon.find(p => !!(p as any).megaEvoOriginalSpecies);
-					if (megaMonOnField) {
+					if (megaMonOnField?.terastallized) {
+						// Mega Charge is paused (not drained) while its Mega'd Pokemon is also
+						// Terastallized - only Tera Charge drains during that time.
+					} else if (megaMonOnField) {
 						const turnsByLetter: { [k: string]: number } = { X: 5, Y: 5, A: 5, Q: 4, Z: 3 };
 						const letter = ((megaMonOnField as any).megaEvoLetter || 'X') as string;
 						const turns = turnsByLetter[letter] || 5;
@@ -1308,7 +1321,7 @@ export class Battle {
 						if (nextMega < 0) nextMega = 0;
 						s.megaCharge = nextMega;
 						if (nextMega === 0) { this.actions.revertMegaLetter?.(megaMonOnField); }
-					} else if (megaMonAnywhere) {} //do nothing if mega is in the back 
+					} else if (megaMonAnywhere) {} //do nothing if mega is in the back
 					else {
 						let nextMega = Number(s.megaCharge) + 20;
 						if (nextMega > megaMax) nextMega = megaMax;
@@ -1411,6 +1424,11 @@ export class Battle {
 			if (this.rated === 'Rated battle') this.rated = true;
 			this.add('rated', typeof this.rated === 'string' ? this.rated : '');
 		}
+		// Emitted unconditionally (not tucked inside a specific ruleset's onBegin) so it
+		// fires the same way regardless of which rules are active - only gated on the
+		// 'bestof' value-rule actually being present, so ordinary non-set battles stay silent.
+		const bestOf = this.ruleTable.valueRules?.get('bestof');
+		if (bestOf) this.add('gamenum', this.gameNumber, bestOf, this.p1wins, this.p2wins);
 		format.onBegin?.call(this);
 		for (const rule of this.ruleTable.keys()) {
 			if ('+*-!'.includes(rule.charAt(0))) continue;
@@ -1466,8 +1484,6 @@ export class Battle {
 				const jvs = (set && set.jvs) ? set.jvs : {};
 				let total = 0;
 				for (const s of ['hp','atk','def','spa','spd','spe']) total += (jvs[s] || 0);
-				// Gen 1 has no SpD
-				if (this.gen === 1) total -= (jvs['spd'] || 0);
 				return total > 130;
 			});
 			if (limitedJVs === null) { limitedJVs = sideLimitedJVs; } 
@@ -1482,7 +1498,7 @@ export class Battle {
 		}
 		if (!target?.hp) return 0;
 		if (!target.isActive) return false;
-		if (this.gen > 5 && !target.side.foePokemonLeft()) return false;
+		if (!target.side.foePokemonLeft()) return false;
 		boost = this.runEvent('ChangeBoost', target, source, effect, { ...boost });
 		boost = target.getCappedBoost(boost);
 		boost = this.runEvent('TryBoost', target, source, effect, { ...boost });
@@ -1682,6 +1698,58 @@ export class Battle {
 		this.runEvent('Heal', target, source, effect, finalDamage);
 		return finalDamage;
 	}
+	// An ability blocking a hit via its own onTryHit (Sap Sipper, Bulletproof, Soundproof, etc.) has
+	// no real type-chart matchup to report - Pokemon#runImmunity's chain construction is for a
+	// genuine type/flag immunity, not an ability blocking the move outright - so this builds its own
+	// row instead: the move's own triggering type or flag stands in for the usual "attacking type"
+	// (so it gets a real type/flag icon, same as any other row), and the ability's name takes the
+	// "defending type" slot instead of a real type, so the row reads "GRASS vs Sap Sipper" exactly
+	// like a genuine type interaction reads "GRASS vs FIRE".
+	abilityImmuneMessage(target: Pokemon, move: ActiveMove, abilityName: string, trigger: { kind: 'type' | 'flag', label: string }) {
+		const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
+		const targetTypes = target.getTypes();
+		const header = [
+			move.name, move.type, move.type2 || '', move.category, moveFlags.join(','),
+			target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', -99,
+		].join('~');
+		const entry = [
+			trigger.kind, trigger.label, abilityName, 0,
+			`ABILITY_IMMUNE:${abilityName}:${trigger.label}:${trigger.kind}`, '1', '',
+		].join('~');
+		this.add(
+			'-resisted', target, "It doesn't affect [POKEMON]...",
+			`[from] ability:${abilityName}`, '[chain] ' + header + '##' + entry
+		);
+	}
+	// A move whose ignoreImmunity bypasses an ability's own onTryHit block (Sour Extract vs. Sap
+	// Sipper) skips that ability's normal messaging entirely - it just lets the hit through with no
+	// annotation, since the block lives outside the type chart runEffectiveness already builds a
+	// chain for. Stashes a note on the move instead of emitting a message directly here: the
+	// ability's onTryHit fires before getDamage()'s own effectiveness chain is built for this same
+	// hit, so runEffectiveness (Pokemon#runEffectiveness) picks this up and folds it into that
+	// chain as its own row - reusing the exact same MOVE_QUIRK styling Bitter Extract's
+	// resistance-canceling already uses, rather than a second, parallel "bypass" system.
+	registerAbilityImmunityBypass(move: ActiveMove, type: string, abilityName: string) {
+		// The pre-hit event this fires from can run more than once for the same hit (e.g. once per
+		// step that re-checks TryHit), so guard against the same type piling up multiple identical
+		// chain rows instead of tracking down every caller that re-triggers it.
+		const bypasses = ((move as any).abilityImmunityBypasses ??= []) as { type: string, abilityName: string }[];
+		if (!bypasses.some(b => b.type === type && b.abilityName === abilityName)) bypasses.push({ type, abilityName });
+	}
+	// A resistance/weakness an ability or status condition grants against a specific incoming type
+	// (Thick Fat vs. Fire/Ice, Ore Eater... er, Phantom Frost ignoring Fire's Ice-resistance) has no
+	// event of its own the type chart dispatches to - unlike a move's own onEffectiveness, which
+	// Pokemon#runEffectiveness already reads directly. Rather than move the real damage math (still
+	// a plain chainModify in the ability/condition's own onSourceModifyDamage/onSourceModifyAtk/
+	// onSourceModifySpA/onModifyDamage hook - untouched by this) into that event and risk changing
+	// *where* in the multiplication chain it applies, this only stashes a side-channel note for
+	// runEffectiveness to fold into the same chain it already builds, purely for display - same
+	// pattern as registerAbilityImmunityBypass above, generalized to carry a real mod instead of
+	// always implying a full bypass-to-neutral.
+	registerEffectivenessNote(move: ActiveMove, type: string, sourceName: string, mod: number) {
+		const notes = ((move as any).effectivenessNotes ??= []) as { type: string, sourceName: string, mod: number }[];
+		if (!notes.some(n => n.type === type && n.sourceName === sourceName)) notes.push({ type, sourceName, mod });
+	}
 	chain(previousMod: number | number[], nextMod: number | number[]) {
 		// previousMod or nextMod can be either a number or an array [numerator, denominator]
 		if (Array.isArray(previousMod)) { previousMod = this.trunc(previousMod[0] * 4096 / previousMod[1]); } 
@@ -1871,7 +1939,7 @@ export class Battle {
 			if (target?.fainted) {
 				if (this.gameType === 'freeforall') { return target; } // Target is a fainted opponent in a free-for-all battle; attack shouldn't retarget
 				if (target.isAlly(pokemon)) {
-					if (move.target === 'adjacentAllyOrSelf' && this.gen !== 5) { return pokemon; }
+					if (move.target === 'adjacentAllyOrSelf') { return pokemon; }
 					// Target is a fainted ally: attack shouldn't retarget
 					return target;
 				}
@@ -1982,7 +2050,7 @@ export class Battle {
 	}
 	checkWin(faintData?: Battle['faintQueue'][0]) {
 		if (this.sides.every(side => !side.pokemonLeft)) {
-			this.win(faintData && this.gen > 4 ? faintData.target.side : null);
+			this.win(faintData ? faintData.target.side : null);
 			return true;
 		}
 		for (const side of this.sides) {
@@ -2009,8 +2077,8 @@ export class Battle {
 			priority = this.singleEvent('ModifyPriority', move, null, action.pokemon, null, null, priority);
 			priority = this.runEvent('ModifyPriority', action.pokemon, null, move, priority);
 			action.priority = priority + action.fractionalPriority;
-			// In Gen 6, Quick Guard blocks moves with artificially enhanced priority.
-			if (this.gen > 5) action.move.priority = priority;
+			// Quick Guard blocks moves with artificially enhanced priority.
+			action.move.priority = priority;
 		}
 		if (!action.pokemon) { action.speed = 1; } 
 		else { action.speed = action.pokemon.getActionSpeed(); }
@@ -2067,38 +2135,6 @@ export class Battle {
 					};
 					pokemon.moveSlots = pokemon.baseMoveSlots.slice();
 				}
-				const terasever: {[k: string]: string} = { 'Baxcalibur-Mega-Q-Stellar': 'terasever', 'Baxcalibur-Mega-Y-Stellar': 'terasever', };
-					const glaiveRush = pokemon.baseMoves.indexOf('glaiverush');
-					if (glaiveRush >= 0) {
-						const move = this.dex.moves.get(terasever[pokemon.species.name]);
-						pokemon.baseMoveSlots[glaiveRush] = {
-							move: move.name,
-							id: move.id,
-							pp: move.pp,
-							maxpp: move.pp,
-							target: move.target,
-							disabled: false,
-							disabledSource: '',
-							used: false,
-						};
-						pokemon.moveSlots = pokemon.baseMoveSlots.slice();
-					}
-					const teracannon: {[k: string]: string} = { 'Glimmora-Mega-Stellar': 'teracannon', };
-					const meteorbeam = pokemon.baseMoves.indexOf('meteorbeam');
-					if (meteorbeam >= 0) {
-						const move = this.dex.moves.get(teracannon[pokemon.species.name]);
-						pokemon.baseMoveSlots[meteorbeam] = {
-							move: move.name,
-							id: move.id,
-							pp: move.pp,
-							maxpp: move.pp,
-							target: move.target,
-							disabled: false,
-							disabledSource: '',
-							used: false,
-						};
-						pokemon.moveSlots = pokemon.baseMoveSlots.slice();
-					}
 			}
 			this.format.onBattleStart?.call(this);
 			for (const rule of this.ruleTable.keys()) {
@@ -2126,9 +2162,6 @@ export class Battle {
 			if (!action.pokemon.isActive) return false;
 			if (action.pokemon.fainted) return false;
 			this.actions.runMove(action.move, action.pokemon, action.targetLoc, { sourceEffect: action.sourceEffect, originalTarget: action.originalTarget, });
-			break;
-		case 'megaEvo':
-			this.actions.runMegaEvo(action.pokemon);
 			break;
 		case 'megaEvoX':
 			this.actions.runMegaEvoX?.(action.pokemon);
@@ -2630,7 +2663,7 @@ export class Battle {
 	 * There is also overflow that occurs in Gen 8+ that affects moves like Wish / Future Sight
 	 * https://www.smogon.com/forums/threads/10352797
 	 */
-	getOverflowedTurnCount(): number { return this.gen >= 8 ? (this.turn - 1) % 256 : this.turn - 1; }
+	getOverflowedTurnCount(): number { return (this.turn - 1) % 256; }
 	initEffectState(obj: Partial<EffectState>, effectOrder?: number): EffectState {
 		if (!obj.id) obj.id = '';
 		if (effectOrder !== undefined) { obj.effectOrder = effectOrder; } 

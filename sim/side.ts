@@ -76,6 +76,9 @@ export interface PokemonSwitchRequestData {
 	reviving?: boolean;
 	teraType?: string;
 	terastallized?: string;
+	heightmm?: number;
+	weighthg?: number;
+	size?: string;
 }
 export interface PokemonMoveRequestData {
 	moves: { move: string, id: ID, target?: string, disabled?: string | boolean, disabledSource?: string }[];
@@ -520,10 +523,8 @@ export class Side {
 		const terastallize = (event === 'terastallize');
 		if (terastallize && !pokemon.canTerastallize) { return this.emitChoiceError(`Can't move: ${pokemon.name} can't Terastallize.`); }
 		if (terastallize && this.choice.terastallize) { return this.emitChoiceError(`Can't move: You can only Terastallize once per battle.`); }
-		if (terastallize && this.battle.gen !== 9) { return this.emitChoiceError(`Can't move: You can only Terastallize in Gen 9.`); }
 		const isTeraEmpower = teraempower;
 		if (isTeraEmpower) {
-			if (this.battle.gen !== 9) { return this.emitChoiceError(`Can't move: You can only Tera Empower in Gen 9.`); }
 			if (moveid !== 'terablast' && moveid !== 'terastarstorm') { return this.emitChoiceError(`Can't move: Only Tera Blast and Tera Starstorm can be Tera Empowered.`); }
 			if (pokemon.terastallized) { return this.emitChoiceError(`Can't move: ${pokemon.name} is already Terastallized.`); }
 			const sideAny = pokemon.side as any;
@@ -560,14 +561,12 @@ export class Side {
 			updated = true;
 		}
 		if (pokemon.maybeDisabled && this.battle.gameType !== 'singles') {
-			if (this.battle.gen >= 4) {
-				pokemon.maybeDisabled = false;
-				delete req.maybeDisabled;
-				updated = true;
-			}
+			pokemon.maybeDisabled = false;
+			delete req.maybeDisabled;
+			updated = true;
 			for (const m of req.moves) {
 				const disabled = pokemon.getMoveData(m.id)?.disabled;
-				if (disabled && (this.battle.gen >= 4 || this.battle.actions.targetTypeChoices(m.target!))) {
+				if (disabled) {
 					m.disabled = true;
 					updated = true;
 				}
@@ -789,7 +788,7 @@ export class Side {
 				const original = data;
 				const error = () => this.emitChoiceError(`Conflicting arguments for "move": ${original}`);
 				let targetLoc: number | undefined;
-				let event: 'mega' | 'megax' | 'megay' | 'megaz' | 'megaa' | 'megaq' | 'ultra' | 'terastallize' | '' = '';
+				let event: 'megax' | 'megay' | 'megaz' | 'megaa' | 'megaq' | 'ultra' | 'terastallize' | '' = '';
 				let teraempower = false;
 				while (true) {
 					// If data ends with a number, treat it as a target location.

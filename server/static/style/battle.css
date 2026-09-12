@@ -371,7 +371,8 @@ License: GPLv2
 .battleteambar {
 	position: relative;
 	width: 640px;
-	height: 64px;
+	min-height: 64px;
+	height: auto;
 	background: linear-gradient(to bottom, rgba(0,0,0,0.7), rgba(0,0,0,0.5));
 	border-bottom: 2px solid rgba(100,100,100,0.8);
 	display: flex;
@@ -392,9 +393,35 @@ License: GPLv2
 	min-height: 24px;
 	align-items: center;
 }
+/* Temporary placement - deliberately left overlapping the item pool for now; will be
+   repositioned once the Best-of-set feature is otherwise functional. */
+.battleteambar-gamecenter {
+	position: absolute;
+	left: 50%;
+	top: 2px;
+	transform: translateX(-50%);
+	text-align: center;
+	color: #fff;
+	text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+	pointer-events: none;
+	z-index: 3;
+	white-space: nowrap;
+}
+.battleteambar-gamecenter-game {
+	font-weight: bold;
+	font-size: 13px;
+}
+.battleteambar-gamecenter-bestof {
+	font-size: 10px;
+	opacity: 0.85;
+}
+.battleteambar-gamecenter-alive {
+	font-size: 12px;
+	margin-top: 2px;
+	font-weight: bold;
+}
 .battleteambar-p1 {
 	display: flex;
-	gap: 2px;
 	flex-direction: row;
 	align-items: center;
 	flex-wrap: wrap;
@@ -403,7 +430,6 @@ License: GPLv2
 }
 .battleteambar-p2 {
 	display: flex;
-	gap: 2px;
 	flex-direction: row;
 	align-items: center;
 	flex-wrap: wrap;
@@ -416,7 +442,7 @@ License: GPLv2
 	height: 30px;
 	display: inline-block;
 	padding: 0;
-	margin: 0;
+	margin: 0 -2px 0 0;
 	line-height: 30px;
 	position: relative;
 }
@@ -432,6 +458,13 @@ License: GPLv2
 	transform-origin: top right;
 	z-index: 2;
 	pointer-events: none;
+}
+.battleteambar-sprite .teraicon {
+	top: auto;
+	right: auto;
+	bottom: -2px;
+	left: -2px;
+	transform-origin: bottom left;
 }
 .battleteambar-sprite .itemicon.itemicon-unknown {
 	border-radius: 2px;
@@ -559,9 +592,6 @@ License: GPLv2
 	margin: 24px 0 0 115px;
 	font-size: 12pt;
 }
-.terrainbox em {
-	margin-top: 44px;
-}
 .weather em small {
 	font-style: normal;
 }
@@ -620,10 +650,93 @@ License: GPLv2
 .psychicterrainweather {
 	background: #eeaab7 url(../fx/weather-psychicterrain.png) no-repeat scroll left top;
 	color: #551135;
+	/* Regular Psychic Terrain runs desaturated; boosting it (see .terrainboosted below)
+	   brings it back up to full saturation, so the boost reads as the terrain itself
+	   thickening rather than just an unrelated particle effect on top. Transitioned so
+	   the boost doesn't just cut between the two looks. */
+	filter: saturate(70%);
+	transition: filter 0.6s ease;
+}
+.psychicterrainweather.terrainboosted {
+	filter: saturate(100%);
 }
 .toxicterrainweather {
 	background: #c5aaee url(../fx/weather-toxicterrain.png) no-repeat scroll left top;
 	color: #441155;
+}
+.psychicwisps {
+	position: absolute;
+	top: 0; left: 0; right: 0; bottom: 0;
+	overflow: hidden;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.6s ease;
+}
+.psychicwisps.active, .psychicwisps.weak { opacity: 1; }
+.psychicwisps .wisp {
+	/* left/bottom/width/height/animation-duration/animation-delay are randomized per
+	   wisp in JS (see randomizePsychicWisps in battle-animations.ts) so the pattern
+	   isn't identical every time the effect triggers, and so wisps spawn from points
+	   spread across the whole floor instead of a handful of fixed spots. */
+	position: absolute;
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(255,100,180,0.63) 0%, rgba(255,100,180,0.35) 55%, rgba(255,100,180,0) 75%);
+	opacity: 0;
+	animation-name: psychic-wisp-rise;
+	animation-timing-function: ease-in;
+	animation-iteration-count: infinite;
+}
+/* Regular (non-boosted) Psychic Terrain gets a fainter, sparser version: 85% the
+   opacity, 2/3 the particles (every 3rd wisp hidden, keeping two of every three). */
+.psychicwisps.weak .wisp {
+	background: radial-gradient(circle, rgba(255,100,180,0.54) 0%, rgba(255,100,180,0.30) 55%, rgba(255,100,180,0) 75%);
+	animation-name: psychic-wisp-rise-weak;
+}
+.psychicwisps.weak .wisp:nth-child(3n) { display: none; }
+@keyframes psychic-wisp-rise {
+	0%   { transform: translate(0, 0) scale(0.8); opacity: 0; }
+	12%  { opacity: 0.86; }
+	80%  { opacity: 0.57; }
+	100% { transform: translate(0, -320px) scale(1.15); opacity: 0; }
+}
+@keyframes psychic-wisp-rise-weak {
+	0%   { transform: translate(0, 0) scale(0.8); opacity: 0; }
+	12%  { opacity: 0.73; }
+	80%  { opacity: 0.48; }
+	100% { transform: translate(0, -320px) scale(1.15); opacity: 0; }
+}
+.mistywisps {
+	position: absolute;
+	top: 0; left: 0; right: 0; bottom: 0;
+	overflow: hidden;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.6s ease;
+}
+.mistywisps.active { opacity: 1; }
+.mistywisps .cloud {
+	/* left/bottom/width/height/animation-duration/animation-delay/--dx are randomized per
+	   cloud in JS (see randomizeMistyWisps in battle-animations.ts). Colored to match
+	   .mistyterrainweather's own background (#EEAACC) rather than a separate FX color, and
+	   given an irregular border-radius plus a slight blur (instead of psychic wisps' crisp
+	   circle) so they read as soft gas clouds drifting across the floor rather than rising
+	   light wisps. Only a subset of the pool is .shown at once - see updateMistyParticleCount. */
+	display: none;
+	position: absolute;
+	border-radius: 50% 40% 60% 50% / 40% 50% 50% 60%;
+	background: radial-gradient(circle, rgba(238,170,204,0.55) 0%, rgba(238,170,204,0.32) 50%, rgba(238,170,204,0) 75%);
+	filter: blur(2px);
+	opacity: 0;
+	animation-name: misty-cloud-drift;
+	animation-timing-function: ease-in-out;
+	animation-iteration-count: infinite;
+}
+.mistywisps .cloud.shown { display: block; }
+@keyframes misty-cloud-drift {
+	0%   { transform: translate(0, 0) scale(0.8); opacity: 0; }
+	15%  { opacity: 0.7; }
+	80%  { opacity: 0.45; }
+	100% { transform: translate(var(--dx, 0px), -60px) scale(1.25); opacity: 0; }
 }
 .gravityweather {
 	background: #DDAAEE url(../fx/weather-gravity.png) no-repeat scroll left top;
@@ -639,6 +752,18 @@ License: GPLv2
 }
 .wonderroomweather {
 	background: #DDAAEE url(../fx/weather-wonderroom.png) no-repeat scroll left top;
+	color: #661155;
+}
+.escaperoomweather {
+	background: #DDAAEE url(../fx/weather-escaperoom.png) no-repeat scroll left top;
+	color: #661155;
+}
+.inverseroomweather {
+	background: #DDAAEE url(../fx/weather-inverseroom.png) no-repeat scroll left top;
+	color: #661155;
+}
+.rageroomweather {
+	background: #DDAAEE url(../fx/weather-rageroom.png) no-repeat scroll left top;
 	color: #661155;
 }
 .battle .result {
@@ -724,6 +849,89 @@ License: GPLv2
 	display: none;
 	position: absolute;
 }
+/* Magic Dust / Silver Dust: a handful of the same wisp.png FX sprite real move animations use
+   (quiverdance, topsyturvy, etc. in battle-animations-moves.ts), recolored and set drifting
+   and fading on an infinite loop instead of playing once - built at runtime in
+   addSideCondition() (battle-animations.ts) since the image URL needs Dex.fxPrefix. Sticks
+   with the side condition's own lifecycle (addSideCondition/removeSideCondition) like every
+   other sidecondition-* effect - no separate start/end animation needed. */
+.sidecondition-dust {
+	pointer-events: none;
+	overflow: visible;
+}
+.dustwisp {
+	position: absolute;
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: contain;
+	opacity: 0;
+	animation-name: dust-wisp-drift;
+	animation-iteration-count: infinite;
+	animation-timing-function: ease-in-out;
+}
+/* The large, faint "body" wisps forming the diffuse main cloud - same drift, much lower peak
+   opacity and a slower cycle so they read as soft background haze behind the more visible
+   concentration wisps rather than competing with them. */
+.dustwisp-body {
+	animation-name: dust-wisp-body-drift;
+}
+/* Flatten wisp.png to a silhouette then retint it, the same trick .toxicthread already uses -
+   works regardless of the source image's own colors. */
+.sidecondition-magicdust .dustwisp {
+	filter: brightness(0) saturate(100%) invert(64%) sepia(89%) saturate(3207%) hue-rotate(299deg) brightness(101%) contrast(101%);
+}
+.sidecondition-silverdust .dustwisp {
+	/* Same hue as the Bug-type icon (#A8B820), per the type-color map in battle-tooltips.ts. */
+	filter: brightness(0) saturate(100%) invert(69%) sepia(23%) saturate(1146%) hue-rotate(20deg) brightness(93%) contrast(87%);
+}
+/* Sky Attack's "glowing" charge effect (PokemonSprite#addEffect in battle-animations.ts) - the
+   same wisp/glint particles as Magic Dust/Silver Dust above, but scoped to a single Pokemon
+   instead of a whole side, with no large body-wisp haze, and sky-blue instead of pink/yellow. */
+.pokemoneffect-skyattack {
+	pointer-events: none;
+	overflow: visible;
+}
+.pokemoneffect-skyattack .dustwisp {
+	/* Same silhouette-then-retint trick as the dust filters above, tuned for a sky blue. */
+	filter: brightness(0) saturate(100%) invert(75%) sepia(58%) saturate(1000%) hue-rotate(175deg) brightness(101%) contrast(101%);
+}
+.pokemoneffect-skyattack .dustglint {
+	background: #4FC3F7;
+	box-shadow: 0 0 6px 2px rgba(79,195,247,0.95);
+}
+/* --dx/--dy are set per-wisp inline (see addSideCondition in battle-animations.ts) so each
+   particle drifts its own randomized direction instead of every wisp rising in lockstep;
+   the fallback here only applies if a wisp is ever created without them. */
+@keyframes dust-wisp-drift {
+	0%   { transform: translate(0, 0) scale(0.7); opacity: 0; }
+	20%  { opacity: 0.75; }
+	80%  { opacity: 0.55; }
+	100% { transform: translate(var(--dx, 0px), var(--dy, -22px)) scale(1.05); opacity: 0; }
+}
+@keyframes dust-wisp-body-drift {
+	0%   { transform: translate(0, 0) scale(0.85); opacity: 0; }
+	25%  { opacity: 0.22; }
+	75%  { opacity: 0.16; }
+	100% { transform: translate(var(--dx, 0px), var(--dy, -14px)) scale(1.1); opacity: 0; }
+}
+/* Small bright glint dots layered over the wisps on both conditions - light catching the
+   dust, like diamond dust. A sharper flash than a smooth twinkle (holds near-zero longer,
+   then flares) so it reads as a glint rather than a slow pulse. */
+.dustglint {
+	position: absolute;
+	border-radius: 50%;
+	background: #ffffff;
+	box-shadow: 0 0 6px 2px rgba(255,255,255,0.95);
+	opacity: 0;
+	animation-name: dust-glint-flash;
+	animation-iteration-count: infinite;
+	animation-timing-function: ease-out;
+}
+@keyframes dust-glint-flash {
+	0%, 70%, 100% { opacity: 0; transform: scale(0.3); }
+	85% { opacity: 1; transform: scale(1.15); }
+	92% { opacity: 0.6; transform: scale(0.9); }
+}
 .turnstatus-protect {
 	background: #DD88DD;
 	border: 1px solid #AA66AA;
@@ -733,6 +941,12 @@ License: GPLv2
 .turnstatus-guard {
 	background: #FFAA55;
 	border: 1px solid #CC7722;
+	display: none;
+	position: absolute;
+}
+.turnstatus-mirrorshield {
+	background: #55f4ff;
+	border: 1px solid #22c1cc;
 	display: none;
 	position: absolute;
 }
@@ -964,9 +1178,103 @@ License: GPLv2
 #tooltipwrapper .tooltip p.tooltip-section {
 	border-top: 1px solid #888888;
 }
+#tooltipwrapper .tooltip p.tooltip-matchup-row {
+	padding: 0 4px;
+	margin: 0 0 1px;
+}
+#tooltipwrapper .tooltip p.tooltip-matchup-header {
+	padding: 0 4px;
+	margin: 2px 0 0;
+}
+#tooltipwrapper .tooltip .tooltip-matchup-icons {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 2px;
+}
+#tooltipwrapper .tooltip .tooltip-matchup-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	/* Only matters where this sits inline in running text (the movetag flag explanations) - a
+	   flex container's default baseline sits too high against surrounding text, reading as
+	   floating above it instead of sitting on the line. Has no effect on the other usages, which
+	   are inside flex row containers of their own (vertical-align is ignored on flex items). */
+	vertical-align: middle;
+}
+#tooltipwrapper .tooltip .tooltip-matchup-icon.type img {
+	width: 32px;
+	height: 14px;
+}
+#tooltipwrapper .tooltip .tooltip-matchup-icon.flag img {
+	width: 64px;
+	height: 16px;
+}
+/* Move tooltip header's flag icons: a compact 2-wide grid (mirroring the teambuilder's
+   move-grid-flags) anchored to the top-right corner of the (position:relative) <h2> and taken
+   out of flow, so it never adds height on its own. Each row after the first is also shifted
+   horizontally from the one above it (in addition to being pulled closer vertically) - since
+   these flag icons are quite wide relative to their height, that horizontal stagger is what lets
+   the rows sit closer together without directly overlapping pixels. */
+#tooltipwrapper .tooltip .movetooltip-flaggrid {
+	position: absolute;
+	top: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+}
+#tooltipwrapper .tooltip .movetooltip-flagrow {
+	display: flex;
+	gap: 2px;
+}
+#tooltipwrapper .tooltip .movetooltip-flagrow + .movetooltip-flagrow {
+	margin-top: -6px;
+	margin-right: 32px;
+}
+#tooltipwrapper .tooltip-itemcard .item-grid-name {
+	font-size: 15px;
+}
+#tooltipwrapper .tooltip-itemcard .item-grid-desc {
+	font-size: 12px;
+}
+#tooltipwrapper .tooltip-itemcard .itemclasschip {
+	font-size: 9px;
+}
 #tooltipwrapper .tooltip .textaligned-typeicons img {
 	vertical-align: text-bottom;
 }
+/* Custom hover popover for small in-tooltip info icons - native title= tooltips don't reliably
+   show up nested this deep in a positioned overlay, and everything else here is custom-rendered
+   anyway, so this stays consistent with that instead of depending on OS tooltip timing. Only
+   works while the parent tooltip is locked (held open), same as #tooltipwrapper.tooltip-locked
+   above - pointer-events are off by default so hovering can't interfere with the normal
+   hover-to-follow-mouse tooltip behavior. */
+#tooltipwrapper .info-hover { position: relative; display: inline-block; cursor: help; }
+#tooltipwrapper .info-hover::after {
+	content: attr(data-tooltip-text);
+	position: absolute;
+	bottom: 130%;
+	left: 50%;
+	transform: translateX(-50%);
+	width: 200px;
+	max-width: 60vw;
+	padding: 6px 8px;
+	background: #222222;
+	color: #ffffff;
+	font-size: 11px;
+	line-height: 1.35;
+	font-weight: normal;
+	border-radius: 4px;
+	white-space: normal;
+	text-align: left;
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 0.15s ease;
+	pointer-events: none;
+	z-index: 20;
+}
+#tooltipwrapper .info-hover:hover::after { opacity: 1; visibility: visible; }
 #tooltipwrapper.tooltip-locked {
 	pointer-events: auto;
 }

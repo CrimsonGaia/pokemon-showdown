@@ -132,8 +132,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
 		secondary: { chance: 20, status: 'bubbleblight', },
-		desc: "SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "",
+		desc: "20% chance to inflict Bubbleblight on target; SWEEP: If target's selected move has lower priority than this move, Trip them",
+		shortDesc: "20% Bubbleblight; SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "normal",
 	},
 	armthrust: {
@@ -217,8 +217,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onModifyAtk(atk, pokemon) { if (this.effectState.allyAttack) { return this.effectState.allyAttack; } },
 		},
 		secondary: null,
-		desc: "If Ally is a Bug type, user their Attack stat in damage calc",
-		shortDesc: "If Ally is a Bug type, user their Attack stat in damage calc",
+		desc: "If Ally is a Bug type, uses their Attack stat in damage calc",
+		shortDesc: "If Ally is a Bug type, uses their Attack stat in damage calc",
 		target: "normal",
 	},
 	avalanche: {
@@ -260,7 +260,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		secondary: null,
 		desc: "-3 priority. Under Snow, 90BP and becomes a spread move. If damaged earlier in the turn, 2x power and +2 Crit Ratio. SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "-3 priority. Under Snow, 90BP and becomes a spread move. If damaged earlier in the turn, 2x power and +2 Crit Ratio",
+		shortDesc: "-3 priority. Under Snow, 90BP and becomes a spread move. If damaged earlier in the turn, 2x power and +2 Crit Ratio; SWEEP: If target's selected move has lower priority than this move, Trip them",
         target: "normal",
 	},
 	axekick: {
@@ -329,6 +329,14 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { beam: 1, bullet: 1, protect: 1, failmefirst: 1, nosleeptalk: 1, noassist: 1, failcopycat: 1, failinstruct: 1, nosketch: 1, },
 		priorityChargeCallback(pokemon) { pokemon.addVolatile('beakblast'); },
+		// Unlike Focus Punch/Shell Trap, Beak Blast had no gate at all tying its execution to the
+		// volatile - nothing stopped it from firing even if something (Mega Punch) interrupted it.
+		beforeMoveCallback(pokemon) {
+			if (pokemon.volatiles['beakblast']?.interrupted) {
+				this.add('cant', pokemon, 'Beak Blast', 'Beak Blast');
+				return true;
+			}
+		},
 		condition: {
 			duration: 1,
 			onStart(pokemon) { this.add('-singleturn', pokemon, 'move: Beak Blast'); },
@@ -726,7 +734,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 8 : 16)), source, source, this.dex.conditions.get('Brave Bird')); },
 		recoil: [33, 100],
 		secondary: null,
-		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
+		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
 		shortDesc: "1/3 recoil; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
 		target: "any",
 	},
@@ -755,7 +763,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
 		desc: "100% chance to lower target's Attack [-1 stage]; SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "-1 Attack: Target",
+		shortDesc: "-1 Attack: Target; SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "allAdjacentFoes",
 	},
 	brickbreak: {
@@ -1277,9 +1285,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			chance: 50,
 			boosts: {def: 2},
 		},
-		secondary: { chance: 100, volatileStatus: 'magicdust', },
-		desc: "50% chance to boost user's Defense [+2 stages]. Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain 2 turns.; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "50% +2 DEF: User. Applies Magic Dust",
+		secondary: { chance: 100, sideCondition: 'magicdust', },
+		desc: "50% chance to boost user's Defense [+2 stages]. Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns, every turn Magic Dust is active; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "50% +2 DEF: User. Applies Magic Dust; MAGIC",
 		target: "allAdjacentFoes",
 	},
 	dig: {
@@ -1388,7 +1396,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 4 : 8)), source, source, this.dex.conditions.get('Double Edge')); },
 		recoil: [33, 100],
 		secondary: null,
-		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
+		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
 		shortDesc: "1/3 recoil; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
@@ -1512,8 +1520,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		   { chance: 20, status: 'dragonblight', },
 		   { chance: 10, self: { status: 'dragonblight' }, },
 	   ],
-		desc: "20% chance to inflict Dragonblight on target. 5% chance to inflict Dragonblight on user; PIERCE: Breaks through protection effects, dealing 1/3 the usual damage",
-		shortDesc: "20% Dragonblight, 5% self-inflict Dragonblight; PIERCE: Breaks through protection effects, dealing 1/3 the usual damage",
+		desc: "Destroys screens (Reflect, Light Screen, Aurora Veil) before attacking. 20% chance to inflict Dragonblight on target. 10% chance to inflict Dragonblight on user; PIERCE: Breaks through protection effects, dealing 1/3 the usual damage",
+		shortDesc: "Breaks screens. 20% Dragonblight, 10% self-inflict Dragonblight; PIERCE: Breaks through protection effects, dealing 1/3 the usual damage",
 		target: "normal",
 	},
 	dragondarts: {
@@ -1600,7 +1608,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
 		desc: "-6 priority. Forces target to switch out. SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "-6 priority. Phases target out",
+		shortDesc: "-6 priority. Phases target out; SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "normal",
 	},
 	drainpunch: {
@@ -1712,7 +1720,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
 		desc: "SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "",
+		shortDesc: "SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "allAdjacent",
 	},
 	endeavor: {
@@ -1759,8 +1767,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 3,
 		flags: { protect: 1, mirror: 1, punch: 1, metronome: 1 },
 		secondary: null,
-		desc: "",
-		shortDesc: "",
+		desc: "No additional effect.",
+		shortDesc: "No additional effect.",
 		target: "normal"
 	},
 	extremespeed: {
@@ -1777,8 +1785,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		hasCrashDamage: true,
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 4 : 8)), source, source, this.dex.conditions.get('Extreme Speed')); },
 		secondary: null,
-		desc: "+2 priority; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
-		shortDesc: "+2 priority; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
+		desc: "+3 priority; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
+		shortDesc: "+3 priority; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
 	facade: {
@@ -1815,8 +1823,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		secondary: { chance: 100, volatileStatus: 'flinch', },
-		desc: "+3 priority. 100% chance to Flinch target. Can only be used on the first turn user is on the field",
-		shortDesc: "+3 priority. 100% Flinch. First turn only",
+		desc: "+2 priority. 100% chance to Flinch target. Can only be used on the first turn user is on the field",
+		shortDesc: "+2 priority. 100% Flinch. First turn only",
 		target: "normal",
 	},
 	falsesurrender: {
@@ -1958,7 +1966,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
 		desc: "Uses user's Special Attack. 50% chance to lower target's Defense [-1 stage]. 10% chance to Burn. SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "Uses Sp. Atk. 50% Def -1: Target, 10% Burn",
+		shortDesc: "Uses Sp. Atk. 50% Def -1: Target, 10% Burn; SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "allAdjacentFoes",
 	},
 	firepunch: {
@@ -2079,7 +2087,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 5 : 10)), source, source, this.dex.conditions.get('Flare Blitz')); },
 		recoil: [33, 100],
 		secondary: { chance: 10, status: 'brn', },
-		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]. 10% chance to Burn; CRASH: User takes 1/10HP as damage when this move misses or is blocked",
+		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]. 10% chance to Burn; CRASH: User takes 1/10HP as damage when this move misses or is blocked",
 		shortDesc: "1/3 recoil. 10% Burn; CRASH: User takes 1/10HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
@@ -2171,8 +2179,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		weaponDamage: 0,
 		weaponDamageOnProtect: false,
 		secondary: null,
-		desc: "Always results in a critical hit",
-		shortDesc: "Always crits",
+		desc: "Always results in a critical hit; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Always crits; MAGIC: Ignores Tera, reduced STAB, type immunities become resistances (neutral w/ Magic Dust)",
 		target: "normal",
 	},
 	fly: {
@@ -2289,8 +2297,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { contact: 1, magic: 1, protect: 1, mirror: 1, metronome: 1 },
 		overrideOffensivePokemon: 'target',
 		secondary: null,
-		desc: "Uses target's Attack stat instead of user's; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "Uses target's Attack stat instead of user's",
+		desc: "Uses target's Attack stat instead of user's; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Uses target's Attack stat instead of user's; MAGIC",
 		target: "normal",
 	},
 	freezeshock: {
@@ -2698,7 +2706,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 4 : 8)), source, source, this.dex.conditions.get('Head Charge')); },
 		recoil: [1, 4],
 		secondary: null,
-		desc: "User takes 1/4 recoil damage  [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
+		desc: "User takes 1/4 recoil damage  [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
 		shortDesc: "1/4 recoil; CRASH: User takes 1/8HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
@@ -2736,7 +2744,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 6 : 12)), source, source, this.dex.conditions.get('Head Smash')); },
 		recoil: [1, 2],
 		secondary: null,
-		desc: "User takes 1/2 recoil damage [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
+		desc: "User takes 1/2 recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		shortDesc: "1/2 recoil; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
@@ -3201,8 +3209,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			const wasHit = pokemon.attackedBy.some(p => p.damage > 0 && p.thisTurn);
 			if (wasHit) { pokemon.addVolatile('spent'); }
 		},
-		desc: "if user was not hit this turn: 1.5x Power. If user was hit this turn: until user's next action, they are Spent: they take 2x incoming damage, and moves that target them are perfectly accurate; CRASH: User takes 1/10HP as damage when this move misses or is blocked; PIERCE: Breaks through protection effects, dealing 1/2 the usual damage",
-		shortDesc: "1.5x power if not hit this turn. Spent if hit this turn; CRASH: User takes 1/10HP as damage when this move misses or is blocked; PIERCE: Breaks through protection effects, dealing 1/2 the usual damage",
+		desc: "if user was not hit this turn: 1.5x Power. If user was hit this turn: until user's next action, they are Spent: they take 2x incoming damage, and moves that target them are perfectly accurate; CRASH: User takes 1/6HP as damage when this move misses or is blocked; PIERCE: Breaks through protection effects, dealing 1/4 the usual damage",
+		shortDesc: "1.5x power if not hit this turn. Self inflicts Spent if hit this turn; CRASH: User takes 1/6HP as damage when this move misses or is blocked; PIERCE: Breaks through protection effects, dealing 1/4 the usual damage",
 		target: "normal",
 	},
 	knockoff: {
@@ -3465,8 +3473,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			const userMovePriority = move.priority || 0;
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
-		desc: "-1 priority. Lowers target's Speed [-1 stage]",
-		shortDesc: "-1 priority. -1 Speed: Targets",
+		desc: "-1 priority. Lowers target's Speed [-1 stage]; SWEEP: If target's selected move has lower priority than this move, Trip them",
+		shortDesc: "-1 priority. -1 Speed: Targets; SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "allAdjacentFoes",
 	},
 	lunge: {
@@ -3514,13 +3522,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { crash: 1, magic: 1, protect: 1, failencore: 1, failmefirst: 1, nosleeptalk: 1, noassist: 1, failcopycat: 1, failmimic: 1, nosketch: 1, },
 		hasCrashDamage: true,
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 8 : 16)), source, source, this.dex.conditions.get('Magical Torque')); },
-		secondary: null,
-		onHit(target, source, move) {
-			target.addVolatile('allure', source, move);
-			target.addVolatile('magicdust', source, move);
-		},
-		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain 2 turns. Allures target, Confusing them if they have been stat boosted earlier in the turn, or if they boost their stats later in the turn; CRASH: User takes 1/16HP as damage when this move misses or is blocked; MAGIC: Ignores Tera [on both sides] ; Target's Type based immunities become resistances",
-		shortDesc: "Applies Magic Dust, and Allures target; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
+		secondaries: [
+			{ chance: 100, volatileStatus: 'allured', },
+			{ chance: 100, sideCondition: 'magicdust', }
+		],
+		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns, every turn Magic Dust is active. Allures target, Confusing them if they have been stat boosted earlier in the turn, or if they boost their stats later in the turn; CRASH: User takes 1/16HP as damage when this move misses or is blocked; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Applies Magic Dust, and Allures target; CRASH: User takes 1/16HP as damage when this move misses or is blocked; MAGIC",
 		target: "normal",
 	},
 	megahorn: {
@@ -3572,13 +3579,44 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		desc: "If target is charging a move, cancel the charge, and Confuse them",
 		shortDesc: "If target is charging a move, cancel the charge, and Confuse them",
 		target: "normal",
-		onHit(target, source, move) 
-			{ if (target.volatiles['twoturnmove']) {
-				target.addVolatile('confusion');
+		onHit(target, source, move) {
+			// Focus Energy's volatile makes its user's charge moves un-interruptible - it can't veto
+			// this through the normal event system (see Pokemon#isChargeProtected, sim/pokemon.ts,
+			// for why), so this move has to check it directly before running any of its own
+			// interrupt logic below. The hit's normal damage still applies either way - only the
+			// bonus confuse-and-cancel is what Focus Energy is meant to block.
+			if (target.isChargeProtected()) return;
+			// Classic two-turn charge moves (Solar Beam, Fly, Dig, Sky Drop, Hold Down, etc.) all
+			// funnel through the shared 'twoturnmove' volatile.
+			if (target.volatiles['twoturnmove']) {
 				target.removeVolatile('twoturnmove');
+				target.addVolatile('confusion');
 				this.add('-message', `${target.name}'s focus was broken!`);
-	   		}
-	   },
+			// Sky Attack was reworked in this fork into its own priority-charge volatile instead
+			// of 'twoturnmove' - normally only Curse or a Dark/Draining/Shadow move stops it.
+			} else if (target.volatiles['skyattack']) {
+				target.removeVolatile('skyattack');
+				target.addVolatile('confusion');
+				this.add('-message', `${target.name}'s focus was broken!`);
+			// Focus Punch already fails from any damaging hit via its own condition - what it's
+			// missing is Mega Punch's confusion bonus. This sets the same 'lostFocus' flag that
+			// hit would set (rather than removing the volatile), since Focus Punch's own
+			// beforeMoveCallback specifically checks for that flag on the still-existing volatile
+			// to show its "cant" message - deleting the volatile outright would skip that.
+			} else if (target.volatiles['focuspunch']) {
+				target.volatiles['focuspunch'].lostFocus = true;
+				target.addVolatile('confusion');
+				this.add('-message', `${target.name}'s focus was broken!`);
+			// Beak Blast wants to be hit (that's what triggers its burn-the-attacker retaliation),
+			// but a hit can still spoil the attack itself - sets the flag its own beforeMoveCallback
+			// checks (added alongside this fix) rather than removing the volatile, since removing
+			// it would just make that check see "no volatile" and let Beak Blast fire anyway.
+			} else if (target.volatiles['beakblast']) {
+				target.volatiles['beakblast'].interrupted = true;
+				target.addVolatile('confusion');
+				this.add('-message', `${target.name}'s focus was broken!`);
+			}
+		},
 	},
 	metalburst: {
 		num: 368,
@@ -3670,7 +3708,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onAfterHit(target, pokemon, move) {
 			if (!move.hasSheerForce) {
 				if (pokemon.hp && pokemon.removeVolatile('leechseed')) { this.add('-end', pokemon, 'Leech Seed', '[from] move: Mortal Spin', `[of] ${pokemon}`); }
-				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops'];
+				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops', 'toxicthread'];
 				for (const condition of sideConditions) { if (pokemon.hp && pokemon.side.removeSideCondition(condition)) { this.add('-sideend', pokemon.side, this.dex.conditions.get(condition).name, '[from] move: Mortal Spin', `[of] ${pokemon}`); } }
 				if (pokemon.hp && pokemon.volatiles['partiallytrapped']) { pokemon.removeVolatile('partiallytrapped'); }
 			}
@@ -3678,7 +3716,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onAfterSubDamage(damage, target, pokemon, move) {
 			if (!move.hasSheerForce) {
 				if (pokemon.hp && pokemon.removeVolatile('leechseed')) { this.add('-end', pokemon, 'Leech Seed', '[from] move: Mortal Spin', `[of] ${pokemon}`); }
-				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops'];
+				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops', 'toxicthread'];
 				for (const condition of sideConditions) { if (pokemon.hp && pokemon.side.removeSideCondition(condition)) { this.add('-sideend', pokemon.side, this.dex.conditions.get(condition).name, '[from] move: Mortal Spin', `[of] ${pokemon}`); } }
 				if (pokemon.hp && pokemon.volatiles['partiallytrapped']) { pokemon.removeVolatile('partiallytrapped'); }
 			}
@@ -3736,14 +3774,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			noCopy: true,
 			onStart(pokemon) {
 				this.effectState.count = 1;
-				this.add('-start', pokemon, 'Needles');
-				this.add('-message', `Needles were left in ${pokemon.name}`);
+				this.add('-start', pokemon, 'move: Needle Arm');
 			},
 			onRestart(pokemon) {
 				if ((this.effectState.count || 1) < 2) {
 					this.effectState.count++;
-					this.add('-start', pokemon, 'Needles', '[stack]', this.effectState.count);
-					this.add('-message', `Needles were left in ${pokemon.name}`);
+					this.add('-start', pokemon, 'move: Needle Arm', '[stack]', this.effectState.count);
 				}
 			},
 			onResidualOrder: 13,
@@ -3751,7 +3787,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				const stacks = this.effectState.count || 1;
 				this.damage(pokemon.baseMaxhp / (stacks === 2 ? 5 : 10));
 			},
-			onEnd(pokemon) { this.add('-end', pokemon, 'Needles'); },
+			onEnd(pokemon) { this.add('-end', pokemon, 'move: Needle Arm'); },
 		},
 		desc: "Leaves needles in the target, dealing 1/10 HP each turn. Stacks up to 2 times; PIERCE: Breaks through protection effects, dealing 1/5 the usual damage",
 		shortDesc: "Deals 1/10 HP each turn; stacks up to 2 times; PIERCE: Breaks through protection effects, dealing 1/5 the usual damage",
@@ -3907,8 +3943,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { contact: 1, magic: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
-		desc: "Doubles power if user moves after target, or they switch out; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "2x power if user moves after target",
+		desc: "Doubles power if user moves after target, or they switch out; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "2x power if user moves after target, or they switch out; MAGIC",
 		target: "normal",
 	},
 	payday: {
@@ -4018,9 +4054,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		critRatio: 1,
 		flags: { contact: 1, magic: 1, wing: 1, protect: 1, mirror: 1, metronome: 1 },
-		secondary: { chance: 100, volatileStatus: 'magicdust', },
-		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain 2 turns; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "Applies Magic Dust to target",
+		secondary: { chance: 50, sideCondition: 'magicdust', },
+		desc: "50% chance to apply Magic Dust to target's side, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns, every turn Magic Dust is active; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "50% Magic Dust to target side; MAGIC",
 		target: "normal",
 	},
 	playrough: {
@@ -4078,8 +4114,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1, bite: 1 },
 		secondary: { chance: 50, status: 'tox', },
-		desc: "30% chance to Toxic Poison target",
-		shortDesc: "30% Toxic Poison",
+		desc: "50% chance to Toxic Poison target",
+		shortDesc: "50% Toxic Poison",
 		target: "normal",
 	},
 	poisonjab: {
@@ -4142,7 +4178,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		onAfterMove(pokemon, target, move) { if (target.getMoveHitData(move).crit) { target.trySetStatus('tox', pokemon); } },
 		desc: "-1 priority. 10% chance to Poison target. On a critical hit, 100% chance to inflict Toxic Poison instead; SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "-1 priority. 10% Poison. On Crit: 100% Toxic Poison", 
+		shortDesc: "-1 priority. 10% Poison. On Crit: 100% Toxic Poison; SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "allAdjacentFoes",
 	},
 	poltergeist: {
@@ -4175,7 +4211,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				this.add('-enditem', target, item.name, '[from] move: Poltergeist');
 			}
 		},
-		ignoreImmunity: {Ghost: true},
+		ignoreImmunity: { 'Ghost': true },
 		secondary: null,
 		desc: "Fails unless target is Steel or has a held item. Triggers Fragile/Volatile item effects. Hits Normal types. If target is an ally, BP is 35 instead", 
 		shortDesc: "Fails unless target is Steel or has a held item. Triggers Fragile/Volatile item effects. Hits Normal types. If target is an ally, BP is 35 instead",
@@ -4211,7 +4247,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { airborne: 1, contact: 1, protect: 1, mirror: 1, gravity: 1, },
 		secondary: { chance: 100, boosts: { spe: -1 }, },
-		desc: "Lower target's Speed [-1 stage]; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
+		desc: "Lowers target's Speed [-1 stage]; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "-1 SPE: Target; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		target: "normal",
 	},
@@ -4248,8 +4284,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { contact: 1, magic: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
-		desc: "Base Power boosts by 20 for each stat boost user has; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "Each stat boost = +20BP",
+		desc: "Base Power boosts by 20 for each stat boost user has; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Each stat boost = +20BP; MAGIC",
 		target: "normal",
 	},
 	powerwhip: {
@@ -4358,7 +4394,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				}
 				break;
 			case 8:
-				if (target.addVolatile('magicdust', source, move)) {
+				if (target.side.addSideCondition('magicdust', source, move)) {
 					this.add('-message', `Magic Dust exploded out of the package!`);
 				}
 				break;
@@ -4501,13 +4537,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 						this.add('-activate', pokemon, 'move: Pursuit');
 						alreadyAdded = true;
 					}
-					// Run through each action in queue to check if the Pursuit user is supposed to Mega Evolve this turn.
-					// If it is, then Mega Evolve before moving.
-					if (source.canMegaEvo || source.canUltraBurst || source.canTerastallize) {
+					// Run through each action in queue to check if the Pursuit user is supposed to Terastallize this turn.
+					// If it is, then Terastallize before moving.
+					if (source.canUltraBurst || source.canTerastallize) {
 						for (const [actionIndex, action] of this.queue.entries()) {
 							if (action.pokemon === source) {
-								if (action.choice === 'megaEvo') { this.actions.runMegaEvo(source); } 
-								else if (action.choice === 'terastallize') { this.actions.terastallize(source); } 
+								if (action.choice === 'terastallize') { this.actions.terastallize(source); }
 								else { continue; }
 								this.queue.list.splice(actionIndex, 1);
 								break;
@@ -4565,6 +4600,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 7,
 		flags: { contact: 1, claw: 1, kick: 1, slicing: 1, protect: 1 },
 		secondary: null,
+		desc: "No additional effect.",
+		shortDesc: "No additional effect.",
 		target: "normal",
 	},
 	ragefist: {
@@ -4627,7 +4664,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		secondary: null,
 		desc: "Destroys screens (Reflect, Light Screen, Aurora Veil) before attacking. Grants user 'Raging Bull' Aura for 2 turns. Changes type based on Tauros's form; CRASH: User takes 1/10HP as damage when this move misses or is blocked",
-		shortDesc: "Breaks screens. Grants user 'Raging Bull' Aura for 2 turns. Changes type based on Tauros's form; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
+		shortDesc: "Breaks screens. Grants user 'Raging Bull' Aura for 2 turns. Changes type based on Tauros's form; CRASH: User takes 1/10HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
 	ragingfury: {
@@ -4663,7 +4700,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onAfterHit(target, pokemon, move) {
 			if (!move.hasSheerForce) {
 				if (pokemon.hp && pokemon.removeVolatile('leechseed')) { this.add('-end', pokemon, 'Leech Seed', '[from] move: Rapid Spin', `[of] ${pokemon}`); }
-				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops'];
+				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops', 'toxicthread'];
 				for (const condition of sideConditions) { if (pokemon.hp && pokemon.side.removeSideCondition(condition)) { this.add('-sideend', pokemon.side, this.dex.conditions.get(condition).name, '[from] move: Rapid Spin', `[of] ${pokemon}`); } }
 				if (pokemon.hp && pokemon.volatiles['partiallytrapped']) { pokemon.removeVolatile('partiallytrapped'); }
 			}
@@ -4671,7 +4708,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onAfterSubDamage(damage, target, pokemon, move) {
 			if (!move.hasSheerForce) {
 				if (pokemon.hp && pokemon.removeVolatile('leechseed')) { this.add('-end', pokemon, 'Leech Seed', '[from] move: Rapid Spin', `[of] ${pokemon}`); }
-				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops'];
+				const sideConditions = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops', 'toxicthread'];
 				for (const condition of sideConditions) { if (pokemon.hp && pokemon.side.removeSideCondition(condition)) { this.add('-sideend', pokemon.side, this.dex.conditions.get(condition).name, '[from] move: Rapid Spin', `[of] ${pokemon}`); } }
 				if (pokemon.hp && pokemon.volatiles['partiallytrapped']) { pokemon.removeVolatile('partiallytrapped'); }
 			}
@@ -4740,6 +4777,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { binding: 1, bite: 1, contact: 1, protect: 1, mirror: 1 },
 		volatileStatus: 'partiallytrapped',
 		secondary: null,
+		desc: "BINDING: For 5 turns, traps target, grounds fliers, and deals 1/8HP [1/6HP with Grip Claw, 1/5HP with Binding Band] at the end of each turn",
+		shortDesc: "Inflicts Bind",
 		target: "normal",
 	},
 	retaliate: {
@@ -4770,8 +4809,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		secondary: null,
-		desc: "2x power if ally fainted last turn, 2x power if user is Afraid [these effects stack]",
-		shortDesc: "2x power if ally fainted last turn. 2x power if user is Afraid",
+		desc: "2x power if ally fainted last turn or user's stats were lowered this turn, 2x power if user is Afraid [these effects stack]",
+		shortDesc: "2x power if ally fainted or user's stats dropped. 2x if Afraid.",
 		target: "normal",
 	},
 	reversal: {
@@ -4864,15 +4903,28 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		desc: "Doubles: If both targets are fliers, 2x power",
 		shortDesc: "Doubles: If both targets are fliers, 2x power",
 		target: "normal",
-		onBasePower(basePower, source, target, move) { // Double power and become spread if all opposing Pokémon are airborne
-		   const foeActive = source.side.foe.active.filter(p => !p.fainted);
+		// Retargeting has to happen in onModifyMove, not onTry - by the time onTry fires (inside
+		// trySpreadMoveHit), the targets array has already been resolved and passed in, so
+		// mutating move.target there has no effect on who gets hit this turn. onModifyMove fires
+		// early enough in runMove that the engine notices move.target changed (comparing against
+		// baseTarget) and recomputes the actual target(s) via getRandomTarget - the same mechanism
+		// Curse's own self/normal retargeting already relies on.
+		onModifyMove(move, source, target) {
+			const foeActive = source.side.foe.active.filter(p => !p.fainted);
 			if (foeActive.length && foeActive.every(p => !p.isGrounded())) {
-			   this.debug('Rock Throw airborne boost');
+				this.debug('Rock Throw airborne boost');
 				(move as any).airborneSpread = true;
-				return this.chainModify(2);
+				move.target = 'allAdjacentFoes';
 			}
 		},
-		onTry(source, target, move) { if ((move as any).airborneSpread) { move.target = 'allAdjacentFoes'; } },
+		onBasePower(basePower, source, target, move) { // Double power if all opposing Pokémon are airborne
+			if ((move as any).airborneSpread) { return this.chainModify(2); }
+		},
+		onAfterMove(source, target, move) {
+			if ((move as any).airborneSpread) {
+				this.add('-message', `${source.name} hit 2 birds with 1 stone!`);
+			}
+		},
 	},
 	rocktomb: {
 		num: 317,
@@ -4917,7 +4969,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			let bp = move.basePower;
 			const rolloutData = pokemon.volatiles['rollout'];
 			if (rolloutData?.hitCount) { bp *= 2 ** rolloutData.contactHitCount; }
-			if (rolloutData && pokemon.status !== 'slp') {
+			if (rolloutData && pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) {
 				rolloutData.hitCount++;
 				rolloutData.contactHitCount++;
 				if (rolloutData.hitCount < 5) { rolloutData.duration = 2; }
@@ -5203,8 +5255,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 3,
 		flags: { shadow: 1, protect: 1, mirror: 1, punch: 1, metronome: 1 },
 		secondary: { chance: 20, volatileStatus: 'curse' },
-		desc: "20% chance to Fear target",
-		shortDesc: "20% Fear",
+		desc: "20% chance to Curse target",
+		shortDesc: "20% Curse",
 		target: "normal",
 	},
 	shadowsneak: {
@@ -5251,12 +5303,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 7,
 		flags: { magic: 1, protect: 1, mirror: 1, distance: 1, metronome: 1 },
 		onTryMove(pokemon, target, move) {
-			const volatile = pokemon.volatiles['skyattackglowing'];
+			const volatile = pokemon.volatiles['skyattack'];
 			if (!volatile) return;
 			if (pokemon.volatiles['curse']) {
 				this.attrLastMove('[still]');
 				this.add('-message', `${pokemon.name}'s Sky Attack was interrupted by Curse!`);
-				pokemon.removeVolatile('skyattackglowing');
+				pokemon.removeVolatile('skyattack');
 				return null;
 			}
 			const attacks = pokemon.attackedBy.slice(volatile.attackCount || 0);
@@ -5272,32 +5324,42 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				else if (attack.flags?.drain) { reason = 'a Draining move!'; }
 				this.attrLastMove('[still]');
 				this.add('-message', `${pokemon.name}'s charge was interrupted by ${reason}`);
-				pokemon.removeVolatile('skyattackglowing');
+				pokemon.removeVolatile('skyattack');
 				return null;
 			}
 		},
 		priorityChargeCallback(pokemon) {
-			pokemon.addVolatile('skyattackglowing');
-			const volatile = pokemon.volatiles['skyattackglowing'];
+			pokemon.addVolatile('skyattack');
+			const volatile = pokemon.volatiles['skyattack'];
 			if (volatile) volatile.attackCount = pokemon.attackedBy.length;
 			this.add('-start', pokemon, 'move: Sky Attack', '[glowing]');
-			this.add('-message', `${pokemon.name} is glowing!`);
 		},
+		// The interrupt branches in onTryMove above already remove the volatile when the charge
+		// is broken early, but on a normal successful (or merely missed) resolution nothing did -
+		// it just sat there until its own duration:1 expired at end-of-turn cleanup, reading as
+		// "still glowing" for the rest of that turn even though the attack already happened.
+		// Beak Blast already uses this exact pattern for its own priority-charge cleanup.
+		onAfterMove(pokemon) { pokemon.removeVolatile('skyattack'); },
 		condition: {
 			duration: 1,
 			onStart(target) {
 				this.effectState.attackCount = target.attackedBy.length;
 			},
-			onUpdate(target) {
-				if (!target.volatiles['curse']) return;
-				this.attrLastMove('[still]');
-				this.add('-message', `${target.name}'s Sky Attack was interrupted by Curse!`);
-				target.removeVolatile('skyattackglowing');
-			},
+			// Every removeVolatile('skyattack') call site (onAfterMove above, and both
+			// interrupt branches in onTryMove) removed this purely server-side with no onEnd -
+			// no '-end' message ever reached the client, so its "glowing" status icon kept
+			// showing indefinitely even after the volatile was already gone, surviving into
+			// later turns. Silent since the attack/interrupt messages already say what happened.
+			onEnd(pokemon) { this.add('-end', pokemon, 'move: Sky Attack', '[glowing]', '[silent]'); },
+			// The mid-charge Curse interrupt used to live here as onUpdate, relying on a generic
+			// 'Update' event - that event is only ever broadcast from the damage pipeline, and
+			// Curse (a Status move) never deals direct damage to the pokemon it curses, so this
+			// never actually fired. Moved to Curse's own onStart in conditions.ts, which fires
+			// reliably the instant the curse is applied instead.
 		},
 		secondary: { chance: 20, volatileStatus: 'flinch', },
-		desc: "User begins glowing at the start of the turn, then attacks at normal speed order. Fails if user is Cursed, or hit by a Dark type, Draining, or Shadow move before Sky Attack goes off. 20% Flinch chance; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances",
-		shortDesc: "Glows at the start of the turn, then attacks at normal speed. Fails if cursed or interrupted. 20% Flinch",
+		desc: "User begins glowing at the start of the turn, then attacks at normal speed order. Fails if user is Cursed, or hit by a Dark type, Draining, or Shadow move before Sky Attack goes off. 20% Flinch chance; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Glows at the start of the turn, then attacks at normal speed. Fails if cursed or interrupted. 20% Flinch; MAGIC",
 		target: "any",
 	},
 	skydrop: {
@@ -5334,7 +5396,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				}
 			} else {
 				if (target.volatiles['substitute'] || target.isAlly(source)) { return false; }
-				if (target.getWeight() >= 2000) {
+				if (target.getWeight() >= 2000 && !source.hasAbility('cargoflier') && !target.hasAbility('cargoflier')) {
 					this.add('-fail', target, 'move: Sky Drop', '[heavy]');
 					return null;
 				}
@@ -5455,18 +5517,18 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				let applies = false;
 				if (pokemon.hasType('Flying') || pokemon.hasAbility('levitate')) applies = true;
 				if (pokemon.hasItem('ironball') || pokemon.volatiles['ingrain'] || this.field.getPseudoWeather('gravity')) applies = false;
-				if (pokemon.removeVolatile('fly') || pokemon.removeVolatile('bounce')) {
+				if (pokemon.removeVolatile('fly') || pokemon.removeVolatile('bounce') || pokemon.removeVolatile('skydrop') || pokemon.removeVolatile('leap')) {
 					applies = true;
 					this.queue.cancelMove(pokemon);
 					pokemon.removeVolatile('twoturnmove');
 				}
-				if (pokemon.volatiles['magnetrise']) {
+				if (pokemon.volatiles['magnetriseairborne']) {
 					applies = true;
-					delete pokemon.volatiles['magnetrise'];
+					delete pokemon.volatiles['magnetriseairborne'];
 				}
-				if (pokemon.volatiles['telekinesis']) {
+				if (pokemon.volatiles['discombobulated']) {
 					applies = true;
-					delete pokemon.volatiles['telekinesis'];
+					delete pokemon.volatiles['discombobulated'];
 				}
 				if (!applies) return false;
 				this.add('-start', pokemon, 'Smack Down');
@@ -5974,6 +6036,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		hasCrashDamage: true,
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 12 : 24)), source, source, this.dex.conditions.get('Tackle')); },
 		secondary: null,
+		desc: "CRASH: User takes 1/24HP as damage when this move misses or is blocked",
+		shortDesc: "CRASH: User takes 1/24HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
 	tailslap: {
@@ -5989,8 +6053,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		multihit: [2, 5],
 		secondary: null,
-		desc: "Hits 2-5 times [4-5 times with Loaded Dice]; CRASH: User takes 1/24HP as damage when this move misses or is blocked",
-		shortDesc: "Hits 2-5 times [4-5 times with Loaded Dice]; CRASH: User takes 1/24HP as damage when this move misses or is blocked",
+		desc: "Hits 2-5 times [4-5 times with Loaded Dice]",
+		shortDesc: "Hits 2-5 times [4-5 times with Loaded Dice]",
 		target: "normal",
 	},
 	takedown: {
@@ -6261,7 +6325,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 	},
 	triplekick: {
 		num: 167,
-		accuracy: 90,
+		accuracy: 95,
 		basePower: 33,
 		basePowerCallback(pokemon, target, move) { return 40 * move.hit; },
 		type: "Fighting",
@@ -6471,7 +6535,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 6 : 12)), source, source, this.dex.conditions.get('Volt Tackle')); },
 		recoil: [1, 4],
 		secondary: { chance: 20, status: 'par', },
-		desc: "User takes 1/4 recoil damage  [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]. 20% chance to Paralyze target; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
+		desc: "User takes 1/4 recoil damage  [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]. 20% chance to Paralyze target; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		shortDesc: "1/4 recoil. 20% Paralyze; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
@@ -6508,7 +6572,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 6 : 12)), source, source, this.dex.conditions.get('Wave Crash')); },
 		recoil: [33, 100],
 		secondary: null,
-		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
+		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		shortDesc: "1/3 recoil; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
@@ -6560,7 +6624,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 6 : 12)), source, source, this.dex.conditions.get('Wild Charge')); },
 		recoil: [1, 4],
 		secondary: null,
-		desc: "User takes 1/4 recoil damage [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
+		desc: "User takes 1/4 recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		shortDesc: "1/4 recoil; CRASH: User takes 1/12HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
@@ -6689,16 +6753,16 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 5,
 		flags: { airborne: 1, charge: 1, protect: 1, mirror: 1, gravity: 1, distance: 1, metronome: 1, nosleeptalk: 1, noassist: 1, failinstruct: 1,},
 		onModifyMove(move, source) {
-			if (!source.volatiles['skydrop']) {
+			if (!source.volatiles['abduct']) {
 				move.accuracy = true;
 				delete move.flags['contact'];
 			}
 		},
 		onMoveFail(target, source) {
 			if (source.volatiles['twoturnmove'] && source.volatiles['twoturnmove'].duration === 1) {
-				source.removeVolatile('skydrop');
+				source.removeVolatile('abduct');
 				source.removeVolatile('twoturnmove');
-				if (target === this.effectState.target) { this.add('-end', target, 'Sky Drop', '[interrupt]'); }
+				if (target === this.effectState.target) { this.add('-end', target, 'Abduct', '[interrupt]'); }
 			}
 		},
 		onTry(source, target) { return !target.fainted;},
@@ -6711,8 +6775,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				}
 			} else {
 				if (target.volatiles['substitute'] || target.isAlly(source)) { return false; }
-				if (target.getWeight() >= 2000) {
-					this.add('-fail', target, 'move: Sky Drop', '[heavy]');
+				if (target.getWeight() >= 2000 && !source.hasAbility('cargoflier') && !target.hasAbility('cargoflier')) {
+					this.add('-fail', target, 'move: Abduct', '[heavy]');
 					return null;
 				}
 				this.add('-prepare', source, move.name, target);
@@ -6720,7 +6784,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				return null;
 			}
 		},
-		onHit(target, source) { if (target.hp) this.add('-end', target, 'Sky Drop'); },
+		onHit(target, source) { if (target.hp) this.add('-end', target, 'Abduct'); },
 		condition: {
 			duration: 2,
 			onAnyDragOut(pokemon) { if (pokemon === this.effectState.target || pokemon === this.effectState.source) return false; },
@@ -6758,7 +6822,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				return this.chainModify(2);
 			}
 		},
-		onFaint(target) { if (target.volatiles['skydrop'] && target.volatiles['twoturnmove'].source) { this.add('-end', target.volatiles['twoturnmove'].source, 'Sky Drop', '[interrupt]'); } },
+		onFaint(target) { if (target.volatiles['abduct'] && target.volatiles['twoturnmove'].source) { this.add('-end', target.volatiles['twoturnmove'].source, 'Abduct', '[interrupt]'); } },
 		},
 		secondary: null,
 		desc: "Carries target to the Sky turn 1. Attacks on turn 2. Target cannot move while they are in the sky. Fails if Target≥200kg; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
@@ -6810,8 +6874,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 3,
 		flags: { infusible: 1, protect: 1, mirror: 1, metronome: 1, bullet: 1 },
 		secondary: { chance: 100, boosts: {spd: -2,},  },
-		desc: "Lowers target's Special Defense 1 stage",
-		shortDesc: "100% -1 SPD: Target",
+		desc: "Lowers target's Special Defense 2 stages",
+		shortDesc: "100% -2 SPD: Target",
 		target: "normal",
 	},
 	aeroblast: {
@@ -6827,11 +6891,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { wind: 1, protect: 1, mirror: 1, distance: 1, metronome: 1 },
 		onHit(target, source, move) {
 			this.field.setWeather('turbulentwinds', source, move);
-			if (this.field.weatherState) { this.field.weatherState.duration = 2; }
 		},
 		secondary: null,
-		desc: "Sets Turbulent Winds for 2 turns [4 with Aeolic Rock]",
-		shortDesc: "Sets Turbulent Winds for 2 turns [4 with Aeolic Rock]",
+		desc: "Sets Turbulent Winds for 3 turns",
+		shortDesc: "Sets Turbulent Winds for 3 turns",
 		target: "any",
 	},
 	aircutter: {
@@ -6895,8 +6958,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { magic: 1, protect: 1, mirror: 1, metronome: 1 },
         overrideDefensiveStat: 'def',
 		secondary: { chance: 10, boosts: {atk: -1, def: -1, spa: -1, spd: -1, spe: -1,}, },
-		desc: "10% chance to lower target's Attack, Defense, Special Attack, Special Defense, Speed. Uses target's Defense in damage calulations; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "10% chance to omninerf. Uses target's DEF stat",
+		desc: "10% chance to lower target's Attack, Defense, Special Attack, Special Defense, Speed. Uses target's Defense in damage calculations; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "10% chance to omninerf. Uses target's DEF stat; MAGIC",
 		target: "allAdjacentFoes",
 	},
 	appleacid: {
@@ -7091,7 +7154,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		secondary: null,
 		desc: "Power doubles if target has Dragonblight. Power is halved if user has Dragonblight. Effects stack multiplicatively; SOUND: This move bypasses substitutes",
-		shortDesc: "2x power if target has Dragonblight; 0.5x if user has Dragonblight",
+		shortDesc: "2x power if target has Dragonblight; 0.5x if user has Dragonblight; SOUND",
 		target: "allAdjacentFoes",
 	},
 	bitterextract: {
@@ -7111,8 +7174,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			{ chance: 100, boosts: {atk: -1, spd: -1} },
 			{ chance: 20, volatileStatus: 'flinch' },
 		],
-		desc: "Ignores resistances, but not immunities. 100% chance to lower target's Attack and Sp. Def by 1 stage. 30% chance to Flinch target",
-		shortDesc: "Ignores resistances. 100% -1 Atk, -1 SpD. 30% Flinch",
+		desc: "Ignores resistances, but not immunities. 100% chance to lower target's Attack and Sp. Def by 1 stage. 20% chance to Flinch target",
+		shortDesc: "Ignores resistances. 100% -1 Atk, -1 SpD. 20% Flinch",
 		target: "normal",
 	},
 	bittermalice: {
@@ -7165,8 +7228,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { magic: 1, wind: 1, protect: 1, mirror: 1, metronome: 1, nosketch: 1, },
 		onModifyMove(move, pokemon, target) { if (target && ['raindance', 'primordialsea', 'turbulentwinds', 'deltastream'].includes(target.effectiveWeather())) { move.accuracy = true; } },
 		secondary: { chance: 30, boosts: {spe: -1,}, },
-		desc: "30% chance to lower target's Speed [-1 stage]. Bypasses accuracy checks under Rain/Turbulent Winds; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "30% -1 SPE: Target. Bypasses accuracy under Rain/Turbulent Winds",
+		desc: "30% chance to lower target's Speed [-1 stage]. Bypasses accuracy checks under Rain/Turbulent Winds; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "30% -1 SPE: Target. Bypasses accuracy under Rain/Turbulent Winds; MAGIC",
 		target: "allAdjacentFoes",
 	},
 	blizzard: {
@@ -7252,7 +7315,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1, metronome: 1 },
 		secondary: null,
 		desc: "SOUND: This move bypasses substitutes",
-		shortDesc: "",
+		shortDesc: "SOUND: This move bypasses substitutes",
 		target: "allAdjacent",
 	},
 	brine: {
@@ -7321,7 +7384,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1, metronome: 1 },
 		secondary: { chance: 20, boosts: {spd: -1,}, },
 		desc: "20% chance to lower target's Special Defense [-1 stage]. SOUND: This move bypasses substitutes",
-		shortDesc: "20% -1 Sp.DEF: Target",
+		shortDesc: "20% -1 Sp.DEF: Target; SOUND",
 		target: "normal",
 	},
 	burningjealousy: {
@@ -7406,7 +7469,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			{ chance: 100, boosts: {atk: -1,}, }
 		],
 		desc: "Lowers target's Attack [-1 stage]. 30% chance to attract targets; SOUND: This move bypasses substitutes",
-		shortDesc: "30% Attract; -1 ATK: Target",
+		shortDesc: "30% Attract; -1 ATK: Target; SOUND",
 		target: "allAdjacentFoes",
 	},
 	chillingwater: {
@@ -7474,7 +7537,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		selfBoost: { boosts: {def: -1,} },
 		secondary: null,
 		desc: "Lowers user's Defense [-1 stage]; SOUND: This move bypasses substitutes",
-		shortDesc: "-1 DEF: User",
+		shortDesc: "-1 DEF: User; SOUND",
 		target: "allAdjacentFoes",
 	},
 	clearsmog: {
@@ -7549,7 +7612,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			{ chance: 10, status: 'psn', },
 			{ chance: 20, boosts: { spd: -1 }, },
 		],
-		onTryMove(pokemon, target, move) { if (target.hasType('Steel')) { move.ignoreImmunity = { Poison: true }; } },
+		onTryMove(pokemon, target, move) { if (target.hasType('Steel')) { move.ignoreImmunity = { 'Poison': true }; } },
 		onEffectiveness(typeMod, target, type) { if (type === 'Steel') return 0; },
 		desc: "10% chance to Poison target. 20% chacne to lower target's Special Defense [-1 stage]. Hits Steel types neutrally",
 		shortDesc: "10% Poison. 20% -1 Sp.DEF: Target. Can hit Steel types",
@@ -7598,7 +7661,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1, metronome: 1 },
 		secondary: { chance: 80, boosts: { atk: -1 } },
 		desc: "80% chance to lower target's Attack [-1 stage]; SOUND: This move bypasses substitutes",
-		shortDesc: "80% -1 ATK: Target",
+		shortDesc: "80% -1 ATK: Target; SOUND",
 		target: "allAdjacentFoes",
 	},
 	discharge: {
@@ -7775,8 +7838,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			} as any);
 		},
 		secondary: null,
-		desc: "Always deals 40HP as damage. Grants user 'Dragon's Fury' Aura for 3 turns",
-		shortDesc: "Always deals 40HP as damage. Grants user 'Dragon's Fury' Aura for 3 turns",
+		desc: "Always deals 40HP as damage. Grants user 'Dragon's Fury' Aura for 4 turns",
+		shortDesc: "Always deals 40HP as damage. Grants user 'Dragon's Fury' Aura for 4 turns",
 		target: "normal",
 	},
 	dragonraze: {
@@ -7832,9 +7895,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { drain: 1, heal: 1, protect: 1, mirror: 1, metronome: 1 },
 		drain: [3, 4],
 		onTryImmunity(target) { return target.status === 'slp' || target.hasAbility('comatose') || target.hasAbility('dreamer'); },
+		// Shares Dreamer's dream-collecting mechanic (see Pokemon#collectDream) - snapshots log on the user, 
+		// so mixing this move with the Dreamer ability still only takes 3 total dreams from either source to form a Shadow Clone.
+		onHit(target, source, move) { source.collectDream(target, move); },
 		secondary: null,
-		desc: "User recovers 3/4 damage dealt. Fails unless target is Asleep",
-		shortDesc: "User recovers 3/4 damage dealt. Fails unless target is Asleep",
+		desc: "User recovers 3/4 damage dealt. Fails unless target is Asleep. Every 3 dreams consumed, create a Shadow Clone of the most common species consumed, or a random species if tied.",
+		shortDesc: "User recovers 3/4 damage dealt. Fails unless target is Asleep. Every 3 dreams consumed, create a Shadow Clone of the most common species consumed, or a random species if tied.",
 		target: "normal",
 	},
 	dynamaxcannon: {
@@ -7855,6 +7921,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(target) {
 			target.heightmm = Math.max(10, Math.round(target.heightmm * 1.1));
 			target.weighthg = Math.max(1, Math.round(target.weighthg * 1.1));
+			target.announceSize();
 		},
 		secondary: { chance: 10, status: 'dragonblight', },
 		desc: "10% chance to Dragonblight target. 1.5x power if target's Height≥2.5m. On hit, target's height and weight increase by 10%",
@@ -7907,7 +7974,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		secondary: null,
 		desc: "Power is multiplied with each use; SOUND: This move bypasses substitutes",
-		shortDesc: "Power is multiplied with each use",
+		shortDesc: "Power is multiplied with each use; SOUND",
 		target: "normal",
 	},
 	eeriespell: {
@@ -7939,8 +8006,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				this.add('-end', target, 'eeriespell'); 
 			},
 		},
-		desc: "Traps target, and target's last used move loses 3PP at end of every turn for 3 turns; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances; SOUND: This move bypasses substitutes",
-		shortDesc: "Traps target, and target's last used move loses 3PP at end of every turn for 3 turns",
+		desc: "Traps target, and target's last used move loses 3PP at end of every turn for 3 turns; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side); SOUND: This move bypasses substitutes",
+		shortDesc: "Traps target, and target's last used move loses 3PP at end of every turn for 3 turns; MAGIC, SOUND",
 		target: "normal",
 	},
 	eggbomb: {
@@ -8127,10 +8194,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 6,
 		flags: { aura: 1, slicing: 1, wing: 1, protect: 1, mirror: 1, metronome: 1, nosketch: 1, },
 		onAfterMoveSecondarySelf(pokemon, target, move) { // Grant Esper Wing aura
-			if (!this.field.isTerrain('psychicterrain')) {
-				this.field.setTerrain('psychicterrain');
-				this.field.terrainState.duration = 2;
-			}
+			if (!this.field.isTerrain('psychicterrain')) { this.field.setTerrain('psychicterrain'); }
 			pokemon.setStatus('aura', pokemon, {
 				auraAbility: 'esperwing',
 				auraName: 'Esper Wing',
@@ -8139,8 +8203,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (target && target.getMoveHitData(move).crit) { this.boost({ spe: 1 }, pokemon, pokemon, move); }
 		},
 		secondary: null,
-		desc: "Grants user 'Esper Wing' Aura for 2 turns. If move crits, boost Speed +1 stage. Boosts weird particle of Psychic Terrain, allowing it to affect fliers",
-		shortDesc: "100% Esper Wing: User. Boosts weird particles of Psychic Terrain",
+		desc: "Grants user 'Esper Wing' Aura for 2 turns. If move crits, boost Speed +1 stage. Sets Psychic Terrain for 2 turns if it isn't already active, boosting weird particles that let it affect fliers",
+		shortDesc: "100% Esper Wing: User. Sets Psychic Terrain (2 turns) if not already up. Boosts weird particles of Psychic Terrain",
 		target: "normal",
 	},
 	expandingforce: {
@@ -8197,8 +8261,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				else if (target.hasType('Psychic')) { target.addVolatile('confusion', source, move, null, true); }
 			},
 		},
-		desc: "10% chance to Flinch target. 70% chance to status based on target's type, ignoring immunities [Dragon-Dragonblight/Electric-Paralysis/Fighting-'Migraine' Aura/Fire-Burn/Ghost-Curse/Ice-Frostbite/Normal-Drowsy/Poison-Poison/Psychic-Confusion]",
-		shortDesc: "10% Flinch. 70% status based on target's type",
+		desc: "70% chance to status based on target's type, ignoring immunities [Dragon-Dragonblight/Electric-Paralysis/Fighting-'Migraine' Aura/Fire-Burn/Ghost-Curse/Ice-Frostbite/Normal-Drowsy/Poison-Poison/Psychic-Confusion]",
+		shortDesc: "70% status based on target's type",
 		target: "normal",
 	},
 	fairywind: {
@@ -8211,10 +8275,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 30,
 		priority: 0,
 		critRatio: 0,
-		flags: { magic: 1, wind: 1, protect: 1, mirror: 1, metronome: 1 },
-		secondary: { chance: 100, volatileStatus: 'magicdust', },
-		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain 2 turns; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "Applies Magic Dust to target",
+		flags: { magic: 1, powder: 1, wind: 1, protect: 1, mirror: 1, metronome: 1 },
+		secondary: { chance: 100, sideCondition: 'magicdust', },
+		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns, every turn Magic Dust is active; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Applies Magic Dust to target; MAGIC",
 		target: "normal",
 	},
 	ficklebeam: {
@@ -8245,7 +8309,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
                 this.add('-activate', pokemon, 'move: Fickle Beam');
             }
         },
-		desc: "Hits 1-7 times [Hit 1 - 50BP|Hit 2 - 15BP|Hit 7 - 110BP]. 10% chance to Dragonblight target. 1% chance to self-inflict Dragonblight",
+		desc: "Hits 1-7 times [Hit 1 - 45BP|Hits 2-6 - 20BP|Hit 7 - 95BP]. 10% chance to Dragonblight target. 1% chance to self-inflict Dragonblight",
 		shortDesc: "Hits 1-7 times. 10% Dragonblight. 1% self-inflict Dragonblight",
 		target: "normal",
 		multihit: [1, 7],
@@ -8307,6 +8371,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		flags: { aura: 1, magic: 1, protect: 1, metronome: 1, noparentalbond: 1 },
 		secondary: null,
+		desc: "Deals damage equal to the user's current HP, then causes the user to faint. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "User faints, dealing damage equal to its current HP. MAGIC.",
 		target: "normal",
 	},
 	fireblast: {
@@ -8321,8 +8387,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { magic: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 10, status: 'brn', },
-		desc: "30% chance to Burn target",
-		shortDesc: "30% Burn",
+		desc: "10% chance to Burn target; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "10% Burn; MAGIC: Ignores Tera, reduced STAB, type immunities become resistances (neutral w/ Magic Dust)",
 		target: "normal",
 	},
 	firepledge: {
@@ -8357,23 +8423,13 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (move.sourceEffect === 'waterpledge') {
 				move.type = 'Water';
 				move.forceSTAB = true;
-				move.self = { sideCondition: 'waterpledge' };
+				move.self = { pseudoWeather: 'rainbow' };
 			}
 			if (move.sourceEffect === 'grasspledge') {
 				move.type = 'Fire';
 				move.forceSTAB = true;
-				move.sideCondition = 'SeaofFire';
+				move.pseudoWeather = 'seaoffire';
 			}
-		},
-		condition: {
-			duration: 4,
-			onSideStart(targetSide) { this.add('-sidestart', targetSide, 'SeaofFire'); },
-			onResidualOrder: 5,
-			onResidualSubOrder: 1,
-			onResidual(pokemon) { if (!pokemon.hasType('Fire')) this.damage(pokemon.baseMaxhp / 8, pokemon); },
-			onSideResidualOrder: 26,
-			onSideResidualSubOrder: 8,
-			onSideEnd(targetSide) { this.add('-sideend', targetSide, 'SeaofFire'); },
 		},
 		secondary: null,
 		target: "normal",
@@ -8415,8 +8471,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onTrapPokemon(pokemon) { if (this.effectState.source?.isActive) pokemon.tryTrap(); },
 		},
 		secondary: { chance: 10, status: 'brn', },
-		desc: "10% chance to Burn target. 10% chance to Burn target each turn after Bind damage is dealt; BINDING: For 5 turns, traps target, grounds fliers, and deals 1/8HP [1/6HP with Grip Claw, 1/5HP with Binding Band] at the end of each turn",
-		shortDesc: "10% Burn. 10% Burn at end of each turn. Inflicts Bind",
+		desc: "10% chance to Burn target. 10% chance to Burn target each turn after Bind damage is dealt; BINDING: For 5-7 turns [8 with Grip Claw], traps target, and deals 1/8HP [1/6HP with Binding Band] at the end of each turn",
+		shortDesc: "10% Burn. 10% Burn at end of each turn. Inflicts Bind for 5-7 turns.",
 		target: "normal",
 	},
 	flameburst: {
@@ -8468,7 +8524,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		secondary: null,
-		desc: "An ember spits and hits foes a % based on Fire weakness. Over Grassy Terrain, or Toxic Terrain: sets sea of Fire, destroys Grassy Terrain",
+		desc: "Deals splash damage to allies of the target [1/3HP if 4x weak to Fire, 1/5HP if 2x weak, 1/8HP if neutral, 1/12HP if resistant, 1/16HP if very resistant or immune]. Over Grassy Terrain or Toxic Terrain, sets a Sea of Fire; Grassy Terrain is also destroyed",
+		shortDesc: "Splash damages allies of the target based on Fire weakness. Sets Sea of Fire over Grassy/Toxic Terrain",
 		target: "normal",
 	},
 	flamethrower: {
@@ -8516,7 +8573,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { beam: 1, light: 1, protect: 1, mirror: 1 },
 		self: {boosts: {spa: -2,},},
 		secondary: null,
-		desc: "Lower target's Special Attack [-2 stages]",
+		desc: "Lowers user's Special Attack [-2 stages]",
 		shortDesc: "-2 Sp.ATK: User",
 		target: "normal",
 	},
@@ -8572,6 +8629,23 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		desc: "10% chance to Freeze. 30% chance to Frostbite",
 		shortDesc: "10% Freeze. 30% Frostbite",
 		target: "normal",
+	},
+	frenzyplant: {
+		num: 307,
+		accuracy: 90,
+		basePower: 150,
+		type: "Grass",
+		category: "Special",
+		name: "Frenzy Plant",
+		pp: 6,
+		priority: 0,
+		critRatio: 5,
+		flags: { recharge: 1, protect: 1, mirror: 1, metronome: 1 },
+		self: {volatileStatus: 'mustrecharge',},
+		secondary: null,
+		desc: "User must recharge after use",
+		shortDesc: "User must recharge after use",
+		target: "allAdjacentFoes",
 	},
 	frostbreath: {
 		num: 524,
@@ -8761,21 +8835,13 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (move.sourceEffect === 'waterpledge') {
 				move.type = 'Grass';
 				move.forceSTAB = true;
-				move.sideCondition = 'grasspledge';
+				move.pseudoWeather = 'swamp';
 			}
 			if (move.sourceEffect === 'firepledge') {
 				move.type = 'Fire';
 				move.forceSTAB = true;
-				move.sideCondition = 'firepledge';
+				move.pseudoWeather = 'seaoffire';
 			}
-		},
-		condition: {
-			duration: 4,
-			onSideStart(targetSide) { this.add('-sidestart', targetSide, 'Grass Pledge'); },
-			onSideResidualOrder: 26,
-			onSideResidualSubOrder: 9,
-			onSideEnd(targetSide) { this.add('-sideend', targetSide, 'Grass Pledge'); },
-			onModifySpe(spe, pokemon) { return this.chainModify(0.25); },
 		},
 		target: "normal",
 	},
@@ -8844,8 +8910,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { magic: 1, infusible: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
-		desc: "Power is doubled is target is afflicted with a Status condition; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "2X power if target has a Status",
+		desc: "Power is doubled if target is afflicted with a Status condition; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "2X power if target has a Status; MAGIC",
 		target: "normal",
 	},
 	hurricane: {
@@ -8880,6 +8946,23 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		desc: "30% chance to Confuse target. Bypasses accuracy under Rain/Sandstorm/Turbulent Winds. 50% accuracy under Snow/Sun",
 		shortDesc: "30% Confuse. Bypasses accuracy under Rain/Sandstorm/Turbulent Winds. 50% accuracy under Snow/Sun",
 		target: "any",
+	},
+	hydrocannon: {
+		num: 307,
+		accuracy: 90,
+		basePower: 150,
+		type: "Water",
+		category: "Special",
+		name: "Hydro Cannon",
+		pp: 6,
+		priority: 0,
+		critRatio: 5,
+		flags: { recharge: 1, protect: 1, mirror: 1, metronome: 1 },
+		self: {volatileStatus: 'mustrecharge',},
+		secondary: null,
+		desc: "User must recharge after use",
+		shortDesc: "User must recharge after use",
+		target: "allAdjacentFoes",
 	},
 	hydropump: {
 		num: 56,
@@ -8943,8 +9026,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		breaksProtect: true,
 		pierce: [1, 1],
 		secondary: null,
-		desc: "Ignores protection effects; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "Ignores protection effects",
+		desc: "Ignores protection effects; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Ignores protection effects; MAGIC",
 		target: "normal",
 	},
 	hypervoice: {
@@ -8960,7 +9043,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1, metronome: 1 },
 		secondary: null,
 		desc: "SOUND: This move bypasses substitutes",
-		shortDesc: "",
+		shortDesc: "SOUND: This move bypasses substitutes",
 		target: "allAdjacentFoes",
 	},
 	icebeam: {
@@ -9246,8 +9329,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 5,
 		flags: { magic: 1, slicing: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
-		desc: "MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "",
+		desc: "MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "MAGIC: Ignores Tera, reduced STAB, type immunities become resistances (neutral w/ Magic Dust)",
 		target: "allAdjacentFoes",
 	},
 	magmastorm: {
@@ -9315,11 +9398,14 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondaries: [
 			{ chance: 33, status: 'tox', volatileStatus: 'partiallytrapped',
                 onHit(target, source, move) {
+                    // setAbility's own auto-message already sends the correct 4-arg swap
+                    // (old ability -> Toxic Chain) here, since no isFromFormeChange override is
+                    // passed - a second explicit -ability call would just print a redundant,
+                    // less-detailed duplicate message right after it.
                     if (target.setAbility) {
                         target.setAbility('toxicchain');
-                        this.add('-ability', target, 'Toxic Chain');
                     }
-                },	
+                },
 			},
 		],
 		desc: "50% chance to Toxic Poison target, if this effect procs, replace their Abilities with Toxic Chain; BINDING: For 5 turns, traps target, grounds fliers, and deals 1/8HP [1/6HP with Grip Claw, 1/5HP with Binding Band] at the end of each turn",
@@ -9408,8 +9494,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				return 120;
 			}
 		},
-		desc: "50% chance to lower target's Special Attack [-1 stage]. 1.5x power over Misty Terrain; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "50% -1 Sp.ATK: Target. 1.5x power over Misty Terrain",
+		desc: "50% chance to lower target's Special Attack [-1 stage]. 1.5x power over Misty Terrain; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "50% -1 Sp.ATK: Target. 1.5x power over Misty Terrain; MAGIC",
 		target: "normal",
 	},
 	mistyexplosion: {
@@ -9498,7 +9584,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 0,
 		flags: { infusible: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 100, boosts: {spe: -1,}, },
-		desc: "Lower target's Speed [-1 stage]",
+		desc: "Lowers target's Speed [-1 stage]",
 		shortDesc: "100% -1 SPE: Target",
 		target: "normal",
 	},
@@ -9515,7 +9601,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 0,
 		flags: { protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 100, boosts: {accuracy: -1,}, },
-		desc: "Lower target's Accuracy [-1 stage]",
+		desc: "Lowers target's Accuracy [-1 stage]",
 		shortDesc: "100% -1 ACC: Target",
 		target: "normal",
 	},
@@ -9541,8 +9627,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			const userMovePriority = move.priority || 0;
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
-		desc: "Super Effective vs Grass; SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "Super Effective vs Grass",
+		desc: "Super Effective vs Grass. 30% chance to lower target's accuracy [-1 stage]; SWEEP: If target's selected move has lower priority than this move, Trip them",
+		shortDesc: "Super Effective vs Grass. 30% -1 accuracy: Target; SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "allAdjacentFoes",
 	},
 	mysticalfire: {
@@ -9557,8 +9643,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 3,
 		flags: { magic: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 100, boosts: {spa: -1,}, },
-		desc: "Lower target's Special Attack [-1 stage]; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "-1 Sp.ATK: Target",
+		desc: "Lowers target's Special Attack [-1 stage]; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "-1 Sp.ATK: Target; MAGIC",
 		target: "normal",
 	},
 	mysticalpower: {
@@ -9651,7 +9737,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			{chance: 100, boosts: {atk: -1,},}
 		],
 		desc: "Lowers target's Attack and Special Attack [-1 stage]; SOUND: This move bypasses substitutes",
-		shortDesc: "-1 ATK & Sp.ATK: Target",
+		shortDesc: "-1 ATK & Sp.ATK: Target; SOUND",
 		target: "allAdjacentFoes",
 	},
 	ominouswind: {
@@ -9677,18 +9763,25 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		onHit(target, source, move) {
-			if (target.removeVolatile('magicdust')) { this.add('-end', target, 'magicdust', '[silent]'); }
-			const misty = this.field.pseudoWeather['mistyterrain'];
-			if (misty && typeof misty.duration === 'number') {
-				misty.duration = Math.max(0, misty.duration - 2);
-				if (misty.duration === 0) {
-					this.field.removePseudoWeather('mistyterrain');
-					this.add('-fieldend', 'move: Misty Terrain');
-				}
+			// This move hits allAdjacentFoes, so onHit fires once per target - but the
+			// field-wide dust/terrain effect below should only happen once per use, not
+			// once per foe it connects with.
+			if ((move as any).ominousWindFieldEffectDone) return;
+			(move as any).ominousWindFieldEffectDone = true;
+			// Both dusts, both sides - not just the side that got hit. Blows the whole field
+			// clear, not just wherever this particular hit landed.
+			source.side.removeSideCondition('magicdust');
+			source.side.removeSideCondition('silverdust');
+			target.side.removeSideCondition('magicdust');
+			target.side.removeSideCondition('silverdust');
+			if (this.field.terrain === 'mistyterrain') {
+				this.field.terrainState.duration = Math.max(0, (this.field.terrainState.duration || 0) - 2);
+				if (this.field.terrainState.duration <= 0) { this.field.clearTerrain(); }
+				else { this.add('-terrain', 'Misty Terrain', '[upkeep]', '[duration] ' + this.field.terrainState.duration); }
 			}
 		},
-		desc: "10% chance to Fear target. Dispels Magic Dust, reduces Misty Terrain duration 2 turns on hit",
-		shortDesc: "10% Fear. Dispels Magic Dust, reduces Misty Terrain duration 2 turns on hit", 
+		desc: "10% chance to Fear target. Dispels Magic Dust and Silver Dust from both sides of the field, reduces Misty Terrain duration 2 turns on hit",
+		shortDesc: "10% Fear. Dispels Magic Dust and Silver Dust from both sides, reduces Misty Terrain duration 2 turns on hit",
 		target: "allAdjacentFoes",
 	},
 	originpulse: {
@@ -9719,7 +9812,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1 },
 		secondary: null,
 		desc: "SOUND: This move bypasses substitutes",
-		shortDesc: "",
+		shortDesc: "SOUND: This move bypasses substitutes",
 		target: "allAdjacentFoes",
 	},
 	overheat: {
@@ -9847,8 +9940,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 6,
 		flags: { beam: 1, light: 1, magic: 1, protect: 1, mirror: 1, metronome: 1 },
         secondary: { chance: 10, self: {boosts: {spa: 1,},}, },
-		desc: "10% chance to boost user's Special Attack [+1 stage]; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "10% +1 Sp.ATK: User",
+		desc: "10% chance to boost user's Special Attack [+1 stage]; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "10% +1 Sp.ATK: User; MAGIC",
 		target: "normal",
 	},
 	prismaticlaser: {
@@ -9912,7 +10005,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1, metronome: 1 },
 		secondary: { chance: 100, volatileStatus: 'healblock', },
 		desc: "For 2 turns, the target cannot use Heal or Drain moves. SOUND: This move bypasses substitutes",
-		shortDesc: "For 2 turns, the target cannot use Heal or Drain moves",
+		shortDesc: "For 2 turns, the target cannot use Heal or Drain moves; SOUND",
 		target: "normal",
 	},
 	psychoboost: {
@@ -10018,7 +10111,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		desc: "Makes target Drowsy. Transforms Meloetta into Meloetta-Pirouette!; SOUND: This move bypasses substitutes",
-		shortDesc: "100% Drowsy. Transforms Meloetta into Meloetta-Pirouette!",
+		shortDesc: "100% Drowsy. Transforms Meloetta into Meloetta-Pirouette!; SOUND",
 		target: "allAdjacentFoes",
 	},
 	revelationdance: {
@@ -10083,19 +10176,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { beam: 1, sound: 1, cantusetwice: 1, failinstruct: 1, protect: 1, mirror: 1, metronome: 1, nosketch: 1, },
 		pseudoWeather: 'trickroom',
-		condition: {
-			duration: 2,
-			durationCallback(source, effect) { return 2; },
-			onFieldStart(target, source) { this.add('-fieldstart', 'move: Trick Room', `[of] ${source}`); },
-			onFieldRestart(target, source) { this.field.removePseudoWeather('trickroom'); },
-			// Speed modification is changed in Pokemon.getActionSpeed() in sim/pokemon.js
-			onFieldResidualOrder: 27,
-			onFieldResidualSubOrder: 1,
-			onFieldEnd() { this.add('-fieldend', 'move: Trick Room'); },
-		},
 		secondary: null,
 		desc: "Sets Trick Room for 2 turns. Cannot use twice in a row. SOUND: This move bypasses substitutes",
-		shortDesc: "Sets Trick Room for 2 turns. Cannot use twice in a row",
+		shortDesc: "Sets Trick Room for 2 turns. Cannot use twice in a row; SOUND",
 		target: "normal",
 	},
 	rootburst: {
@@ -10141,6 +10224,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				}
 			}
 		},
+		desc: "If there are other active Pokemon that chose this move for use this turn, those Pokemon take their turn immediately after the user, in Speed order, and this move's power is 120 for each other user. SOUND: This move bypasses substitutes",
+		shortDesc: "Power doubles if others used Round this turn. SOUND.",
 		target: "normal",
 		type: "Normal",
 	},
@@ -10191,8 +10276,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { magic: 1, wind: 1, protect: 1, mirror: 1, metronome: 1, nosketch: 1, },
 		onModifyMove(move, pokemon, target) { if (target && ['raindance', 'primordialsea', 'sandstorm'].includes(target.effectiveWeather())) { move.accuracy = true; } },
 		secondary: { chance: 20, status: 'brn', },
-		desc: "20% chance to Burn target. Bypasses accuracy checks under Rain, or Sandstorm; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "20% Burn. Bypasses accuracy under Rain, or Sandstorm",
+		desc: "20% chance to Burn target. Bypasses accuracy checks under Rain, or Sandstorm; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "20% Burn. Bypasses accuracy under Rain, or Sandstorm; MAGIC",
 		target: "allAdjacentFoes",
 	},
 	scald: {
@@ -10390,9 +10475,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Silver Wind",
 		pp: 16,
 		priority: 0,
-		flags: { wind: 1, protect: 1, mirror: 1, metronome: 1 },
+		flags: { powder: 1, wind: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 100, sideCondition: 'silverdust', },
-		desc: "Applies Silver Powder to opposing side for 3 turns. Deal 1/8Hp to Dragon/Fairy/Ghost types. Reduce Misty Terrain duration 2 turns. Clear and prevent Magic Dust. If hit by, or attempts to use a Fire type move, explode, dealing 1/8HP",
+		desc: "Applies Silver Powder to opposing side for 3 turns. Deals 1/8HP to Dragon/Fairy/Ghost types. Reduces Misty Terrain duration 2 turns. Clears and prevents Magic Dust. If hit by, or attempts to use a Fire type move, explodes, dealing 1/8HP",
 		shortDesc: "Applies Silver Powder to opposing side for 3 turns",
 		target: "allAdjacentFoes",
 	},
@@ -10472,8 +10557,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1 },
 		secondary: { chance: 100, boosts: {spa: -1,}, },
-		desc: "Lowers target's Special Attack [-1 stage];  SOUND: This move bypasses substitutes",
-		shortDesc: "-1 Sp.ATK: Target",
+		desc: "Lowers target's Special Attack [-1 stage]; SOUND: This move bypasses substitutes",
+		shortDesc: "-1 Sp.ATK: Target; SOUND",
 		target: "allAdjacentFoes",
 	},
 	snipeshot: {
@@ -10497,7 +10582,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 	snore: {
 		num: 173,
 		accuracy: 100,
-		basePower: 135,
+		basePower: 145,
 		type: "Normal",
 		category: "Special",
 		name: "Snore",
@@ -10508,8 +10593,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		sleepUsable: true,
 		onTry(source) { return source.status === 'slp' || source.hasAbility('comatose') || source.hasAbility('dreamer'); },
 		secondary: { chance: 30, volatileStatus: 'flinch', },
-		desc: "Fails unless user is Asleep; SOUND: This move bypasses substitutes",
-		shortDesc: "Fails unless user is Asleep",
+		desc: "Fails unless user is Asleep. 30% chance to Flinch target; SOUND: This move bypasses substitutes",
+		shortDesc: "Fails unless user is Asleep. 30% Flinch; SOUND",
 		target: "normal",
 	},
 	solarbeam: {
@@ -10616,8 +10701,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			const numberTargets = move.hitTargets.length;
 			for (const pokemon of move.hitTargets) { if (pokemon !== source && pokemon.isActive && (pokemon.removeVolatile('sparklingaria') || numberTargets > 1) && pokemon.status === 'brn') { pokemon.cureStatus(); } } // bypasses Shield Dust when hitting multiple targets
 		},
-		desc: "Cures target of Burn; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances; SOUND: This move bypasses substitutes",
-		shortDesc: "Cures target of Burn",
+		desc: "Cures target of Burn; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side); SOUND: This move bypasses substitutes",
+		shortDesc: "Cures target of Burn; MAGIC, SOUND",
 		target: "allAdjacent",
 	},
 	spicyextract: {
@@ -10667,25 +10752,33 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		basePower: 0,
 		basePowerCallback(pokemon) {
 			if (!pokemon.volatiles['stockpile']?.layers) return false;
-			return pokemon.volatiles['stockpile'].layers * 70;
+			return pokemon.volatiles['stockpile'].layers * 60;
 		},
 		type: "Normal",
 		category: "Special",
 		name: "Spit Up",
 		pp: 24,
 		priority: 0,
-		critRatio: 3,
+		critRatio: -1,
 		flags: { protect: 1, metronome: 1 },
 		onTry(source) { return !!source.volatiles['stockpile']; },
 		onAfterMove(pokemon) {
 			if (pokemon.volatiles['stockpile']?.layers) {
+				const oldLayers = pokemon.volatiles['stockpile'].layers;
 				pokemon.volatiles['stockpile'].layers--;
-				if (pokemon.volatiles['stockpile'].layers <= 0) { pokemon.removeVolatile('stockpile'); }
+				if (pokemon.volatiles['stockpile'].layers <= 0) {
+					pokemon.removeVolatile('stockpile');
+				} else {
+					pokemon.m.stockpile = pokemon.volatiles['stockpile'].layers;
+					this.add('-end', pokemon, 'stockpile' + oldLayers);
+					this.add('-start', pokemon, 'stockpile' + pokemon.volatiles['stockpile'].layers);
+					this.add('-stockpile', pokemon, `${pokemon.volatiles['stockpile'].layers}/6`);
+				}
 			}
 		},
 		secondary: null,
-		desc: "Fails without Stockpile stocks. Damage is 70x the number of stocks. After use: lose 1 stock",
-		shortDesc: "Fails without Stockpile stocks. Damage is 70x the number of stocks. After use: lose 1 stock",
+		desc: "Fails without Stockpile stocks. Damage is 60x the number of stocks. After use: lose 1 stock",
+		shortDesc: "Fails without Stockpile stocks. Damage is 60x the number of stocks. After use: lose 1 stock",
 		target: "normal",
 	},
 	springtidestorm: {
@@ -10701,8 +10794,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { magic: 1, wind: 1, protect: 1, mirror: 1, nosketch: 1, },
 		secondary: { chance: 30, boosts: {atk: -1,}, },
-		desc: "30% chance to lower target's Attack [-1 stage]. Bypasses accuracy checks under Turbulent Winds, or over Misty Terrain; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "30% -1 ATK: Target. Bypasses accuracy checks under Turbulent Winds, or over Misty Terrain",
+		desc: "30% chance to lower target's Attack [-1 stage]. Bypasses accuracy checks under Turbulent Winds, or over Misty Terrain; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "30% -1 ATK: Target. Bypasses accuracy checks under Turbulent Winds, or over Misty Terrain; MAGIC",
 		target: "allAdjacentFoes",
 	},
 	steameruption: {
@@ -10779,10 +10872,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { breath: 1, magic: 1, protect: 1, mirror: 1 },
 		secondaries: [
 			{ chance: 20, volatileStatus: 'confusion', },
-			{ chance: 100, volatileStatus: 'magicdust', },
+			{ chance: 100, sideCondition: 'magicdust', },
 		],
-		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain 2 turns. 20% chance to Confuse target; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "Applies Magic Dust. 20% chance to Confuse target",
+		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns, every turn Magic Dust is active. 20% chance to Confuse target; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Applies Magic Dust. 20% chance to Confuse target; MAGIC",
 		target: "normal",
 	},
 	strugglebug: {
@@ -10827,7 +10920,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (targetPriority < userMovePriority) { if (target.addVolatile('tripped')) { this.add('-start', target, 'tripped'); } }
 		},
 		desc: "SWEEP: If target's selected move has lower priority than this move, Trip them",
-		shortDesc: "",
+		shortDesc: "SWEEP: If target's selected move has lower priority than this move, Trip them",
 		target: "allAdjacent",
 	},
 	sweetextract: {
@@ -10904,8 +10997,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 2,
 		flags: { magic: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
-		desc: "+3 priority; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "+3 priority",
+		desc: "+3 priority; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "+3 priority; MAGIC",
 		target: "allAdjacentFoes",
 	},
 	synchronoise: {
@@ -10919,8 +11012,6 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		critRatio: 1,
 		flags: { sound: 1, protect: 1, mirror: 1, metronome: 1, heal: 1 },
-		// Don't damage allies, only enemies
-		onModifyMove(move, source) { move.onTryHit = function (target, source) { if (source.isAlly(target)) return null; }; },
 		// 2x damage if target shares a type with user
 		onBasePower(basePower, source, target, move) { if (target.hasType(source.getTypes())) { return this.chainModify(2); } },
 		onAfterMoveSecondarySelf(source, target, move) {
@@ -10931,9 +11022,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		secondary: null,
-		desc: "2x power if target shares a type with user. Heals ally 1/8HP [or 1/4HP if a type is shared]",
-		shortDesc: "2x power if target shares a type with user. Heals ally 1/8HP [or 1/4HP if a type is shared]",
-		target: "allAdjacent",
+		desc: "2x power if target shares a type with user. Heals ally 1/8HP [or 1/4HP if a type is shared]; SOUND: This move bypasses substitutes",
+		shortDesc: "2x power if target shares a type. Heals ally 1/8-1/4HP; SOUND",
+		target: "allAdjacentFoes",
 	},
 	syrupbomb: {
 		num: 903,
@@ -11105,8 +11196,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 6,
 		flags: { beam: 1, light: 1, protect: 1, mirror: 1, metronome: 1, noassist: 1, failcopycat: 1, failmimic: 1, nosketch: 1 },
 		secondary: null,
-		desc: "",
-		shortDesc: "",
+		desc: "No additional effect.",
+		shortDesc: "No additional effect.",
 		target: "normal",
 	},
 	terasever: {
@@ -11321,7 +11412,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { aura: 1, sound: 1, protect: 1, mirror: 1, bypasssub: 1, metronome: 1 },
 		secondary: { chance: 100, self: {boosts: {spa: 1,},}, },
 		desc: "Boosts user's Special Attack [+1 stage]; SOUND: This move bypasses substitutes",
-		shortDesc: "+1 Sp.ATK: User",
+		shortDesc: "+1 Sp.ATK: User; SOUND",
 		target: "normal",
 	},
 	triattack: {
@@ -11349,8 +11440,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				else if (move.hit === 3) { target.trySetStatus('par', source); }
 			},
 		},
-		desc: "Hits 3 times. 10% chance to Frostbite, Burn, Paralyze in THAT ORDER; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "Hits 3 times. 10% chance to Frostbite, Burn, Paralyze in THAT ORDER",
+		desc: "Hits 3 times. 10% chance to Frostbite, Burn, Paralyze in THAT ORDER; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Hits 3 times. 10% chance to Frostbite, Burn, Paralyze in THAT ORDER; MAGIC",
 		target: "normal",
 	},
 	twinbeam: {
@@ -11447,7 +11538,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 	uproar: {
 		num: 253,
 		accuracy: 100,
-		basePower: 70,
+		basePower: 75,
 		type: "Normal",
 		category: "Special",
 		name: "Uproar",
@@ -11458,19 +11549,17 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		self: {volatileStatus: 'uproar',},
 		onBasePower(basePower, pokemon) {
 			const uproar = pokemon.volatiles['uproar'];
-			if (uproar && uproar.duration) {
-				const turnsActive = 4 - uproar.duration;
-				if (turnsActive === 1) { return this.chainModify(1.5); } 
-				else if (turnsActive === 2) { return this.chainModify(2); }
-			}
+			// duration only ever reads 2 (2nd hit) or 1 (3rd hit) here - it isn't set yet during the 1st hit
+			if (uproar?.duration === 2) { return this.chainModify(1.5); }
+			if (uproar?.duration === 1) { return this.chainModify(2); }
 		},
 		onTryHit(target) {
 			const activeTeam = target.side.activeTeam();
 			const foeActiveTeam = target.side.foe.activeTeam();
 			for (const [i, allyActive] of activeTeam.entries()) {
-				if (allyActive && allyActive.status === 'slp') allyActive.cureStatus();
+				if (allyActive && ['slp', 'drowsy'].includes(allyActive.status)) allyActive.cureStatus();
 				const foeActive = foeActiveTeam[i];
-				if (foeActive && foeActive.status === 'slp') foeActive.cureStatus();
+				if (foeActive && ['slp', 'drowsy'].includes(foeActive.status)) foeActive.cureStatus();
 			}
 		},
 		condition: {
@@ -11489,16 +11578,16 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onEnd(target) { this.add('-end', target, 'Uproar'); },
 			onLockMove: 'uproar',
 			onAnySetStatus(status, pokemon) {
-				if (status.id === 'slp') {
-					if (pokemon === this.effectState.target) { this.add('-fail', pokemon, 'slp', '[from] Uproar', '[msg]'); } 
-					else { this.add('-fail', pokemon, 'slp', '[from] Uproar'); }
+				if (status.id === 'slp' || status.id === 'drowsy') {
+					if (pokemon === this.effectState.target) { this.add('-fail', pokemon, status.id, '[from] Uproar', '[msg]'); }
+					else { this.add('-fail', pokemon, status.id, '[from] Uproar'); }
 					return null;
 				}
 			},
 		},
 		secondary: null,
-		desc: "Locks user into Uproar for 3 turns. 1.5xBP on hit 2, 2xBP on hit 3. Prevents all pokemon on the field from falling Asleep; SOUND: This move bypasses substitutes",
-		shortDesc: "Locks user into Uproar for 3 turns. 1.5xBP on hit 2, 2xBP on hit 3. Prevents Sleep on the field",
+		desc: "Locks user into Uproar for 3 turns. 1.5xBP on hit 2, 2xBP on hit 3. Wakes up and cures Drowsy from any Pokemon it hits. Prevents all Pokemon on the field from falling Asleep or becoming Drowsy; SOUND: This move bypasses substitutes",
+		shortDesc: "Locks user into Uproar for 3 turns. 1.5xBP on hit 2, 2xBP on hit 3. Cures Sleep/Drowsy on hit, prevents Sleep/Drowsy on the field; SOUND",
 		target: "allAdjacentFoes",
 	},
 	vacuumwave: {
@@ -11601,34 +11690,13 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (move.sourceEffect === 'grasspledge') {
 				move.type = 'Grass';
 				move.forceSTAB = true;
-				move.sideCondition = 'grasspledge';
+				move.pseudoWeather = 'swamp';
 			}
 			if (move.sourceEffect === 'firepledge') {
 				move.type = 'Water';
 				move.forceSTAB = true;
-				move.self = { sideCondition: 'waterpledge' };
+				move.self = { pseudoWeather: 'rainbow' };
 			}
-		},
-		condition: {
-			duration: 4,
-			onSideStart(targetSide) {
-				this.add('-sidestart', targetSide, 'Water Pledge');
-			},
-			onSideResidualOrder: 26,
-			onSideResidualSubOrder: 7,
-			onSideEnd(targetSide) {
-				this.add('-sideend', targetSide, 'Water Pledge');
-			},
-			onModifyMove(move, pokemon) {
-				if (move.secondaries && move.id !== 'secretpower') {
-					this.debug('doubling secondary chance');
-					for (const secondary of move.secondaries) {
-						if (pokemon.hasAbility('serenegrace') && secondary.volatileStatus === 'flinch') continue;
-						if (secondary.chance) secondary.chance *= 2;
-					}
-					if (move.self?.chance) move.self.chance *= 2;
-				}
-			},
 		},
 		target: "normal",
 		type: "Water",
@@ -11813,8 +11881,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (this.field.isTerrain('electricterrain')) { move.accuracy = true; }
 		},
 		secondary: { chance: 20, status: 'par', },
-		desc: "20% chance to Paralyze target. Bypasses accuracy checks under Rain, or over Electric Terrain. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x] ; Target's Type and Ability based immunities become resistances",
-		shortDesc: "20% Paralyze. Bypasses accuracy under Rain, or over Electric Terrain",
+		desc: "20% chance to Paralyze target. Bypasses accuracy checks under Rain, or over Electric Terrain. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "20% Paralyze. Bypasses accuracy under Rain, or over Electric Terrain; MAGIC",
 		target: "allAdjacentFoes",
 	},
 	zapcannon: {
@@ -11846,6 +11914,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {def: 2},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Defense [+2 stages]",
 		shortDesc: "+2 DEF: User",
 		target: "self",
@@ -11908,6 +11977,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {spe: 2,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Speed [+2 stages]",
 		shortDesc: "+2 SPE: User",
 		target: "self",
@@ -11957,6 +12027,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+2 priority. User and Ally swap positions. [Reminder: you technically target positions on the field, not pokemon, in move selection]",
 		shortDesc: "+2 priority. User and Ally swap positions",
 		target: "self",
@@ -11973,6 +12044,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {spd: 2,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Special Defense [+2 stages]",
 		shortDesc: "+2 Sp.DEF: User",
 		target: "self",
@@ -12067,21 +12139,21 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		guardActionCD: 1,
 		flags: { infusible: 1, bypasssub: 1, metronome: 1 },
-		onHit(target, source, move) {
-			this.boost({spd: 1}, target, source, move);
-			this.boost({spd: 1}, source, source, move);
-			if (this.field.isTerrain('mistyterrain')) {
-				const terrain = this.field.getPseudoWeather('mistyterrain');
-				if (terrain && terrain.duration) {
-					terrain.duration += 2;
-					this.add('-message', `Misty Terrain's duration was extended by 2 turns!`);
-				}
+		onHitSide(side, source, move) {
+			const targets = side.active.filter(ally => ally && !ally.fainted);
+			let success = false;
+			for (const target of targets) { success = this.boost({ def: 1 }, target, source, move) || success; }
+			if (this.field.terrain === 'mistyterrain') {
+				this.field.terrainState.duration = (this.field.terrainState.duration || 0) + 2;
+				this.add('-message', "Aromatic Mist replenished some of the mist!");
+				this.add('-terrain', 'Misty Terrain', '[upkeep]', '[duration] ' + this.field.terrainState.duration);
 			}
+			return success;
 		},
 		secondary: null,
-		desc: "Boosts user's Special Defense [+2 stages]. Extends duration of Misty Terrain 2 turns",
+		desc: "Boosts user and ally's Special Defense [+1 stage]. Extends duration of Misty Terrain 2 turns",
 		shortDesc: "+1 Sp.DEF: User and ally. +2 turns of Misty Terrain if active",
-		target: "adjacentAlly",
+		target: "allySide",
 	},
 	attract: {
 		num: 213,
@@ -12187,9 +12259,11 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (pokemon.weighthg > 1) {
 				pokemon.weighthg = Math.max(1, pokemon.weighthg - 1000);
 				this.add('-start', pokemon, 'Autotomize');
+				pokemon.announceSize();
 			}
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Speed [+2 stages]",
 		shortDesc: "+2 SPE: User. 1/2 weight",
 		target: "self",
@@ -12245,6 +12319,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onHit(target, source, move) { if (this.checkMoveMakesContact(move, source, target)) { source.trySetStatus('psn', target); } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. Protects user. If hit by a contact move: Poison the attacker",
 		shortDesc: "+4 priority. Protects user. If hit by a contact move: Poison the attacker",
 		target: "self",
@@ -12275,6 +12350,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		selfSwitch: 'copyvolatile',
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "User switches out, the ally that is brought in keeps substitutes and volatile Status Conditions",
 		shortDesc: "User switches out, the ally that is brought in keeps substitutes and volatile Status Conditions",
 		target: "self",
@@ -12297,6 +12373,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			this.boost({ atk: 12 }, target);
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	block: {
@@ -12372,7 +12449,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(pokemon) {
 			pokemon.heightmm = Math.max(10, Math.round(pokemon.heightmm * 1.1));
 			pokemon.weighthg = Math.max(1, Math.round(pokemon.weighthg * 1.1));
+			pokemon.announceSize();
 		},
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack and Defense [+1 stage] and increases height and weight by 10%.",
 		shortDesc: "+1 ATK & DEF: User. 1.1x Height/Weight.",
 		target: "self",
@@ -12412,6 +12491,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onHit(target, source, move) { if (this.checkMoveMakesContact(move, source, target)) { source.trySetStatus('brn', target); } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. Protects user. If hit by a contact move: Burn the attacker",
 		shortDesc: "+4 priority. Protects user. If hit by a contact move: Burn the attacker",
 		target: "self",
@@ -12443,6 +12523,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onSourceModifyDamage(damage, source, target, move) { if (move.id === 'earthquake' || move.id === 'surf' || move.id === 'mudslide' || move.id === 'whirlpool' || move.id === 'avalanche') { return this.chainModify(2); } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "User burrows underground, dodging most incoming moves [but instead takes 2x damage from Avalanche, Earthquake, Mudslide, Surf, Whirlpool]",
 		shortDesc: "User burrows underground, dodging most incoming moves [but instead takes 2x damage from Avalanche, Earthquake, Mudslide, Surf, Whirlpool]",
 		target: "self",
@@ -12459,6 +12540,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {spa: 1, spd: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Special Attack and Special Defense [+1 stage]",
 		shortDesc: "+1 Sp.ATK & Sp.DEF: User",
 		target: "self",
@@ -12500,6 +12582,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { nosleeptalk: 1, noassist: 1, failcopycat: 1, failmimic: 1, failinstruct: 1 },
 		onTryHit(target, source) { this.add('-activate', target, 'move: Celebrate'); },
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	charge: {
@@ -12515,6 +12598,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		volatileStatus: 'charge',
 		boosts: {spd: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	charm: {
@@ -12546,9 +12630,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priorityChargeCallback(source) { source.addVolatile('chillyreception'); },
 		selfSwitch: true,
 		onHitField(target, source, move) {
-			if (this.field.setWeather('snowscape', source, move)) {
-				this.field.weatherState.duration = source?.hasItem('icyrock') ? 9 : 5;
-			}
+			this.field.setWeather('snowscape', source, move);
 		},
 		secondary: null,
 		condition: {
@@ -12581,6 +12663,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(pokemon) { this.directDamage(pokemon.maxhp * 33 / 100); },
 		boosts: {atk: 1, def: 1, spa: 1, spd: 1, spe: 1,},
 		secondary: null,
+		ignoreImmunity: true,
+		desc: "Raises the user's stats by 1 stage each, but the user loses 33% of its max HP. Fails if the user's HP is 33% or less. SOUND: This move bypasses substitutes",
+		shortDesc: "+1 all stats. User loses 33% max HP. SOUND: bypasses substitutes.",
 		target: "self",
 	},
 	coaching: {
@@ -12627,6 +12712,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		   },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack, Defense, and Accuracy [+1 stage]. Until user's next action, reduces damage taken by 25%",
 		shortDesc: "+1 ATK & DEF & ACC: Ally. Until user's next action, reduces damage taken by 25%",
 		target: "self",
@@ -12644,7 +12730,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		boosts: {spa: -1, spd: -1,},
 		secondary: null,
 		desc: "Lowers target's Special Attack and Special Defense [-1 stage]; SOUND: This move bypasses substitutes",
-		shortDesc: "-1 Sp.ATK & Sp.DEF: Target",
+		shortDesc: "-1 Sp.ATK & Sp.DEF: Target; SOUND",
 		target: "normal",
 	},
 	confuseray: {
@@ -12679,6 +12765,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		callsMove: true,
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	cosmicpower: {
@@ -12693,6 +12780,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {def: 1, spd: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	cottonguard: {
@@ -12707,6 +12795,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {def: 3,},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	cottonspore: {
@@ -12733,7 +12822,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 16,
 		priority: 0,
 		flags: { mirror: 1, metronome: 1 },
-		onHitField(target, source) { const sideConditions = [ 'mist', 'lightscreen', 'reflect', 'spikes', 'safeguard', 'tailwind', 'toxicspikes', 'stealthrock', 'waterpledge', 'firepledge', 'grasspledge', 'stickyweb', 'auroraveil', 'luckychant', 'caltrops', ];
+		onHitField(target, source) { const sideConditions = [ 'mist', 'lightscreen', 'reflect', 'spikes', 'safeguard', 'tailwind', 'toxicspikes', 'stealthrock', 'stickyweb', 'toxicthread', 'auroraveil', 'luckychant', 'caltrops', ];
 			let success = false;
 			if (this.gameType === "freeforall") {
 				// the list of all sides in clockwise order
@@ -12814,6 +12903,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		onHit(target, source) { this.directDamage(source.maxhp / 4, source, source); },
 		secondary: null,
+		desc: "If the user is not Ghost-type, lowers its Speed by 1 stage and raises its Attack and Defense by 1 stage each. If the user is Ghost-type, the user loses 1/4 of its max HP and curses the target, causing it to lose 1/4 of its max HP at the end of each turn. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Non-Ghost: -1 Spe, +1 Atk/Def. Ghost: curses target, user loses 1/4 HP; MAGIC",
 		target: "normal",
 		nonGhostTarget: "self",
 	},
@@ -12833,12 +12924,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			const drowsyTime = target.statusState.time;
 			target.statusState.time--;
 			if (target.statusState.time <= 0) {
-				this.add('-message', `${target.name} cannot keep their eyes open! [Dark Void immediately increments the Drowsy timer by 1. You happened to have a Drowsy timer of 1]`);
+				this.add('-message', `${target.name} cannot keep their eyes open!`, '[explain] Dark Void immediately increments the Drowsy timer by 1. You happened to have a Drowsy timer of 1');
 				target.cureStatus();
 				target.setStatus('slp');
 				return;
 			}
-			this.add('-message', `${target.name}'s drowsiness is intense! [Dark Void immediately increments the Drowsy timer by 1]`);
+			this.add('-message', `${target.name}'s drowsiness is intense!`, '[explain] Dark Void immediately increments the Drowsy timer by 1');
 		},
 		secondary: null,
 		desc: "Makes targets Drowsy, immediately increments the timer by 1",
@@ -12893,8 +12984,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
-		desc: "Protects user. Boosts user's Defense and Special Defense [+1 stage] Moves first in it's priority bracket",
-		shortDesc: "Protects user. +1 DEF & SP.DEF. Moves first in it's priority bracket",
+		ignoreImmunity: true,
+		desc: "Protects user. Boosts user's Defense and Special Defense [+1 stage]. Moves first in its priority bracket",
+		shortDesc: "Protects user. +1 DEF & SP.DEF. Moves first in its priority bracket",
 		target: "self",
 	},
 	defensecurl: {
@@ -12932,6 +13024,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Reduces damage the user takes to 1/4 for the rest of the turn. At the end of the turn, boosts the user's Defense [+1 stage]. If the user uses Rollout or Ice Ball, their power is doubled.",
 		shortDesc: "1/4 dmg taken this turn, then +1 Def at end of turn",
 		target: "self",
@@ -12947,15 +13040,17 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		guardActionCD: 2,
 		flags: { wind: 1, protect: 1, reflectable: 1, mirror: 1, bypasssub: 1, metronome: 1 },
-		onHit(target, source, move) {
+		onHitField(target, source, move) {
 			let success = false;
-			if (!target.volatiles['substitute'] || move.infiltrates) success = !!this.boost({ evasion: -1 });
-			const removeAll = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops'];
+			for (const active of this.getAllActive()) {
+				if (!active.volatiles['substitute'] || move.infiltrates) { if (this.boost({ evasion: -1 }, active, source, move)) success = true; }
+			}
+			const removeAll = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops', 'toxicthread'];
 			const removeTarget = ['reflect', 'lightscreen', 'auroraveil', 'safeguard', 'mist', ...removeAll];
 			for (const targetCondition of removeTarget) {
-				if (target.side.removeSideCondition(targetCondition)) {
+				if (source.side.foe.removeSideCondition(targetCondition)) {
 					if (!removeAll.includes(targetCondition)) continue;
-					this.add('-sideend', target.side, this.dex.conditions.get(targetCondition).name, '[from] move: Defog', `[of] ${source}`);
+					this.add('-sideend', source.side.foe, this.dex.conditions.get(targetCondition).name, '[from] move: Defog', `[of] ${source}`);
 					success = true;
 				}
 			}
@@ -12965,12 +13060,13 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 					success = true;
 				}
 			}
-			if (this.field.isWeather('turbulentwinds')) {
-				const turb = target.battle.field.pseudoWeather['turbulentwinds'];
-				if (turb && typeof turb.duration === 'number') { turb.duration += 2; }
+			if (this.field.weather === 'turbulentwinds') {
+				this.field.weatherState.duration = (this.field.weatherState.duration || 0) + 2;
+				this.add('-weather', 'Turbulent Winds', '[upkeep]', '[duration] ' + this.field.weatherState.duration);
+				success = true;
 			}
-			if (this.field.isWeather('sandstorm') || this.field.isWeather('snowscape') ) { this.field.clearWeather(); }
-			if (this.field.isTerrain('mistyterrain') || this.field.isTerrain('psychicterrain') ) { this.field.clearTerrain(); }
+			if (this.field.weather === 'sandstorm' || this.field.weather === 'snowscape') { this.field.clearWeather(); success = true; }
+			if (this.field.terrain === 'mistyterrain' || this.field.terrain === 'psychicterrain') { this.field.clearTerrain(); success = true; }
 			return success;
 		},
 		secondary: null,
@@ -13011,6 +13107,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onMoveAborted(pokemon, target, move) { pokemon.removeVolatile('destinybond'); },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	detect: {
@@ -13029,6 +13126,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onPrepareHit(pokemon) { return !!this.queue.willAct() && this.runEvent('StallMove', pokemon); },
 		onHit(pokemon) { pokemon.addVolatile('stall'); },
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. Protects user",
 		shortDesc: "+4 priority. Protects user",
 		target: "self",
@@ -13105,14 +13203,15 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				if (move.flags['breath'] || move.flags['explosive'] || move.flags['powder'] || move.flags['sound'] || move.flags['wind'] || move.flags['wing'])  { return; }
 				return false;
 			},
-			onSourceModifyDamage(damage, source, target, move) { 
-				if (move.flags['breath'] || move.flags['wing']) { return this.chainModify(0.5); }
-				if (move.flags['explosive'] || move.flags['wind']) { return this.chainModify(2); }
-			 },
+			onEffectiveness(typeMod, target, type, move) {
+				if (type === 'breath' || type === 'wing') return typeMod - 0.415;
+				if (type === 'explosive' || type === 'wind') return typeMod + 0.585;
+			},
 		},
 		secondary: null,
-		desc: "User spreads its body thin, dodging most incoming moves, but Breath, Explosive, Powder, Sound, Wind, Wing moves ignore this [Breath, Wing deal 0.5x damage; Explosve, Wind deal 2x damage]",
-		shortDesc: "User spreads its body thin, dodging most incoming moves, but Breath, Explosive, Powder, Sound, Wind, Wing moves ignore this [Breath, Wing deal 0.5x damage; Explosve, Wind deal 2x damage]",
+		ignoreImmunity: true,
+		desc: "User spreads its body thin, dodging most incoming moves, but Breath, Explosive, Powder, Sound, Wind, Wing moves ignore this [Breath, Wing deal 0.75x damage; Explosve, Wind deal 1.5x damage]",
+		shortDesc: "User spreads its body thin, dodging most incoming moves, but Breath, Explosive, Powder, Sound, Wind, Wing moves ignore this [Breath, Wing deal 0.75x damage; Explosve, Wind deal 1.5x damage]",
 		target: "self",
 	},
 	doodle: {
@@ -13156,8 +13255,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		secondary: null,
-		desc: "Changes the user's and ally's Slot 1 abliity, status, volatiles, and stat changes to those of the target",
-		shortDesc: "Changes the user's and ally's Slot 1 abliity, status, volatiles, and stat changes to those of the target",
+		desc: "Changes the user's and ally's Slot 1 ability, status, volatiles, and stat changes to those of the target",
+		shortDesc: "Changes the user's and ally's Slot 1 ability, status, volatiles, and stat changes to those of the target",
 		target: "normal",
 	},
 	doubleteam: {
@@ -13176,6 +13275,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onMiss(target, source, move) {
 				this.add('-message', `The illusion took the hit`);
 				target.removeVolatile('doubleteam');
+				return false;
 			},
 			onModifyAccuracy(accuracy) {
 				if (typeof accuracy !== 'number') return;
@@ -13200,11 +13300,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
-		desc: "-1 priority. Halves accuracy of moves used against the user this turn. At the end of the turn, boosts the user's Speed [+1 stage]. User's next move hits twice, the 2nd hit deals 1/4 damage. If a move misses the user, the illusion takes the hit and Double Team ends.",
+		ignoreImmunity: true,
+		desc: "+1 priority. Halves accuracy of moves used against the user this turn. At the end of the turn, boosts the user's Speed [+1 stage]. User's next move hits twice, the 2nd hit deals 1/4 damage. If a move misses the user, the illusion takes the hit and Double Team ends.",
 		shortDesc: "+1 Speed at end of turn; halves accuracy; next move has Parental Bond effect",
 		target: "self",
 	},
-	dragoncheer: { //boost handled in sim\battle-actions\getDamage
+	dragoncheer: { // crit boost handled via Pokemon#syncDragonCheerCrit (sim/pokemon.ts), a real boosts.crit stage
 		num: 913,
 		accuracy: true,
 		basePower: 0,
@@ -13214,13 +13315,21 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 24,
 		priority: 0,
 		flags: { magic: 1, sound: 1, infusible: 1, bypasssub: 1, allyanim: 1, metronome: 1 },
-		onAfterMove(target) {
-			target.m.dragoncheer = Math.min(3, (target.m.dragoncheer || 0) + 1);
-			this.add('-start', target, 'move: Dragon Cheer');
+		onHitSide(side, source, move) {
+			let success = false;
+			for (const ally of source.side.active) {
+				if (!ally || ally.fainted) continue;
+				ally.m.dragoncheer = Math.min(3, (ally.m.dragoncheer || 0) + 1);
+				this.add('-start', ally, 'move: Dragon Cheer');
+				this.add('-dragoncheer', ally, `${ally.m.dragoncheer}/3`);
+				ally.syncDragonCheerCrit();
+				success = true;
+			}
+			return success;
 		},
 		secondary: null,
-		desc: "Raises the target's Crit Ratio +2 stages, or +5 stages if it is Dragon-type. Stacks up to 3 times, and stays after a switch. The Dragon check is dynamic and updates if the target's typing changes.",
-		shortDesc: "+2 Crit, or +5 if Dragon-type. Stacks to 3; persistent boost that updates value based on your type dynamically",
+		desc: "Raises the target's Crit Ratio +2 stages, or +5 stages if it is Dragon-type. Stacks up to 3 times, and stays after a switch. The Dragon check is dynamic and updates if the target's typing changes. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side). SOUND: This move bypasses substitutes",
+		shortDesc: "+2 Crit, or +5 if Dragon-type. Stacks to 3, persistent. MAGIC, SOUND.",
 		target: "allySide",
 	},
 	dragondance: {
@@ -13235,6 +13344,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, dance: 1, metronome: 1 },
 		boosts: {atk: 1, spe: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack and Speed [+1 stage]",
 		shortDesc: "+1 ATK & SPE: User",
 		target: "self",
@@ -13353,9 +13463,28 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onEnd(pokemon) { this.add('-end', pokemon, 'Embargo'); },
 		},
 		secondary: null,
-		desc: "Suppresses the effects of target's held item for 5 turns. MAGIC: Ignore target's Ability/Type based immunities",
-		shortDesc: "Suppresses the effects of target's held item for 5 turns",
+		desc: "Suppresses the effects of target's held item for 5 turns. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Suppresses the effects of target's held item for 5 turns; MAGIC",
 		target: "normal",
+	},
+	escaperoom: {
+		num: 12021,
+		accuracy: true,
+		basePower: 0,
+		type: "Psychic",
+		type2: "Ghost",
+		category: "Status",
+		name: "Escape Room",
+		pp: 8,
+		priority: 0,
+		flags: { mirror: 1, metronome: 1 },
+		// See rageroom for why this doesn't embed its own condition block.
+		pseudoWeather: 'escaperoom',
+		secondary: null,
+		ignoreImmunity: true,
+		desc: "Sets Escape Room for 5 turns: all Pokemon on the field become immune to trapping effects, and anyone already trapped is freed immediately.",
+		shortDesc: "Sets Escape Room for 5 turns: immunity to trapping for both sides",
+		target: "all",
 	},
 	encore: {
 		num: 227,
@@ -13425,6 +13554,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. User will survive on 1HP till end of turn",
 		shortDesc: "+4 priority. User will survive on 1HP till end of turn",
 		target: "self",
@@ -13471,7 +13601,11 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			duration: 3,
 			onSideStart(side) { this.add('-sidestart', side, 'Fairy Lock'); },
 			onTrapPokemon(pokemon) { if (!pokemon.volatiles['fairylockfree']) { pokemon.tryTrap(); } },
-			onEffectiveness(typeMod, target, type, move) { if (target && target.side && target.side.getSideCondition('fairylock')) { if (typeMod < 0 && target.hasType(['Dark', 'Dragon', 'Ghost'])) { return 0; }  } },
+			onEffectiveness(typeMod, target, type, move) {
+				if (target && target.side && target.side.getSideCondition('fairylock') && !target.volatiles['fairylockfree']) {
+					if (typeMod < 0 && target.hasType(['Dark', 'Dragon', 'Ghost'])) { return 0; }
+				}
+			},
 			onTryMove(pokemon, target, move) {
 				if (pokemon.side.getSideCondition('fairylock') && !pokemon.volatiles['fairylockfree']) {
 					if (move.flags['airborne'] || move.flags['dance'] || move.flags['magic'] || move.flags['wing']) {
@@ -13490,10 +13624,17 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onResidual(pokemon) { if (!pokemon.volatiles['fairylockfree']) { if (pokemon.hasType(['Dark', 'Dragon', 'Ghost'])) { this.damage(pokemon.baseMaxhp / 12, pokemon); } } },
 			onSideResidualOrder: 26,
 			onSideResidual(side) {
-				const freePokemon = side.active.find((p: Pokemon) => p && p.volatiles['fairylockfree']);
-				if (freePokemon) {
-					const allies = side.active.filter((p: Pokemon) => p && p !== freePokemon && !p.fainted);
-					if (allies.length > 0) { this.add('-message', `${freePokemon.name} unshackled their ally ${allies[0].name}.`); }
+				const active = side.active.filter((p: Pokemon) => p && !p.fainted);
+				const freed = active.filter((p: Pokemon) => p.volatiles['fairylockfree']);
+				if (freed.length && freed.length < active.length) {
+					for (const p of active) {
+						if (!p.volatiles['fairylockfree']) {
+							p.addVolatile('fairylockfree');
+							this.add('-message', `${freed[0].name} unshackled their ally ${p.name}.`);
+						}
+					}
+				}
+				if (active.length && active.every((p: Pokemon) => p.volatiles['fairylockfree'])) {
 					side.removeSideCondition('fairylock');
 				}
 			},
@@ -13503,7 +13644,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
-		desc: "Side condition that lasts 3 turns. Traps foes, and prevents them from using Airborne, Dance, Magic, or Wing moves. Dark, Dragon, and Ghost types lose their type based immunities, and are dealt 1/12HP at end of each turn. If either foe uses a Spin move, they are freed, and will free their ally at the end of the turn. MAGIC: Ignore target's Ability/Type based immunities",
+		desc: "Side condition that lasts 3 turns. Traps foes, and prevents them from using Airborne, Dance, Magic, or Wing moves. Dark, Dragon, and Ghost types lose their type based immunities, and are dealt 1/12HP at end of each turn. If either foe uses a Spin move, they are freed, and will free their ally at the end of the turn. MAGIC: Ignore target's type based immunities (become resistances, or neutral if Magic Dust is also active on their side)",
 		shortDesc: "For 3 turns, Traps both foes and locks Airbone, Dance, Magic, Wing moves. Dark/Dragon/Ghost types lose their immunities, and lost 1/12HP per turn. Freed early if foe uses a Spin move",
 		target: "foeSide",
 	},
@@ -13557,6 +13698,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(pokemon) { this.directDamage(pokemon.maxhp / 4); },
 		boosts: {atk: 2,spa: 2,spe: 2,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack, Special Attack, and Speed [-2 stages]. User loses 1/4HP",
 		shortDesc: "+2 ATK & Sp.ATK & SPE: User. Lose 1/4HP",
 		target: "self",
@@ -13676,9 +13818,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 					this.add('-start', target, 'move: Focus Energy');
 				}
 			},
-			onTryAddVolatile(status) {
-				if (status.id === 'flinch' || status.id === 'tripped') return null;
-			},
+			onTryAddVolatile(status) { if (status.id === 'flinch' || status.id === 'tripped') return null; },
 			onHit(target) {
 				if (
 					target.volatiles['focuspunch'] ||
@@ -13694,6 +13834,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Crit Ratio by 2 stages. Volatile: User is immune to Flinch and Tripped, and charge/focus moves cannot be interrupted.",
 		shortDesc: "+2 Crit. Volatile: immune to Flinch/Tripped; charge moves can't be interrupted",
 		target: "self",
@@ -13726,6 +13867,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+2 priority. Foes are forced to target user till end of turn",
 		shortDesc: "+2 priority. Foes are locked onto user till end of turn",
 		target: "self",
@@ -13831,10 +13973,11 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 16,
 		priority: 0,
 		flags: { sound: 1, weapon: 1, protect: 1, reflectable: 1, mirror: 1, bypasssub: 1, metronome: 1 },
+		onTryImmunity(target) { if (target.hasType('Grass')) return false; },
 		status: 'drowsy',
 		secondary: null,
 		desc: "Makes target Drowsy, Grass types are immune; SOUND: This move bypasses substitutes",
-		shortDesc: "Makes target Drowsy, Grass types are immune",
+		shortDesc: "Makes target Drowsy, Grass types are immune; SOUND",
 		target: "allAdjacent",
 	},
 	gravity: {
@@ -13848,62 +13991,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		flags: { nonsky: 1, metronome: 1 },
 		pseudoWeather: 'gravity',
-		condition: {
-			duration: 5,
-			durationCallback(source, effect) { return 5; },
-			onFieldStart(target, source) { this.add('-fieldstart', 'move: Gravity'); 
-				for (const pokemon of this.getAllActive()) {
-					let applies = false;
-					if (pokemon.removeVolatile('bounce') || pokemon.removeVolatile('fly')) {
-						applies = true;
-						this.queue.cancelMove(pokemon);
-						pokemon.removeVolatile('twoturnmove');
-					}
-					if (pokemon.volatiles['skydrop']) {
-						applies = true;
-						this.queue.cancelMove(pokemon);
-						if (pokemon.volatiles['skydrop'].source) { this.add('-end', pokemon.volatiles['twoturnmove'].source, 'Sky Drop', '[interrupt]'); }
-						pokemon.removeVolatile('skydrop');
-						pokemon.removeVolatile('twoturnmove');
-					}
-					if (pokemon.volatiles['magnetrise']) {
-						applies = true;
-						delete pokemon.volatiles['magnetrise'];
-					}
-					if (pokemon.volatiles['telekinesis']) {
-						applies = true;
-						delete pokemon.volatiles['telekinesis'];
-					}
-					if (applies) this.add('-activate', pokemon, 'move: Gravity');
-				}
-			},
-			onModifyAccuracy(accuracy) {
-				if (typeof accuracy !== 'number') return;
-				return this.chainModify([6840, 4096]);
-			},
-			onDisableMove(pokemon) {
-				for (const moveSlot of pokemon.moveSlots) {
-					if (this.dex.moves.get(moveSlot.id).flags['gravity']) { pokemon.disableMove(moveSlot.id); }
-				}
-			},
-			// groundedness implemented in battle.engine.js:BattlePokemon#isGrounded
-			onBeforeMovePriority: 6,
-			onBeforeMove(pokemon, target, move) {
-				if (move.flags['gravity']) {
-					this.add('cant', pokemon, 'move: Gravity', move);
-					return false;
-				}
-			},
-			onModifyMove(move, pokemon, target) {
-				if (move.flags['gravity']) {
-					this.add('cant', pokemon, 'move: Gravity', move);
-					return false;
-				}
-			},
-			onFieldResidualOrder: 27,
-			onFieldResidualSubOrder: 2,
-			onFieldEnd() { this.add('-fieldend', 'move: Gravity'); },
-		},
+		// No condition block here - dex.conditions.get() (sim/dex-conditions.ts) checks
+		// data.Conditions (data/conditions.ts's own standalone 'gravity' entry) before ever
+		// consulting a move's own nested condition, so a duplicate one here would be entirely
+		// dead/unreachable code. The real Gravity condition lives in data/conditions.ts.
 		secondary: null,
 		target: "all",
 	},
@@ -13919,6 +14010,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, reflectable: 1, mirror: 1, sound: 1, bypasssub: 1, metronome: 1 },
 		boosts: {atk: -1,},
 		secondary: null,
+		desc: "Lowers the target's Attack by 1 stage. SOUND: This move bypasses substitutes",
+		shortDesc: "-1 Attack: target. SOUND: bypasses substitutes.",
 		target: "allAdjacentFoes",
 	},
 	growth: {
@@ -13936,10 +14029,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			const mult = inSun ? 1.4 : 1.2;
 			pokemon.heightmm = Math.max(10, Math.round(pokemon.heightmm * mult));
 			pokemon.weighthg = Math.max(1, Math.round(pokemon.weighthg * mult));
+			pokemon.announceSize();
 		},
 		onModifyMove(move, pokemon) { if (['sunnyday', 'desolateland'].includes(pokemon.effectiveWeather())) { move.boosts = { atk: 2, spa: 2 }; } },
 		boosts: { atk: 1, spa: 1 },
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack and Special Attack [+1, +2 in Sun] and increases height by 20%.",
 		shortDesc: "+1 Atk/SpA; +2 in Sun. User grows taller.",
 		target: "self",
@@ -13978,6 +14073,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+2 priority. Protects user, but not from Status moves",
 		shortDesc: "+2 priority. Protects user, but not from Status moves",
 		target: "self",
@@ -14016,6 +14112,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+3 priority. Protects user",
 		shortDesc: "+3 priority. Protects user",
 		target: "self",
@@ -14110,17 +14207,28 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		boosts: {def: 1,},
 		volatileStatus: 'harden',
 		condition: {
-			onStart(target) { this.add('-start', target, 'move: Harden'); },
-			onSourceModifyDamage(damage, source, target, move) {
-				if (move.flags['sweep']) { return this.chainModify(2); }
-				if (move.flags['claw'] || move.flags['crush'] || move.flags['explosive'] || move.flags['kick'] || move.flags['punch'] || move.flags['slicing']|| move.flags['throw']|| move.flags['weapon']) 
-					{ return this.chainModify(0.5); }
+			onStart(target) {
+				this.add('-start', target, 'move: Harden');
+				this.add('-message', `${target.name}'s hardened its body!`);
+			},
+			onEffectiveness(typeMod, target, type, move) {
+				if (type === 'sweep') return typeMod + 0.585;
+				if (['claw', 'crush', 'explosive', 'kick', 'punch', 'slicing', 'throw', 'weapon'].includes(type)) return typeMod - 0.415;
 			},
 			onTryBoost(boost, target, source, effect) { if (effect && effect.id === 'feint') { return null; } },
-			onModifyMove(move, source, target) { if (move.infiltrates) { delete move.infiltrates; } },
-			onEnd(target) { this.add('-end', target, 'move: Harden'); },
+			// onFoeModifyMove (not onModifyMove) - this needs to react to an ATTACKER's incoming
+			// move as it's used against the Harden holder, not modify the holder's own moves.
+			// move.pierce (not move.infiltrates, which is the unrelated Substitute-bypass flag) is
+			// what actually breaks through Protect-family volatiles/side conditions in
+			// hitStepTryHitEvent (sim/battle-actions.ts) - that's the real "protection breaking
+			// effect" this move's own desc promises immunity to.
+			onFoeModifyMove(move) { if (move.pierce) { delete move.pierce; } },
+			onEnd(target) {
+				this.add('-end', target, 'move: Harden');
+			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Defense [+1 stage]. Volatile: User gains resistance to Claw, Crush, Explosive, Kick, Punch, Slice, Throw, Weapon moves. Gains weakness to Sweep moves. Gain immunity to Pierce moves, and protection breaking effects",
 		shortDesc: "+1 DEF: User. Volatile: User resists Claw, Crush, Explosive, Kick, Punch, Slice, Throw, Weapon moves, weak to Sweep moves, immune to Pierce moves, and protection breaking effects",
 		target: "self",
@@ -14172,7 +14280,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return success;
 		},
 		desc: "Cures user's, and all teammates' Status conditions; SOUND: This move bypasses substitutes",
-		shortDesc: "Cures user's, and all teammates' Status conditions",
+		shortDesc: "Cures user's, and all teammates' Status conditions; SOUND",
 		target: "allyTeam",
 	},
 	healingwish: {
@@ -14206,6 +14314,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	healblock: {
@@ -14275,6 +14384,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, heal: 1, metronome: 1, nosketch: 1, },
 		heal: [1, 2],
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	healpulse: {
@@ -14370,10 +14480,17 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		critRatio: 0,
 		flags: { contact: 1, charge: 1, protect: 1, mirror: 1, distance: 1, metronome: 1, nosleeptalk: 1, noassist: 1, failinstruct: 1 },
-		onModifyMove(move, source) {
+		onModifyMove(move, source, target) {
 			if (!source.volatiles['holddown']) {
 				move.accuracy = true;
 				delete move.flags['contact'];
+			}
+			// Keep the generic charge-lock (twoturnmove) in step with how long this specific use
+			// should actually hold - see the identical comparison in this move's own durationCallback.
+			if (target) {
+				const sourceAtk = source.getStat('atk', false, true);
+				const targetAtk = target.getStat('atk', false, true);
+				move.chargeTurns = targetAtk >= sourceAtk + 100 ? 2 : 3;
 			}
 		},
 		onMoveFail(target, source) {
@@ -14389,8 +14506,15 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return !target.fainted;
 		},
 		onTryHit(target, source, move) {
-			if (source.removeVolatile(move.id)) {
-				if (target !== source.volatiles['twoturnmove'].source) return false;
+			if (source.volatiles['holddown']) {
+				if (target !== source.volatiles['twoturnmove']?.source) return false;
+				if ((source.volatiles['twoturnmove']?.duration || 1) > 1) {
+					// More turns of holding left (a >2-turn hold, unlike Sky Drop/Abduct) - stay
+					// locked in without resolving yet.
+					this.attrLastMove('[still]');
+					return null;
+				}
+				source.removeVolatile('holddown');
 			} else {
 				if (target.volatiles['substitute'] || target.isAlly(source)) return false;
 				this.add('-prepare', source, move.name, target);
@@ -14405,7 +14529,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (targetAtk >= sourceAtk + 100) {
 				source.removeVolatile('holddown');
 				source.removeVolatile('twoturnmove');
-				this.add('-end', target, 'Hold Down');
+				this.add('-message', `${target.name} broke free from ${source.name}'s clutches with its high ATK!`);
+			} else {
+				this.add('-message', `${source.name} let go of ${target.name}!`);
 			}
 		},
 		condition: {
@@ -14437,10 +14563,46 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				if (this.effectState.source.fainted) return;
 				return this.effectState.source;
 			},
+			// The user is grappling the target at close range the whole time, leaving themselves
+			// open - but also braced for it, so they only take half damage while holding on.
+			onSourceModifyDamage(damage, source, target, move) { return this.chainModify(0.5); },
+			// Whatever hits the held target also hits the user, since they're pinned together -
+			// but as a genuinely independent second hit (its own damage roll off the user's own
+			// stats/type, its own effectiveness line), not a copy of the raw HP number the target
+			// lost. A straight copy reads as nonsense once the two have different max HP and
+			// typing (e.g. a hit that took the target to 45% could show the user dropping to 97%
+			// even though the move barely touches their typing). getDamage() with suppressMessages
+			// left false both computes that independent number AND prints its own "It's ___
+			// effective" line attributed to the user, exactly like a real second hit would.
+			// damage > 0 guards against the synthetic (0-damage) contact-ability trigger below,
+			// which isn't a real hit and shouldn't cause a second damage roll here.
+			onAnyDamagingHit(damage, target, source, move) {
+				if (target !== this.effectState.source || !damage) return;
+				const holder = this.effectState.target;
+				if (!holder?.hp || holder === source) return;
+				const mirrorDamage = this.actions.getDamage(source, holder, move);
+				if (typeof mirrorDamage === 'number' && mirrorDamage > 0) {
+					this.spreadDamage([mirrorDamage], [holder], source, move);
+				}
+			},
+			// The two are in continuous contact for as long as the hold lasts, so any on-contact
+			// abilities either of them has (Rough Skin, Static, Poison Point, Flame Body, etc.) go
+			// off between them at the end of every turn, not just when a move is actually used -
+			// simulated as a contact "hit" in both directions using Hold Down's own real move data
+			// (it already has the contact flag) since there's no real move triggering it here.
+			onResidualOrder: 28,
+			onResidualSubOrder: 2,
+			onResidual(pokemon) {
+				const held = this.effectState.source;
+				if (!pokemon.hp || !held?.hp) return;
+				const contactMove = this.dex.getActiveMove('holddown');
+				this.runEvent('DamagingHit', held, pokemon, contactMove, 0);
+				this.runEvent('DamagingHit', pokemon, held, contactMove, 0);
+			},
 		},
 		secondary: null,
-		desc: "User pins the target in place for 2 turns. The user and target remains vulnerable the entire time. If the target's Attack is 100 or more higher than the user's, it breaks free after 1 turn instead.",
-		shortDesc: "Sky Drop-style pin for 2 turns, but user and target stays vulnerable; 1 turn if target has 100+ more Atk",
+		desc: "User pins the target in place for 3 turns. The user and target remain vulnerable the entire time. If the target's Attack is 100 or more higher than the user's, it breaks free after 2 turns instead. Deals no damage.",
+		shortDesc: "Sky Drop-style pin for 3 turns (2 if target has 100+ more Atk), but no damage and both stay vulnerable",
 		target: "any",
 	},
 	holdhands: {
@@ -14469,10 +14631,14 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {atk: 1, accuracy: 1, crit: 2,},
 		secondary: null,
+		ignoreImmunity: true,
 		self: { volatileStatus: 'honeclaws' },
 		condition: {
 			noCopy: true,
-			onStart(pokemon) { this.add('-start', pokemon, 'Hone Claws'); },
+			onStart(pokemon) {
+				this.add('-start', pokemon, 'Hone Claws');
+				this.add('-message', `${pokemon.name} gained an affinity for Claw and Pierce moves!`);
+			},
 			onBasePowerPriority: 8,
 			onBasePower(basePower, attacker, defender, move) {
 				if (move.flags['claw'] || move.flags['pierce']) {
@@ -14496,11 +14662,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		guardActionCD: 3,
 		flags: {},
+		priorityChargeCallback(source) { source.addVolatile('hottake'); },
 		selfSwitch: true,
 		onHitField(target, source, move) {
-			if (this.field.setWeather('sunnyday', source, move)) {
-				this.field.weatherState.duration = source?.hasItem('heatrock') ? 4 : 2;
-			}
+			this.field.setWeather('sunnyday', source, move);
 		},
 		secondary: null,
 		condition: {
@@ -14528,7 +14693,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		boosts: {atk: 1,},
 		secondary: null,
 		desc: "Boosts user's and ally's Attack [+1 stage]; SOUND: This move bypasses substitutes",
-		shortDesc: "Boosts user's and ally's Attack [+1 stage]",
+		shortDesc: "Boosts user's and ally's Attack [+1 stage]; SOUND",
 		target: "allies",
 	},
 	hyperspacebarrier: {
@@ -14554,11 +14719,19 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				if (!move.flags['protect'] || move.category === 'Status') { return; }
 				this.add('-activate', target, 'move: Hyperspace Barrier', `[of] ${source}`);
 				if (move.pierce) {
-					target.getMoveHitData(move).pierced = move.pierce;
 					if (source && source !== target && this.checkMoveMakesContact(move, source, target) && !source.forceSwitchFlag) {
+						// A piercing contact hit triggers the warp - the attacker is meant to be
+						// ejected before their hit can land, not punished after connecting, so this
+						// voids the hit outright instead of letting the usual reduced-damage pierce
+						// (target.getMoveHitData(move).pierced, below) go through. forceSwitchFlag
+						// still only resolves at the normal end-of-action phasing step (see
+						// battle.ts's runAction), but that's fine since no damage happens here for
+						// the switch to follow.
 						source.forceSwitchFlag = true;
 						this.add('-message', `${source.name} was warped away!`);
+						return null;
 					}
+					target.getMoveHitData(move).pierced = move.pierce;
 					return;
 				}
 				return this.NOT_FAIL;
@@ -14573,6 +14746,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. Protects the user from attacks. If a contact move that pierces protection hits the user, the attacker is forced to switch out.",
 		shortDesc: "+4 priority. Protects from attacks; piercing contact moves phase the attacker.",
 		target: "self",
@@ -14623,6 +14797,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	ingrain: {
@@ -14668,6 +14843,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	instruct: {
@@ -14712,6 +14888,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {def: 2},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	junglehealing: {
@@ -14767,6 +14944,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onHit(target, source, move) { if (this.checkMoveMakesContact(move, source, target)) { this.boost({ atk: -1 }, source, target, this.dex.getActiveMove("King's Shield")); } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	leap: {
@@ -14797,6 +14975,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onSourceModifyDamage(damage, source, target, move) { if (move.id === 'gust' || move.id === 'hurricane' || move.id === 'smackdown' || move.id === 'terastarstorm' || move.id === 'twister') { return this.chainModify(2); } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "User jumps into the air, dodging most incoming moves []; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "User jumps into the air, dodging most incoming moves [same effect as Fly]; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		target: "self",
@@ -14861,8 +15040,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		heal: [1, 4],
 		secondary: null,
-		desc: "Cures user and ally of Burn, then heals 1/4HP. MAGIC: Ignore target's Ability/Type based immunities",
-		shortDesc: "Cures user and ally of Burn, then heals 1/4HP",
+		desc: "Cures user and ally of Burn, then heals 1/4HP. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Cures user and ally of Burn, then heals 1/4HP; MAGIC",
 		target: "allies",
 	},
 	lightscreen: {
@@ -14922,6 +15101,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onEnd(target) {this.add('-end', target, 'Liquify');},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+2 priority. Halves damage taken for the rest of the turn. At end of turn: heal 1/3HP",
 		shortDesc: "+2 priority. Halves damage taken till end of turn, then heal 1/3HP",
 		target: "self",
@@ -15052,6 +15232,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	magiccoat: {
@@ -15076,22 +15257,28 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onTryHit(target, source, move) {
 				if (target === source || move.hasBounced || (!move.flags['reflectable'] && !move.flags['light']) || target.isSemiInvulnerable()) { return; }
 				const newMove = this.dex.getActiveMove(move.id);
-				// Magic Coat's effect trumps immunity breaking effects: ignore them when reflecting
+				newMove.hasBounced = true;
+				newMove.pranksterBoosted = false;
 				newMove.ignoreImmunityBreaking = true;
+				this.actions.useMove(newMove, target, { target: source });
+				return null;
 			},
-			onAllyTryHitSide(target, source, move) {
-				if (target.isAlly(source) || move.hasBounced || !move.flags['reflectable'] && !move.flags['light'] || target.isSemiInvulnerable()) { return; }
+			onAllyTryHitPriority: 2,
+			onAllyTryHit(target, source, move) {
+				const holder = this.effectState.target;
+				if (!holder || target === holder || source.side === holder.side || move.hasBounced || (!move.flags['reflectable'] && !move.flags['light']) || target.isSemiInvulnerable()) { return; }
 				const newMove = this.dex.getActiveMove(move.id);
 				newMove.hasBounced = true;
 				newMove.pranksterBoosted = false;
-				this.actions.useMove(newMove, this.effectState.target, { target: source });
-				move.hasBounced = true; // only bounce once in free-for-all battles
+				newMove.ignoreImmunityBreaking = true;
+				this.actions.useMove(newMove, holder, { target: source });
 				return null;
 			},
 		},
 		secondary: null,
-		desc: "+4 priority. Reflects Light moves, and certain Status moves that target user or ally. MAGIC: Ignore target's Ability/Type based immunities",
-		shortDesc: "+4 priority. Reflects Light moves, and certain Status moves that target user or ally",
+		ignoreImmunity: true,
+		desc: "+4 priority. Reflects Light moves, and certain Status moves that target user or ally. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "+4 priority. Reflects Light moves, and certain Status moves that target user or ally; MAGIC",
 		target: "self",
 	},
 	magicpowder: {
@@ -15104,15 +15291,18 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 20,
 		priority: 0,
 		flags: { magic: 1, infusible: 1, protect: 1, reflectable: 1, mirror: 1, allyanim: 1, metronome: 1, powder: 1 },
-		onHit(target) {
-			target.addVolatile('magicdust');
-			const volatile = target.volatiles['magicdust'];
-			if (volatile) { volatile.duration = 3; }
+		onHit(target, source, move) {
+			if (target.side.getSideCondition('silverdust')) {
+				this.add('-fail', source);
+				this.add('-activate', target, 'move: Silver Dust');
+				return null;
+			}
+			return target.side.addSideCondition('magicdust', source, move);
 		},
 		secondary: null,
-		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain 2 turns. MAGIC: Ignore target's Ability/Type based immunities",
-		shortDesc: "Applies Magic Dust to target",
-		target: "normal",
+		desc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns, every turn Magic Dust is active. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Applies Magic Dust to target, removing their type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns, every turn Magic Dust is active. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		target: "allAdjacentFoes",
 	},
 	magicroom: {
 		num: 478,
@@ -15139,6 +15329,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onFieldEnd() { this.add('-fieldend', 'move: Magic Room', '[of] ' + this.effectState.source); },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "all",
 	},
 	magneticflux: {
@@ -15172,10 +15363,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		flags: { snatch: 1, metronome: 1 },
 		onHit(target, source, move) {
+			// The magnetrise pseudo-weather's own onFieldStart (data/conditions.ts) already sends
+			// its own -fieldstart - a second one here duplicated the message on every use.
 			this.field.addPseudoWeather('magnetrise', source, move);
-			this.add('-fieldstart', 'move: Magnet Rise');
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	matblock: {
@@ -15261,6 +15454,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onEnd(target) { if (!this.effectState.wasHit) { this.boost({atk: 1, crit: 1}, target, target); } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+5 priority. At start of turn, user meditates, increasing evasion 50% until hit, boosting user's Attack and Crit Ratio. If user wasn't hit: At end of turn, trigger the boost again.",
 		shortDesc: "+5 priority. Meditate, then +1 Atk and +2 Crit. If not hit, boost again",
 		target: "self",
@@ -15307,8 +15501,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		boosts: {atk: -2, spa: -2,},
 		selfdestruct: "ifHit",
 		secondary: null,
-		desc: "User faints, then lowers target's Attack and Special Attack [-2 stages]. MAGIC: Ignore target's Ability/Type based immunities",
-		shortDesc: "User faints, then lowers target's Attack and Special Attack [-2 stages]",
+		desc: "User faints, then lowers target's Attack and Special Attack [-2 stages]. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "User faints, then lowers target's Attack and Special Attack [-2 stages]; MAGIC",
 		target: "normal",
 	},
 	metalsound: {
@@ -15324,7 +15518,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		boosts: {spd: -2,},
 		secondary: null,
 		desc: "Lowers target's Special Defense [-2 stages]; SOUND: This move bypasses substitutes",
-		shortDesc: "Lowers target's Special Defense [-2 stages]",
+		shortDesc: "Lowers target's Special Defense [-2 stages]; SOUND",
 		target: "normal",
 	},
 	metronome: {
@@ -15351,7 +15545,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		callsMove: true,
 		secondary: null,
-		desc: "Calls a random move. The move called has the Magic flag added to it. MAGIC: Ignore target's Ability/Type based immunities",
+		ignoreImmunity: true,
+		desc: "Calls a random move. The move called has the Magic flag added to it. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
 		shortDesc: "Calls a random move. The move called has the Magic flag added to it",
 		target: "self",
 	},
@@ -15367,6 +15562,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, heal: 1, metronome: 1, nosketch: 1, },
 		heal: [1, 2],
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	mimic: {
@@ -15486,6 +15682,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. Protects user. If hit by a Beam or Light move: Reflect it back to the attacker",
 		shortDesc: "+4 priority. Protects user. If hit by a Beam or Light move: Reflect it back to the attacker",
 		target: "self",
@@ -15522,8 +15719,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onSideEnd(side) { this.add('-sideend', side, 'Mist'); },
 		},
 		secondary: null,
-		desc: "User's stats cannot be changed for 5 turns",
-		shortDesc: "User's stats cannot be changed for 5 turns",
+		desc: "User's stats cannot be changed for 5 turns; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "User's stats cannot be changed for 5 turns; MAGIC: Ignores Tera, reduced STAB, type immunities become resistances (neutral w/ Magic Dust)",
 		target: "allySide",
 	},
 	mistyterrain: {
@@ -15588,25 +15785,27 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(pokemon) {
 			let factor = 0.5;
 			switch (pokemon.effectiveWeather()) {
-			case 'sunnyday':
-			case 'desolateland':
-				factor = 0.667;
-				break;
-			case 'raindance':
-			case 'primordialsea':
-			case 'sandstorm':
-			case 'hail':
-			case 'snowscape':
-				factor = 0.25;
-				break;
+				case 'sunnyday':
+				case 'desolateland':
+					factor = 0.667;
+					break;
+				case 'raindance':
+				case 'primordialsea':
+				case 'sandstorm':
+				case 'hail':
+				case 'snowscape':
+					factor = 0.25;
+					break;
 			}
 			const success = !!this.heal(this.modify(pokemon.maxhp, factor));
-			if (!success) { this.add('-fail', pokemon, 'heal');
+			if (!success) { 
+				this.add('-fail', pokemon, 'heal');
 				return this.NOT_FAIL;
 			}
 			return success;
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	morningsun: {
@@ -15641,6 +15840,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return success;
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	nastyplot: {
@@ -15699,7 +15899,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Nightmare",
 		pp: 12,
 		priority: 0,
-		flags: { protect: 1, mirror: 1, metronome: 1 },
+		flags: { magic: 1, protect: 1, mirror: 1, metronome: 1 },
 		onTryHit(target) {
 			if (target.status === 'drowsy') {
 				target.cureStatus();
@@ -15714,12 +15914,22 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				this.add('-start', pokemon, 'Nightmare');
 			},
 			onResidualOrder: 11,
-			onResidual(pokemon) { this.damage(pokemon.baseMaxhp / 4); },
+			onResidual(pokemon) {
+				// Re-check every turn, not just at onStart - a Comatose/Dreamer holder has no real
+				// 'slp' status to ever naturally end this via cureStatus/clearStatus, so losing the
+				// ability (Skill Swap, Worry Seed, Gastro Acid, Neutralizing Gas...) needs to end it
+				// here instead, same as actually waking up would.
+				if (pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) {
+					pokemon.removeVolatile('nightmare');
+					return;
+				}
+				this.damage(pokemon.baseMaxhp / 4);
+			},
 			onEnd(pokemon) { if (pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) { pokemon.trySetStatus('fear', pokemon); } },
 		},
 		secondary: null,
-		desc: "Fails unless target is Asleep or Drowsy. If target is Drowsy, they fall Asleep immediately. Deals 1/4HP until they wake up. When awoken, they are Feared; MAGIC: Ignore target's Ability/Type based immunities",
-		shortDesc: "Fails unless target is Asleep or Drowsy. If target is Drowsy, they fall Asleep immediately. Deals 1/4HP until they wake up. When awoken, they are Feared",
+		desc: "Fails unless target is Asleep or Drowsy. If target is Drowsy, they fall Asleep immediately. Deals 1/4HP until they wake up. When awoken, they are Feared; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Fails unless target is Asleep or Drowsy. If target is Drowsy, they fall Asleep immediately. Deals 1/4HP until they wake up. When awoken, they are Feared; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
 		target: "allAdjacent",
 	},
 	noretreat: {
@@ -15743,6 +15953,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		boosts: {atk: 1, def: 1, spa: 1, spd: 1, spe: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	painsplit: {
@@ -15781,6 +15992,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		status: 'par',
 		ignoreImmunity: false,
 		secondary: null,
+		desc: "Paralyzes the target.",
+		shortDesc: "Paralyzes the target.",
 		target: "normal",
 	},
 	partingshot: {
@@ -15802,7 +16015,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		selfSwitch: true,
 		secondary: null,
 		desc: "Lowers target's Attack and Special Attack [-1 stage], then user switches out; SOUND: This move bypasses substitutes",
-		shortDesc: "Lowers target's Attack and Special Attack [-1 stage], then user switches out",
+		shortDesc: "Lowers target's Attack and Special Attack [-1 stage], then user switches out; SOUND",
 		target: "normal",
 	},
 	perishsong: {
@@ -15847,8 +16060,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
-		desc: "After 4 turns, all pokemon that hear the song perish; SOUND: This move bypasses substitutes",
-		shortDesc: "After 4 turns, all pokemon that hear the song perish",
+		desc: "After 4 turns, all pokemon that hear the song perish; SOUND: This move bypasses substitutes; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "After 4 turns, all pokemon that hear the song perish; SOUND, MAGIC",
 		target: "all",
 	},
 	playnice: {
@@ -15929,6 +16142,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onRestart(pokemon) { pokemon.removeVolatile('Power Shift'); },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 
 	},
@@ -16014,6 +16228,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onRestart(pokemon) { pokemon.removeVolatile('Power Trick'); },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	protect: {
@@ -16049,6 +16264,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. Protects user",
 		shortDesc: "+4 priority. Protects user",
 		target: "self",
@@ -16225,8 +16441,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
-		desc: "+3 priority. Protects user and ally from priority moves",
-		shortDesc: "+3 priority. Protects user and ally from priority moves",
+		desc: "+4 priority. Protects user and ally from priority moves",
+		shortDesc: "+4 priority. Protects user and ally from priority moves",
 		target: "allySide",
 	},
 	quiverdance: {
@@ -16241,6 +16457,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, dance: 1, metronome: 1 },
 		boosts: {spa: 1, spd: 1, spe: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Special Attack, Special Defense, and Speed [+2 stages]",
 		shortDesc: "+2 Sp.ATK & Sp.DEF & SPE: User",
 		target: "self",
@@ -16276,6 +16493,24 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		shortDesc: "+2 priority. Foes are locked onto user till end of turn",
 		target: "self",
 	},
+	rageroom: {
+		num: 12020,
+		accuracy: true,
+		basePower: 0,
+		type: "Psychic",
+		type2: "Fighting",
+		category: "Status",
+		name: "Rage Room",
+		pp: 8,
+		priority: -1,
+		flags: { mirror: 1, metronome: 1 },
+		pseudoWeather: 'rageroom',
+		secondary: null,
+		ignoreImmunity: true,
+		desc: "-1 priority. Sets Rage Room for 5 turns: status moves are blocked for both sides (Guard Actions are exempt).",
+		shortDesc: "-1 priority. Sets Rage Room for 5 turns: blocks status moves (not Guard Actions)",
+		target: "all",
+	},
 	raindance: {
 		num: 240,
 		accuracy: true,
@@ -16307,8 +16542,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			this.boost({atk: -1, def: -1, spa: -1, spd: -1, spe: -1}, target, source, move);
 		},
 		secondary: null,
-		desc: "User faints, then lowers target's Attack, Defense, Special Attack, Special Defense, and Speed [-1 stage]; MAGIC: Ignore target's Ability/Type based immunities", 
-		shortDesc: "User faints, then omninerfs target [-1 stage]",
+		desc: "User faints, then lowers target's Attack, Defense, Special Attack, Special Defense, and Speed [-1 stage]; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "User faints, then omninerfs target [-1 stage]; MAGIC",
 		target: "normal",
 	},
 	recover: {
@@ -16323,6 +16558,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, heal: 1, metronome: 1 },
 		heal: [1, 2],
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	recycle: {
@@ -16343,6 +16579,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			pokemon.setItem(item, source, move);
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	reflect: {
@@ -16422,6 +16659,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			pokemon.cureStatus();
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	rest: {
@@ -16435,7 +16673,11 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		flags: { snatch: 1, heal: 1, metronome: 1 },
 		onTry(source, target, move) {
-			if (move && move.name === 'Sleep Talk') { return true; }
+			// Sleep Talk calls its chosen move via useMove() with no explicit sourceEffect, which
+			// falls back to Sleep Talk itself - so the called move's own sourceEffect ends up
+			// 'sleeptalk', not its name (move.name here is always 'Rest', since this is Rest's own
+			// onTry seeing itself as the active move, never the move that called it).
+			if (move?.sourceEffect === 'sleeptalk') { return true; }
 			if (source.hp === source.maxhp) {
 				this.add('-fail', source, 'heal');
 				return null;
@@ -16450,13 +16692,25 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		onHit(target, source, move) {
-			const result = target.setStatus('slp', source, move);
-			if (!result) return result;
+			// Comatose/Dreamer are always "asleep" but their own onSetStatus unconditionally blocks
+			// setStatus('slp'), so Rest could never get past that gate to actually heal them.
+			if (target.hasAbility('comatose') || target.hasAbility('dreamer')) {
+				this.heal(target.maxhp);
+				return;
+			}
+			// Already asleep (the normal case when called via Sleep Talk, which requires being
+			// asleep to use at all) - setStatus('slp') would silently no-op on the same status, so
+			// skip straight to refreshing the timer instead of treating that as a failure.
+			if (target.status !== 'slp') {
+				const result = target.setStatus('slp', source, move);
+				if (!result) return result;
+			}
 			target.statusState.time = 3;
 			target.statusState.startTime = 3;
 			this.heal(target.maxhp);
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	revivalblessing: {
@@ -16476,6 +16730,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		selfSwitch: true,
 		condition: { duration: 1, }, // reviving implemented in side.ts, kind of
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	roar: {
@@ -16491,7 +16746,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		forceSwitch: true,
 		secondary: null,
 		desc: "-6 priority. Forces target to switch out, and drags in a random teammate. If there are no teammates to switch to, Roar fails; SOUND: This move bypasses substitutes",
-		shortDesc: "-6 priority. Phases target out",
+		shortDesc: "-6 priority. Phases target out; SOUND",
 		target: "normal",
 	},
 	rockpolish: {
@@ -16506,6 +16761,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {spe: 2, accuracy: 1},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Speed 2 stages, Accuracy 1 stage",
 		shortDesc: "Boosts user's Speed 2 stages, Accuracy 1 stage",
 		target: "self",
@@ -16581,42 +16837,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		guardActionCD: 1,
 		flags: { contact: 1, kick: 1, spin: 1, protect: 1, mirror: 1, metronome: 1, failinstruct: 1, cantusetwice: 1 },
 		target: "self",
-		self: { volatileStatus: 'roundhousekick' },
-		condition: {
-			duration: 1,
-			noCopy: true,
-			onStart(target) {
-				this.add('-singleturn', target, 'Roundhouse Kick');
-				this.add('-message', `${target.name} is focusing to counter incoming attacks!`);
-				this.effectState.slot = null;
-				this.effectState.countering = false;
-			},
-			onRedirectTargetPriority: -1,
-			onRedirectTarget(target, source, source2, move) {
-				if (move.id !== 'roundhousekick') return;
-				if (!this.effectState.countering) return;
-				if (this.effectState.slot === null) return;
-				return this.getAtSlot(this.effectState.slot);
-			},
-			onSourceModifyDamage(damage, source, target, move) {
-				if (move.category !== 'Status') {
-					this.add('-activate', target, 'Roundhouse Kick');
-					return this.chainModify(0.125);
-				}
-			},
-			onDamagingHit(damage, target, source, move) {
-				this.add('-message', `ROUNDHOUSE HIT DETECTED`);
-				if (!target.hp || !source.hp) return;
-				if (source.isAlly(target) || this.getCategory(move) !== 'Physical') return;
-				this.effectState.slot = source.getSlot();
-				this.effectState.countering = true;
-				this.add('-message', `${target.name} counters with a kick!`);
-				this.actions.useMove('roundhousekick', target);
-				this.effectState.countering = false;
-			},
-		},
+		self: { volatileStatus: 'roundhousekickfocus' }, // Different id from the move itself - cantusetwice removes a volatile named move.id on use.
 		secondary: null,
-		desc: "+5 priority. User focuses to counter incoming attacks, taking 1/8 damage and immediately returning a 90 BP Roundhouse Kick to each damaging attacker.",
+		desc: "+5 priority. User braces itself, taking 1/8 damage this turn, and immediately returning a 90 BP Roundhouse Kick when hit by a physical or contact move.",
 		shortDesc: "+5 priority. Focuses and counters damaging attacks.",
 	},
 	runaway: {
@@ -16633,6 +16856,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onTry(source) { return !!this.canSwitch(source.side); },
 		selfSwitch: true,
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Switches user out",
 		shortDesc: "Switches user out",
 		target: "self",
@@ -16738,7 +16962,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		boosts: {def: -2,},
 		secondary: null,
 		desc: "Lowers target's Defense [-2 stages]; SOUND: This move bypasses substitutes",
-		shortDesc: "Lowers target's Defense [-2 stages]",
+		shortDesc: "Lowers target's Defense [-2 stages]; SOUND",
 		target: "normal",
 	},
 	shadowclone: {
@@ -16751,7 +16975,6 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 6,
 		priority: 0,
 		flags: { snatch: 1, metronome: 1, failencore: 1, noassist: 1, failcopycat: 1, failmimic: 1, failinstruct: 1, nosketch: 1 },
-		volatileStatus: 'shadowclone',
 		onTryHit(target, source) {
 			if (source.volatiles['substitute'] || source.volatiles['shadowclone']) {
 				this.add('-fail', source, 'move: Shadow Clone');
@@ -16769,11 +16992,17 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(target, source) {
 			if (!source.transformInto(target)) return false;
 			source.addVolatile('shadowclone', target);
-			this.directDamage(source.maxhp / 4);
+			// directDamage defaults its target to the active move's target (Musharna in the bug
+			// report) if not given explicitly - the substitute-creation cost belongs to the user.
+			this.directDamage(source.maxhp / 4, source);
 		},
 		condition: {
 			onStart(target, source, effect) {
-				this.add('-start', target, 'Substitute', '[from] move: Shadow Clone');
+				// [clonespecies] tells the client to show this species' own sprite as the "sub"
+				// instead of the generic Substitute doll - target.species is already the cloned
+				// species by this point (transformInto/becomeShadowClone runs before this volatile
+				// is added), so this Pokemon's own displayed sprite never has to change at all.
+				this.add('-start', target, 'Substitute', '[from] move: Shadow Clone', `[clonespecies] ${target.species.name}`);
 				this.effectState.hp = Math.floor(target.maxhp / 4);
 				this.effectState.cloneTarget = source;
 				if (target.volatiles['partiallytrapped']) {
@@ -16818,6 +17047,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "User transforms into the target, then creates a Substitute at the cost of 1/4 max HP. When the clone breaks or ends, the transformation ends as well.",
 		shortDesc: "Transforms into target, then makes a Substitute. Reverts when it breaks.",
 		target: "normal",
@@ -16837,7 +17067,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		self: { volatileStatus: 'sharpen' },
 		condition: {
 			noCopy: true,
-			onStart(pokemon) { this.add('-start', pokemon, 'Sharpen'); },
+			onStart(pokemon) {
+				this.add('-start', pokemon, 'Sharpen');
+				this.add('-message', `${pokemon.name} gained an affinity for Slice and Weapon moves!`);
+			},
 			onBasePowerPriority: 8,
 			onBasePower(basePower, attacker, defender, move) {
 				if (move.flags['slicing'] || move.flags['weapon']) {
@@ -16846,6 +17079,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				}
 			},
 		},
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack, Accuracy, and Crit Ratio +1 stage. Until user switches out, gain an affinity for Slice/Weapon moves.",
 		shortDesc: "+1 Atk, +1 Acc, +1 Crit. Volatile: Slice/Weapon affinity",
 		target: "self",
@@ -16902,6 +17136,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		self: { onHit(source) { source.skipBeforeSwitchOutEventFlag = true; }, },
 		selfSwitch: 'shedtail',
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	shellsmash: {
@@ -16916,6 +17151,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {def: -2, spd: -2, atk: 2, spa: 2, spe: 2,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack, Special Attack, Speed [+2 stages]. Lowers user's Defense, Special Defense [-2 stages]",
 		shortDesc: "+2 ATK & Sp.ATK & SPE: User. -2 DEF & Sp.DEF: User",
 		target: "self",
@@ -16935,12 +17171,16 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		self: { volatileStatus: 'shelter', },
 		condition: {
 			noCopy: true,
-			onStart(pokemon) { this.add('-start', pokemon, 'Shelter'); },
+			onStart(pokemon) {
+				this.add('-start', pokemon, 'Shelter');
+				this.add('-message', `${pokemon.name} raised its guard, becoming immune to critical hits and protection breaking effects!`);
+			},
 			onCriticalHit: false, // Immune to critical hits
 			onTryBoost(boost, target, source, effect) { if (effect && effect.id === 'feint') { return null; } },
-			onModifyMove(move, source, target) { if (move.infiltrates) { delete move.infiltrates; } },
+			onFoeModifyMove(move) { if (move.pierce) { delete move.pierce; } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Defense [+2 stages]. Volatile: User is immune to Critical hits, Pierce moves, and protection breaking effects",
 		shortDesc: "+2 DEF: User. Volatile: User is immune to Critical hits, Pierce moves, and protection breaking effects",
 		target: "self",
@@ -16957,6 +17197,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {spe: 2, atk: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Speed [+2 stages], and Attack [+1 stage]",
 		shortDesc: "+2 SPE: User, +1 ATK: User",
 		target: "self",
@@ -16981,6 +17222,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return success;
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	silktrap: {
@@ -17031,9 +17273,20 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 20,
 		priority: 0,
 		flags: { infusible: 1, protect: 1, reflectable: 1, mirror: 1, metronome: 1, powder: 1 },
-		onHitField(target, source, move) { for (const foe of source.foes()) { foe.side.addSideCondition('silverdust'); } },
+		onHit(target, source, move) {
+			const handledSides: Set<string> = ((move as any).silverDustHandledSides ||= new Set());
+			if (target.side.getSideCondition('silverdust') && !handledSides.has(target.side.id)) {
+				this.add('-fail', source);
+				this.add('-activate', target, 'move: Silver Dust'); // see magicpowder's onHit for why -activate, not -message
+				return null;
+			}
+			const applied = target.side.addSideCondition('silverdust', source, move);
+			if (applied) handledSides.add(target.side.id);
+			return applied;
+		},
 		secondary: null,
-		desc: "Applies Silver Powder to opposing side for 3 turns. Deal 1/8Hp to Dragon/Fairy/Ghost types. Reduce Misty Terrain duration 2 turns. Clear and prevent Magic Dust. If hit by, or attempts to use a Fire type move, explode, dealing 1/8HP",
+		ignoreImmunity: true,
+		desc: "Applies Silver Powder to opposing side for 3 turns. Deals 1/8HP to Dragon/Fairy/Ghost types. Reduces Misty Terrain duration 2 turns. Clears and prevents Magic Dust. If hit by, or attempts to use a Fire type move, explodes, dealing 1/8HP",
 		shortDesc: "Applies Silver Powder to opposing side for 3 turns",
 		target: "allAdjacentFoes",
 	},
@@ -17055,8 +17308,13 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		onHit(target, source) {
 			const oldAbility = target.getAbility(1).id;
-			if (oldAbility && oldAbility !== 'simple') { this.add('-activate', target, 'move: Simple Beam', this.dex.abilities.get(oldAbility).name); }
-			target.setAbility('simple', source, undefined, true, false, 1);
+			const oldAbilityName = target.getAbility(1).name;
+			const changed = target.setAbility('simple', source, undefined, true, false, 1);
+			// isFromFormeChange suppresses setAbility's own auto-message (see Trace's identical
+			// comment) - send the reveal explicitly as a normal -ability swap instead of the
+			// old -activate-with-bare-text-arg format, so it gets the same swap display as
+			// every other ability-changing effect.
+			if (changed && oldAbility && oldAbility !== 'simple') { this.add('-ability', target, 'Simple', oldAbilityName); }
 			if (!oldAbility) return false;
 		},
 		secondary: null,
@@ -17075,7 +17333,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		status: 'slp',
 		secondary: null,
 		desc: "Puts target to Sleep; SOUND: This move bypasses substitutes",
-		shortDesc: "Puts target to Sleep",
+		shortDesc: "Puts target to Sleep; SOUND",
 		target: "normal",
 	},
 	sketch: {
@@ -17184,6 +17442,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, heal: 1, metronome: 1 },
 		heal: [1, 2],
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	sleeppowder: {
@@ -17228,6 +17487,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		callsMove: true,
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	smokescreen: {
@@ -17322,6 +17582,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, heal: 1, metronome: 1 },
 		heal: [1, 2],
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	sparkofbrilliance: {
@@ -17334,6 +17595,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 6,
 		priority: 0,
 		flags: { nonsky: 1, metronome: 1 },
+		priorityChargeCallback(source) { source.addVolatile('sparkofbrilliance'); },
 		terrain: 'electricterrain',
 		selfSwitch: true,
 		secondary: null,
@@ -17433,6 +17695,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onHit(target, source, move) { if (this.checkMoveMakesContact(move, source, target)) { this.damage(source.baseMaxhp / 8, source, target); } },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "+4 priority. Protects user. If hit by a Contact move: Deal 1/8HP to the attacker",
 		shortDesc: "+4 priority. Protects user. If hit by a Contact move: Deal 1/8HP to the attacker",
 		target: "self",
@@ -17455,6 +17718,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			this.add("-activate", target, 'move: Spite', move.name, ppDeducted);
 		},
 		secondary: null,
+		desc: "Reduces the PP of the target's last used move by 4. MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
+		shortDesc: "Cuts target's last move's PP by 4. MAGIC: Ignores Tera, reduced STAB.",
 		target: "normal",
 	},
 	splash: {
@@ -17469,6 +17734,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { metronome: 1 },
 		onTryHit(target, source) { this.add('-nothing'); },
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	spore: {
@@ -17544,14 +17810,19 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		condition: {
 			noCopy: true,
 			onStart(pokemon) {
-				this.effectState.layers = 1;
+				this.effectState.layers = 2;
+				pokemon.m.stockpile = this.effectState.layers;
 				this.add('-start', pokemon, 'stockpile' + this.effectState.layers);
+				this.add('-stockpile', pokemon, `${this.effectState.layers}/6`);
 			},
 			onRestart(pokemon) {
 				if (this.effectState.layers >= 6) return false;
-				this.effectState.layers++;
-				this.add('-end', pokemon, 'stockpile' + (this.effectState.layers - 1));
+				const oldLayers = this.effectState.layers;
+				this.effectState.layers = Math.min(6, this.effectState.layers + 2);
+				pokemon.m.stockpile = this.effectState.layers;
+				this.add('-end', pokemon, 'stockpile' + oldLayers, '[silent]');
 				this.add('-start', pokemon, 'stockpile' + this.effectState.layers);
+				this.add('-stockpile', pokemon, `${this.effectState.layers}/6`);
 			},
 			onModifyDefPriority: 6,
 			onModifyDef(def, pokemon) {
@@ -17565,9 +17836,14 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				if (!layers) return;
 				return this.chainModify(1 + 0.3 * layers);
 			},
-			onEnd(pokemon) { this.add('-end', pokemon, 'Stockpile'); },
+			onEnd(pokemon) {
+				pokemon.m.stockpile = 0;
+				this.add('-end', pokemon, 'Stockpile');
+				this.add('-stockpile', pokemon, '0/6');
+			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	strengthsap: {
@@ -17620,6 +17896,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			pokemon.eatItem(true);
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	stunspore: {
@@ -17696,6 +17973,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onEnd(target) { this.add('-end', target, 'Substitute'); },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	sunnyday: {
@@ -17727,7 +18005,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		volatileStatus: 'confusion',
 		secondary: null,
 		desc: "Confuses target; SOUND: This move bypasses substitutes",
-		shortDesc: "Confuses target",
+		shortDesc: "Confuses target; SOUND",
 		target: "normal",
 	},
 	swagger: {
@@ -17767,17 +18045,18 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (!success) this.add('-fail', pokemon, 'heal');
 			if (pokemon.volatiles['stockpile']) {
 				pokemon.volatiles['stockpile'].layers--;
-				if (pokemon.volatiles['stockpile'].layers <= 0) { pokemon.removeVolatile('stockpile'); } 
+				if (pokemon.volatiles['stockpile'].layers <= 0) { pokemon.removeVolatile('stockpile'); }
 				else {
+					pokemon.m.stockpile = pokemon.volatiles['stockpile'].layers;
 					this.add('-end', pokemon, 'stockpile' + (pokemon.volatiles['stockpile'].layers + 1));
 					this.add('-start', pokemon, 'stockpile' + pokemon.volatiles['stockpile'].layers);
-					if (pokemon.volatiles['stockpile'].def) pokemon.volatiles['stockpile'].def++;
-					if (pokemon.volatiles['stockpile'].spd) pokemon.volatiles['stockpile'].spd++;
+					this.add('-stockpile', pokemon, `${pokemon.volatiles['stockpile'].layers}/6`);
 				}
 			}
 			return success || this.NOT_FAIL;
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Heals based on # of Stockpile Stocks. After use, lose 1 Stock. Fails if user has 0 Stocks",
 		shortDesc: "Heals based on # of Stockpile Stocks. After use, lose 1 Stock. Fails if user has 0 Stocks",
 		target: "self",
@@ -17861,6 +18140,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, dance: 1, metronome: 1 },
 		boosts: {atk: 2,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack [+2 stages]",
 		shortDesc: "+2 ATK: User",
 		target: "self",
@@ -17898,6 +18178,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return success;
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	tailglow: {
@@ -17912,6 +18193,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { light: 1, snatch: 1, metronome: 1 },
 		boosts: {spa: 3,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Special Attack [+3 stages]",
 		shortDesc: "+3 Sp.ATK: User",
 		target: "self",
@@ -17968,6 +18250,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return pokemon.cureStatus() || success;
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	tarshot: {
@@ -18086,51 +18369,36 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 24,
 		priority: 0,
 		flags: { protect: 1, reflectable: 1, mirror: 1, allyanim: 1, metronome: 1 },
-		volatileStatus: 'telekinesis',
-		onTryHit(target, source, move) { // Additional Gravity check for Z-move variant
+		volatileStatus: 'discombobulated',
+		onTryHit(target, source, move) { 
 			if (this.field.getPseudoWeather('Gravity')) {
 				this.attrLastMove('[still]');
 				this.add('cant', source, 'move: Gravity', move);
 				return null;
 			}
 		},
+		onTryImmunity(target) {
+			if (['Diglett', 'Dugtrio', 'Palossand', 'Sandygast'].includes(target.baseSpecies.baseSpecies) ||
+				target.baseSpecies.name === 'Gengar-Mega') return false;
+			if (target.volatiles['smackdown'] || target.volatiles['ingrain']) return false;
+		},
 		onModifyMove(move, source, target) {
-			if (target && source.isAlly(target)) { move.target = 'allySide'; } 
+			if (target && source.isAlly(target)) { move.target = 'allies'; }
 			else { move.target = 'allAdjacentFoes'; }
 		},
+		// Discombobulate (the move) only lasts 2 turns, but Telekinesis's own version lasts 4 -
+		// override the shared condition's default duration per-target after it's applied.
+		onHit(target) { if (target.volatiles['discombobulated']) target.volatiles['discombobulated'].duration = 4; },
 		onAfterMove(source, target, move) {
 			const terrain = this.field.getTerrain();
 			if (terrain && terrain.id === 'psychicterrain') {
 				this.field.terrainState.boostedpsyparticle = true;
-				this.add('-fieldactivate', 'Psychic Terrain particles boosted');
+				this.add('-fieldactivate', 'Psychic Terrain particles amplified', `[of] ${source}`);
 			}
 		},
-		condition: {
-			duration: 4,
-			onStart(target) {
-				if (['Diglett', 'Dugtrio', 'Palossand', 'Sandygast'].includes(target.baseSpecies.baseSpecies) ||
-					target.baseSpecies.name === 'Gengar-Mega') {
-					this.add('-immune', target);
-					return null;
-				}
-				if (target.volatiles['smackdown'] || target.volatiles['ingrain']) return false;
-				this.add('-start', target, 'Telekinesis');
-			},
-			onAccuracyPriority: -1,
-			onAccuracy(accuracy, target, source, move) { if (move && !move.ohko) return true; },
-			onImmunity(type) { if (type === 'Ground') return false; },
-			onUpdate(pokemon) {
-				if (pokemon.baseSpecies.name === 'Gengar-Mega') {
-					delete pokemon.volatiles['telekinesis'];
-					this.add('-end', pokemon, 'Telekinesis', '[silent]');
-				}
-			},
-			onResidualOrder: 19,
-			onEnd(target) { this.add('-end', target, 'Telekinesis'); },
-		},
 		secondary: null,
-		desc: "Boosts weird particle of Psychic Terrain, allowing it to affect fliers. Volatile: For 4 turns, force user's side, or foe's side into the air",
-		shortDesc: "Boosts weird particle of Psychic Terrain, allowing it to affect fliers. Volatile: For 4 turns, force user's side, or foe's side into the air",
+		desc: "Boosts weird particle of Psychic Terrain, allowing it to affect fliers. Discombobulates the user's side or the foe's side: for 4 turns, forces them airborne, prevents the use of Ground-type moves, and prevents attacks from missing them.",
+		shortDesc: "Boosts weird particle of Psychic Terrain. Discombobulates user's or foe's side for 4 turns.",
 		target: "normal",
 	},
 	teleport: {
@@ -18146,6 +18414,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onTry(source) { return !!this.canSwitch(source.side); },
 		selfSwitch: true,
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "-6 priority. Switches user out",
 		shortDesc: "-6 priority. Switches user out",
 		target: "self",
@@ -18164,9 +18433,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priorityChargeCallback(source) { source.addVolatile('throwshade'); },
 		selfSwitch: true,
 		onHitField(target, source, move) {
-			if (this.field.setWeather('sandstorm', source, move)) {
-				this.field.weatherState.duration = source?.hasItem('smoothrock') ? 9 : 5;
-			}
+			this.field.setWeather('sandstorm', source, move);
 		},
 		secondary: null,
 		condition: {
@@ -18223,7 +18490,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(pokemon) {
 			let success = false;
 			for (const active of this.getAllActive()) { if (active.removeVolatile('substitute')) success = true; }
-			const removeAll = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops'];
+			const removeAll = ['spikes', 'toxicspikes', 'stealthrock', 'stickyweb', 'caltrops', 'toxicthread'];
 			const sides = [pokemon.side, ...pokemon.side.foeSidesWithConditions()];
 			for (const side of sides) {
 				for (const sideCondition of removeAll) {
@@ -18237,6 +18504,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return !!this.boost({ atk: 1, spe: 1 }, pokemon, pokemon, null, false, true) || success;
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 
 	},
@@ -18315,6 +18583,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		guardActionCD: 3,
 		flags: { nonsky: 1, metronome: 1 },
+		priorityChargeCallback(source) { source.addVolatile('toxicdiscourse'); },
 		terrain: 'toxicterrain',
 		selfSwitch: true,
 		secondary: null,
@@ -18476,8 +18745,12 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pseudoWeather: 'trickroom',
 		condition: {
 			duration: 5,
-			durationCallback(source, effect) { return 5; },
-			onFieldStart(target, source) { this.add('-fieldstart', 'move: Trick Room', `[of] ${source}`); },
+			// Shared by Roar of Time (2 turns) - sourceEffect is whichever move actually set the
+			// room, since both moves' pseudoWeather field resolves to this same condition.
+			durationCallback(source, effect, sourceEffect) { return sourceEffect?.id === 'roaroftime' ? 2 : 5; },
+			onFieldStart(target, source) {
+				this.add('-fieldstart', 'move: Trick Room', `[of] ${source}`, `[duration] ${this.effectState.duration}`);
+			},
 			onFieldRestart(target, source) { this.field.removePseudoWeather('trickroom'); },
 			// Speed modification is changed in Pokemon.getActionSpeed() in sim/pokemon.js
 			onFieldResidualOrder: 27,
@@ -18485,6 +18758,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onFieldEnd() { this.add('-fieldend', 'move: Trick Room'); },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "-7 priority. Sets Trick Room for 5 turns, reversing the speed order. Slower pokemon move first [priority is unaffected]",
 		shortDesc: "-7 priority. Sets Trick Room for 5 turns",
 		target: "all",
@@ -18517,6 +18791,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, dance: 1, metronome: 1 },
 		boosts: {atk: 1, def: 1, spe: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack, Defense, and Speed [+2 stages]",
 		shortDesc: "+2 ATK & DEF & SPE: User",
 		target: "self",
@@ -18616,6 +18891,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "self",
 	},
 	withdraw: {
@@ -18640,6 +18916,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onEnd(target) {this.add('-end', target, 'Withdraw');},
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Defense [+1 stages]. Halves damage taken till end of turn",
 		shortDesc: "+1 DEF: User. Halves damage taken till end of turn",
 		target: "self",
@@ -18673,6 +18950,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onFieldEnd() { this.add('-fieldend', 'move: Wonder Room'); },
 		},
 		secondary: null,
+		ignoreImmunity: true,
 		target: "all",
 	},
 	workup: {
@@ -18687,6 +18965,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { snatch: 1, metronome: 1 },
 		boosts: {atk: 1, spa: 1,},
 		secondary: null,
+		ignoreImmunity: true,
 		desc: "Boosts user's Attack and Special Attack [+1 stages]",
 		shortDesc: "+1 ATK & Sp.ATK: User",
 		target: "self",
@@ -19129,7 +19408,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			let bp = move.basePower;
 			const iceballData = pokemon.volatiles['iceball'];
 			if (iceballData?.hitCount) { bp *= 2 ** iceballData.contactHitCount; }
-			if (iceballData && pokemon.status !== 'slp') {
+			if (iceballData && pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) {
 				iceballData.hitCount++;
 				iceballData.contactHitCount++;
 				if (iceballData.hitCount < 5) { iceballData.duration = 2; }
@@ -19195,7 +19474,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { contact: 1, crash: 1, protect: 1, mirror: 1, metronome: 1 },
 		critRatio: 2,
 		secondary: null,
-		desc: "If this move misses, user takes recoil damage [In Indigo Starstorm, this inculdes damage that would have been dealt had the target not reached 0HP first]",
+		desc: "If this move misses, user takes recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]",
 		shortDesc: "User takes recoil on miss",
 		target: "normal",
 	},

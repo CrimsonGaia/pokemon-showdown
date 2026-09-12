@@ -27,6 +27,51 @@ rocks.png, rock1.png, rock2.png by PO user "Gilad" is licensed GPLv3.
 This license DOES NOT extend to any images in the sprites/ folder.
 This license DOES NOT extend to any other files in this repository.
 */
+// Shared particle-building helpers for the wisp.png-based dust effects (Magic Dust/Silver Dust
+// in BattleScene#addSideCondition below, and the single-Pokemon Sky Attack glow in
+// PokemonSprite#addEffect) - factored out here so both can build randomized wisp/glint particles
+// with the same technique instead of duplicating it.
+function dustRand(min: number, max: number) { return min + Math.random() * (max - min); }
+function dustDriftOffset(distance: number) {
+	const phi = (Math.random() + Math.random() - 1) * 150;
+	const rad = phi * Math.PI / 180;
+	return { dx: Math.sin(rad) * distance, dy: -Math.cos(rad) * distance };
+}
+// Bands guarantee full coverage of the particle area (no barren patch from bad luck), banded by
+// position i within a 0-95% span. `power` skews band WIDTH, not the jitter within a band.
+function dustBandPos(i: number, count: number, power: number) {
+	const t0 = Math.pow(i / count, power) * 95;
+	const t1 = Math.pow((i + 1) / count, power) * 95;
+	return t0 + dustRand(0, Math.max(1, t1 - t0));
+}
+function buildDustWisps(
+	count: number, cls: string, sizeMin: number, sizeMax: number,
+	distMin: number, distMax: number, durMin: number, durMax: number,
+	leftPower = 1
+) {
+	let html = '';
+	for (let i = 0; i < count; i++) {
+		const size = dustRand(sizeMin, sizeMax);
+		const { dx, dy } = dustDriftOffset(dustRand(distMin, distMax));
+		const left = dustBandPos(i, count, leftPower);
+		html += `<span class="dustwisp ${cls}" style="left:${left.toFixed(1)}%;top:${dustRand(8, 72).toFixed(1)}%;` +
+			`width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;background-image:url(${Dex.fxPrefix}wisp.png);` +
+			`--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;` +
+			`animation-duration:${dustRand(durMin, durMax).toFixed(2)}s;animation-delay:${dustRand(0, 3).toFixed(2)}s;"></span>`;
+	}
+	return html;
+}
+function buildDustGlints(count: number, topMin = 5, topMax = 85) {
+	let html = '';
+	for (let i = 0; i < count; i++) {
+		const size = dustRand(3, 4);
+		const left = dustBandPos(i, count, 1);
+		html += `<span class="dustglint" style="left:${left.toFixed(1)}%;top:${dustRand(topMin, topMax).toFixed(1)}%;` +
+			`width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;` +
+			`animation-duration:${dustRand(1.6, 2.4).toFixed(2)}s;animation-delay:${dustRand(0, 3).toFixed(2)}s;"></span>`;
+	}
+	return html;
+}
 export class BattleScene implements BattleSceneStub {
 	battle: Battle;
 	animating = true;
@@ -43,6 +88,8 @@ export class BattleScene implements BattleSceneStub {
 	log: BattleLog;
 	$terrain: JQuery = null!;
 	$weather: JQuery = null!;
+	$psychicWisps: JQuery = null!;
+	$mistyWisps: JQuery = null!;
 	$bgEffect: JQuery = null!;
 	$bg: JQuery = null!;
 	$sprite: JQuery = null!;
@@ -71,6 +118,7 @@ export class BattleScene implements BattleSceneStub {
 	interruptionCount = 1;
 	curWeather = '';
 	curTerrain = '';
+	curTerrainBoosted = false;
 	teamBarRefreshScheduled = false;
 	teamBarPoolOrder: { p1: number[] | null, p2: number[] | null } = { p1: null, p2: null };
 	// Animation state
@@ -84,10 +132,6 @@ export class BattleScene implements BattleSceneStub {
 		$frame.addClass('battle');
 		this.$frame = $frame;
 		this.log = new BattleLog($logFrame[0] as HTMLDivElement, this);
-		// --- Teambar live refresh hook ---
-		// Item reveals and some state changes don't always trigger updateSidebars/updateSidebar,
-		// and updateStatbars can run before pokemon.item is applied for the current line.
-		// Hook BattleLog updates and redraw teambar on the next microtask.
 		{
 			const logAny = this.log as any;
 			const origAdd = logAny.add?.bind(this.log);
@@ -147,6 +191,10 @@ export class BattleScene implements BattleSceneStub {
 		this.$bg = $('<div class="backdrop" style="background-image:url(' + Dex.resourcePrefix + this.backdropImage + ');display:block;opacity:0.8"></div>');
 		this.$terrain = $('<div class="weather terrainbox"></div>');
 		this.$weather = $('<div class="weather weatherbox"></div>');
+		this.$psychicWisps = $('<div class="psychicwisps">' + '<i class="wisp"></i>'.repeat(14) + '</div>');
+		// Starting pool covers the vanilla 8-turn max (see updateMistyParticleCount's anchor);
+		// it grows on demand for longer durations, so this isn't a hard cap.
+		this.$mistyWisps = $('<div class="mistywisps">' + '<i class="cloud"></i>'.repeat(32) + '</div>');
 		this.$bgEffect = $('<div></div>');
 		this.$sprite = $('<div></div>');
 		this.$sprites = [$('<div></div>'), $('<div></div>')];
@@ -168,6 +216,8 @@ export class BattleScene implements BattleSceneStub {
 		this.$battle.append(this.$bg);
 		this.$battle.append(this.$terrain);
 		this.$battle.append(this.$weather);
+		this.$battle.append(this.$psychicWisps);
+		this.$battle.append(this.$mistyWisps);
 		this.$battle.append(this.$bgEffect);
 		this.$battle.append(this.$sprite);
 		this.$battle.append(this.$stat);
@@ -184,6 +234,7 @@ export class BattleScene implements BattleSceneStub {
 		this.timeOffset = 0;
 		this.pokemonTimeOffset = 0;
 		this.curTerrain = '';
+		this.curTerrainBoosted = false;
 		this.curWeather = '';
 		this.log.battleParser!.perspective = this.battle.mySide.sideid;
 		this.resetSides(true);
@@ -426,8 +477,14 @@ export class BattleScene implements BattleSceneStub {
 	}
 	runPrepareAnim(moveid: ID, attacker: Pokemon, defender: Pokemon) {
 		if (!this.animating || this.acceleration >= 3) return;
+		// Unlike runMoveAnim just above, which falls back to a generic animation
+		// (BattleMoveAnims['tackle']) when a move has no entry of its own, there's no sensible
+		// generic "prepare" animation to fall back to - charging flavor is inherently move-specific
+		// - so a move with no BattleMoveAnims entry at all (like a newly added custom move before
+		// its animation is written) should just skip the prepare animation silently instead of
+		// crashing on `.prepareAnim` off of undefined.
 		const moveAnim = BattleMoveAnims[moveid];
-		if (!moveAnim.prepareAnim) return;
+		if (!moveAnim || !moveAnim.prepareAnim) return;
 		moveAnim.prepareAnim(this, [attacker.sprite, defender.sprite]);
 	}
 	updateGen() {
@@ -478,7 +535,8 @@ export class BattleScene implements BattleSceneStub {
 		}
 		return BattleLog.escapeHTML(name);
 	}
-		getTeamBarHTML(side: Side, isP1: boolean): string {
+	//region Battle Topbar
+	getTeamBarHTML(side: Side, isP1: boolean): string {
 		let html = '';
 		const s = side as any;
 		const fullTeam: Pokemon[] = (s.fullTeam?.length ? s.fullTeam : null) ||
@@ -492,22 +550,52 @@ export class BattleScene implements BattleSceneStub {
 			const status = pokemon.fainted ? ' fainted' : (pokemon.status ? ' status' : '');
 			const iconStyle = Dex.getPokemonIcon(pokemon);
 			const opacityStyle = revealed ? '' : 'opacity:0.35;';
-			const knownItem = side.pokemon[i]?.item;
+			const currentItem = side.pokemon[i]?.item;
+			const heldItemKnown = !!currentItem && currentItem !== '(exists)';
+			// A consumed/knocked-off/Trick'd-away item still counts as known - fall back to prevItem
+			// (mirrors the Pokemon hover tooltip's own "Item: None (X was consumed)" wording) instead
+			// of dropping back to the unrevealed "?" the moment the Pokemon stops actually holding it.
+			const knownItem = heldItemKnown ? currentItem : side.pokemon[i]?.prevItem;
 			let itemIconHTML = '';
-			if (knownItem && knownItem !== '(exists)') { itemIconHTML = `<span class="itemicon" data-teambar-item="${isP1 ? 'p1' : 'p2'}-${i}" style="${Dex.getItemIcon(knownItem, 24 / 96)}"></span>`; } 
-			else { itemIconHTML = `<span class="itemicon itemicon-unknown" data-teambar-item="${isP1 ? 'p1' : 'p2'}-${i}">?</span>`; }
-			html += `<span class="picon has-tooltip battleteambar-sprite${status}" data-tooltip="teambar|${side.n}|${i}" style="${iconStyle};${opacityStyle}">${itemIconHTML}</span>`;		}
+			if (knownItem) {
+				const itemFadeStyle = heldItemKnown ? '' : 'opacity:0.5;';
+				itemIconHTML = `<span class="itemicon" data-teambar-item="${isP1 ? 'p1' : 'p2'}-${i}" style="${Dex.getItemIcon(knownItem, 24 / 96)}${itemFadeStyle}"></span>`;
+			} else { itemIconHTML = `<span class="itemicon itemicon-unknown" data-teambar-item="${isP1 ? 'p1' : 'p2'}-${i}">?</span>`; }
+			const knownTeraType = side.pokemon[i]?.teraType;
+			let teraIconHTML = '';
+			if (knownTeraType) {
+				const isCurrentlyTera = !!side.pokemon[i]?.terastallized;
+				const teraFile = encodeURIComponent(`Tera${knownTeraType}`);
+				const teraOpacityStyle = isCurrentlyTera ? '' : 'opacity:0.5;';
+				teraIconHTML = `<span class="itemicon teraicon" data-teambar-tera="${isP1 ? 'p1' : 'p2'}-${i}" style="background:transparent url(${Dex.resourcePrefix}sprites/types/${teraFile}.png) no-repeat center center;background-size:20px 20px;${teraOpacityStyle}"></span>`;
+			}
+			html += `<span class="picon has-tooltip battleteambar-sprite${status}" data-tooltip="teambar|${side.n}|${i}" style="${iconStyle};${opacityStyle}">${itemIconHTML}${teraIconHTML}</span>`;		}
 		return html;
 	}
 	getTeamBarPoolHTML(side: Side, isP1: boolean): string {
 		const pooled = (side as any).teamsheetItems as (string | null)[] | undefined;
 		const key = isP1 ? 'p1' : 'p2';
-		let html = `<div class="battleteambar-pool battleteambar-pool-${key}" style="display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(5,1fr);grid-auto-flow:column;gap:2px;">`;
+		const itemSize = 20;
+		const hGap = 14; //gap between items in the row
+		const rowSizes = [2, 3];
+		const rowOverlap = 6;
+		const rowOffset = (itemSize / 2) - 8;
+		let html = `<div class="battleteambar-pool battleteambar-pool-${key}" style="display:flex;flex-direction:column;">`;
 		if (pooled?.length) {
 			const order = this.getStablePoolOrder(key, pooled);
-			for (const j of order) {
-				const item = pooled[j]!;
-				html += `<span class="itemicon battleteambar-poolicon" data-teambar-pool="${key}-${j}" style="${Dex.getItemIcon(item)};width:48px;height:48px;"></span>`;
+			const icons = order.map(j => (pooled[j] ? { j, item: pooled[j] as string } : null)).filter(x => x !== null) as { j: number, item: string }[];
+			let i = 0, rowIndex = 0;
+			while (i < icons.length) {
+				const rowSize = rowSizes[rowIndex % rowSizes.length];
+				const row = icons.slice(i, i + rowSize);
+				const offset = rowIndex % 2 === 1 ? rowOffset : 0;
+				html += `<div class="battleteambar-poolrow" style="display:flex;gap:${hGap}px;margin-left:${offset}px;${rowIndex > 0 ? `margin-top:-${rowOverlap}px;` : ''}">`;
+				for (const { j, item } of row) {
+					html += `<span class="itemicon battleteambar-poolicon has-tooltip" data-tooltip="itemcard|${item}" data-teambar-pool="${key}-${j}" style="${Dex.getItemIcon(item, itemSize / 96)};width:${itemSize}px;height:${itemSize}px;"></span>`;
+				}
+				html += '</div>';
+				i += rowSize;
+				rowIndex++;
 			}
 		}
 		html += '</div>';
@@ -656,7 +744,7 @@ export class BattleScene implements BattleSceneStub {
 		this.updateRightSidebar();
 		this.updateTeamBar();
 	}
-		scheduleTeamBarRefresh() {
+	scheduleTeamBarRefresh() {
 		if (this.teamBarRefreshScheduled) return;
 		this.teamBarRefreshScheduled = true;
 		Promise.resolve().then(() => {
@@ -668,40 +756,61 @@ export class BattleScene implements BattleSceneStub {
 		const liveIndices = new Set(pooled.map((v, j) => (v ? j : -1)).filter(j => j >= 0));
 		let order = this.teamBarPoolOrder[key];
 		if (!order) {
-			// First time we've seen this side's pool this battle - shuffle once and keep it.
-			order = [...liveIndices];
+			order = Array.from(liveIndices);
 			for (let k = order.length - 1; k > 0; k--) {
 				const swapIdx = Math.floor(Math.random() * (k + 1));
 				[order[k], order[swapIdx]] = [order[swapIdx], order[k]];
 			}
-		} else {
-			// Drop indices that have since been attributed (item revealed/removed from the pool),
-			// but keep the rest in their existing order so unrevealed icons don't jump around.
-			order = order.filter(j => liveIndices.has(j));
-		}
+		} 
+		else { order = order.filter(j => liveIndices.has(j)); }
 		this.teamBarPoolOrder[key] = order;
 		return order;
+	}
+	getGameCenterHTML(): string {
+		const gameNumber = this.battle.gameNumber || 1;
+		const bestOf = this.battle.bestOf || 1;
+		let html = `<div class="battleteambar-gamecenter">`;
+		html += `<div class="battleteambar-gamecenter-game">Game ${gameNumber}</div>`;
+		html += `<div class="battleteambar-gamecenter-bestof">Best of ${bestOf}</div>`;
+		if (!this.battle.inTeamPreview) {
+			// Set wins so far, not live alive-Pokemon counts - perspective-mapped the same way
+			// nearSide/farSide already are, since p1wins/p2wins are absolute (not viewpoint-relative).
+			const formatWins = (n: number) => n === 0 ? '—' : `${n}`;
+			const nearIsP1 = this.battle.nearSide.sideid === 'p1';
+			const nearWins = nearIsP1 ? this.battle.p1wins : this.battle.p2wins;
+			const farWins = nearIsP1 ? this.battle.p2wins : this.battle.p1wins;
+			html += `<div class="battleteambar-gamecenter-alive">${formatWins(nearWins)} | ${formatWins(farWins)}</div>`;
+		}
+		html += `</div>`;
+		return html;
 	}
 	updateTeamBar() {
 		const p1Side = this.battle.nearSide;
 		const p2Side = this.battle.farSide;
-		// Snapshot where each pooled icon currently sits, before this render potentially
-		// removes it from the pool - that position is the animation's starting point.
-		const preRects = new Map<string, DOMRect>();
-		this.$battleteambar.find('[data-teambar-pool]').each((_, el) => {
-			preRects.set('' + $(el).data('teambar-pool'), el.getBoundingClientRect());
-		});
-		// A pooled item is only attributed once its own Pokemon has actually been sent into
-		// battle at least once - not the instant the client happens to know the item, which for
-		// your own team is essentially immediate from the |request|. This keeps even your own
-		// team's items visually flying out of the pool instead of skipping straight to attributed.
-		for (const side of [p1Side, p2Side]) {
+		const sidesWithKeys: [Side, string][] = [[p1Side, 'p1'], [p2Side, 'p2']];
+		const newlyAttributedKeys: string[] = [];
+		for (const [side, key] of sidesWithKeys) {
 			const pooled = (side as any).teamsheetItems as (string | null)[] | undefined;
 			if (!pooled?.length) continue;
 			for (let i = 0; i < side.pokemon.length; i++) {
 				const revealed = side.pokemon[i]?.searchid || side.pokemon[i]?.fainted;
-				if (revealed && side.pokemon[i]?.item) pooled[i] = null;
+				// A single-use item consumed the moment it's revealed (Booster Energy's own onUpdate
+				// calls useItem() straight away) never actually sends a separate -item reveal message -
+				// only -enditem, which clears .item but sets .prevItem instead. Without also checking
+				// prevItem here, this attribution (and the fly-in animation it drives below) would
+				// never fire for it at all, leaving it stuck showing in the pool forever alongside the
+				// Pokemon's own icon (which does fall back to prevItem) - a permanent duplicate.
+				const currentlyKnown = side.pokemon[i]?.item || side.pokemon[i]?.prevItem;
+				if (currentlyKnown && pooled[i]) {
+					pooled[i] = null;
+					if (revealed) newlyAttributedKeys.push(`${key}-${i}`);
+				}
 			}
+		}
+		const preRects = new Map<string, DOMRect>();
+		for (const slotKey of newlyAttributedKeys) {
+			const el = this.$battleteambar.find(`[data-teambar-pool="${slotKey}"]`)[0];
+			if (el) preRects.set(slotKey, el.getBoundingClientRect());
 		}
 		const p1HTML = this.getTeamBarHTML(p1Side, true);
 		const p2HTML = this.getTeamBarHTML(p2Side, false);
@@ -709,11 +818,10 @@ export class BattleScene implements BattleSceneStub {
 		const p2PoolHTML = this.getTeamBarPoolHTML(p2Side, false);
 		this.$battleteambar.html(
 			`<div class="battleteambar-p1">${p1HTML}</div>` +
-			`<div class="battleteambar-pools" style="display:flex;flex-direction:row;gap:6px;">${p1PoolHTML}${p2PoolHTML}</div>` +
-			`<div class="battleteambar-p2">${p2HTML}</div>`
+			`<div class="battleteambar-pools" style="display:flex;flex-direction:row;gap: 74px;">${p1PoolHTML}${p2PoolHTML}</div>` +
+			`<div class="battleteambar-p2">${p2HTML}</div>` +
+			this.getGameCenterHTML()
 		);
-		// FLIP: any pool icon present before this render but gone now just got attributed -
-		// fly a floating clone from its old pool position to its new slot on the topbar.
 		preRects.forEach((fromRect, slotKey) => {
 			const $target = this.$battleteambar.find(`[data-teambar-item="${slotKey}"]`);
 			if (!$target.length) return;
@@ -721,6 +829,7 @@ export class BattleScene implements BattleSceneStub {
 			const $clone = $target.clone().css({
 				position: 'fixed', margin: 0, zIndex: 999, pointerEvents: 'none', transition: 'none',
 				left: fromRect.left, top: fromRect.top, width: fromRect.width, height: fromRect.height,
+				backgroundSize: '100% 100%',
 			}).appendTo('body');
 			requestAnimationFrame(() => {
 				$clone.css({
@@ -733,7 +842,6 @@ export class BattleScene implements BattleSceneStub {
 	}
 	updateStatbars() {
 		for (const side of this.battle.sides) { for (const active of side.active) { if (active) active.sprite.updateStatbar(active); } }
-		// Keep TOP teambar synced with newly-revealed items/status
 		this.updateTeamBar();
 	}
 	resetSides(skipEmpty?: boolean) {
@@ -876,7 +984,6 @@ export class BattleScene implements BattleSceneStub {
 			const nullifyWeather = this.battle.abilityActive(['Air Lock', 'Cloud Nine']);
 			weatherhtml = `${nullifyWeather ? '<s>' : ''}${weatherhtml}${nullifyWeather ? '</s>' : ''}`;
 		}
-		for (const pseudoWeather of this.battle.pseudoWeather) { weatherhtml += this.pseudoWeatherLeft(pseudoWeather); }
 		return weatherhtml;
 	}
 	sideConditionsLeft(side: Side, all?: boolean) {
@@ -890,18 +997,8 @@ export class BattleScene implements BattleSceneStub {
 		.animate({ opacity: isIntense ? 0.9 : 0.5, }, 300);
 		this.updateWeather();
 	}
-	updateWeather(instant?: boolean) {
-		if (!this.animating) return;
-		let isIntense = false;
-		let weather = this.battle.weather;
-		if (this.battle.abilityActive(['Air Lock', 'Cloud Nine'])) { weather = '' as ID; }
-		let terrain = this.battle.terrain;
-		let terrainTurns = this.battle.terrainTimeLeft;
-		if (weather === 'desolateland' || weather === 'primordialsea' || weather === 'deltastream' || weather === 'eclipse') { isIntense = true; }
-		let weatherhtml = this.weatherLeft();
-		for (const side of this.battle.sides) { weatherhtml += this.sideConditionsLeft(side); }
-		if (weatherhtml) weatherhtml = `<br />` + weatherhtml;
-		// Terrain display logic (like weather)
+	terrainLeft() {
+		if (!this.battle.terrain) return ``;
 		const terrainNameTable: { [id: string]: string } = {
 			electricterrain: 'Electric Terrain',
 			grassyterrain: 'Grassy Terrain',
@@ -909,50 +1006,155 @@ export class BattleScene implements BattleSceneStub {
 			psychicterrain: 'Psychic Terrain',
 			toxicterrain: 'Toxic Terrain',
 		};
-		let terrainhtml = '';
-		if (terrain) {
-			terrainhtml = `${terrainNameTable[terrain] || terrain}`;
-			if (terrainTurns) { terrainhtml += ` <small>(${terrainTurns} turn${terrainTurns === 1 ? '' : 's'})</small>`; }
+		let terrainName = terrainNameTable[this.battle.terrain] || this.battle.terrain;
+		if (this.battle.terrainBoosted && this.battle.terrain === 'psychicterrain') { terrainName = 'Boosted ' + terrainName; }
+		let buf = `<br />${terrainName}`;
+		if (this.battle.terrainTimeLeft) { buf += ` <small>(${this.battle.terrainTimeLeft} turn${this.battle.terrainTimeLeft === 1 ? '' : 's'})</small>`; }
+		return buf;
+	}
+	randomizePsychicWisps() {
+		const $wisps = this.$psychicWisps.children('.wisp');
+		const count = $wisps.length;
+		$wisps.each((i, el) => {
+			const size = 14 + Math.random() * 14; // 14-28px
+			const bandWidth = 96 / count;
+			const left = i * bandWidth + Math.random() * bandWidth;
+			const bottom = -20 + Math.random() * 120;
+			const duration = 5 + Math.random() * 2.5;
+			const delay = Math.random() * 4;
+			$(el).css({ width: size, height: size, left: left + '%', bottom, 'animation-duration': duration + 's', 'animation-delay': delay + 's', });
+		});
+	}
+	// $targets defaults to the whole pool (initial terrain-start randomize); when growing the
+	// pool (see updateMistyParticleCount), only the newly appended clouds are passed in, so
+	// already-positioned clouds are left alone. Band position is computed from each cloud's
+	// real index in the FULL pool (via $clouds.index), not its index within $targets, so bands
+	// stay consistent as the pool grows over the course of a battle.
+	randomizeMistyWisps($targets?: JQuery) {
+		const $clouds = this.$mistyWisps.children('.cloud');
+		const count = $clouds.length;
+		($targets || $clouds).each((_j, el) => {
+			const i = $clouds.index(el);
+			const size = 80 + Math.random() * 80; // 80-160px
+			const bandWidth = 96 / count;
+			const left = i * bandWidth + Math.random() * bandWidth;
+			// Unlike the psychic wisps (which travel the whole field height via their rise
+			// animation), these clouds only drift a short distance - so to read as gas filling
+			// the air rather than hugging the ground, they need to already be spread across
+			// most of the field's height at spawn.
+			const bottom = Math.random() * 280;
+			const duration = 7 + Math.random() * 4;
+			const delay = Math.random() * 5;
+			const dx = -40 + Math.random() * 80;
+			$(el).css({
+				width: size, height: size, left: left + '%', bottom,
+				'animation-duration': duration + 's', 'animation-delay': delay + 's',
+				'--dx': dx + 'px',
+			});
+		});
+	}
+	// How many clouds should be visible right now, given Misty Terrain's remaining duration - 12
+	// (the pool's original fixed count) is the anchor at 3 turns left, scaling linearly from
+	// there with no upper cap (this mod can stack terrain-extending effects past the vanilla
+	// 8-turn max, e.g. Terrain Extender), so the pool grows on demand instead of clamping.
+	// Doesn't re-randomize existing clouds' positions, so already-shown ones don't jump; the
+	// shown subset is stride-selected across the pool (not just the first N) so it stays spread
+	// across the whole field instead of clustering at one edge when the count shrinks back down.
+	updateMistyParticleCount() {
+		const timeLeft = this.battle.terrain === 'mistyterrain' ? this.battle.terrainTimeLeft : 0;
+		const desired = timeLeft > 0 ? Math.max(1, Math.round(timeLeft * 12 / 3)) : 0;
+		let $clouds = this.$mistyWisps.children('.cloud');
+		if (desired > $clouds.length) {
+			const $newClouds = $('<i class="cloud"></i>'.repeat(desired - $clouds.length));
+			this.$mistyWisps.append($newClouds);
+			this.randomizeMistyWisps($newClouds);
+			$clouds = this.$mistyWisps.children('.cloud');
 		}
-		if (terrainhtml) terrainhtml = `<br />` + terrainhtml;
-		// Terrain's box no longer assumes weather is exactly one line tall - its position is
-		// recomputed from wherever the weather box's content actually ends, so it drops down to
-		// fit any number of stacked lines (weather, every side's active conditions, etc.)
-		// instead of overlapping whenever more than weather+terrain alone are active.
-		const repositionTerrain = () => {
-			const weatherBottom = this.$weather.position().top + (this.$weather.outerHeight() || 0);
-			this.$terrain.css('top', weatherBottom);
+		const poolSize = $clouds.length;
+		const shown = new Set<number>();
+		for (let k = 0; k < desired; k++) shown.add(Math.floor(k * poolSize / desired));
+		$clouds.each((i, el) => { $(el).toggleClass('shown', shown.has(i)); });
+	}
+	updateWeather(instant?: boolean) {
+		if (!this.animating) return;
+		let isIntense = false;
+		let weather = this.battle.weather;
+		if (this.battle.abilityActive(['Air Lock', 'Cloud Nine'])) { weather = '' as ID; }
+		// Gravity/Magic Room/Trick Room/Wonder Room/Escape Room/Inverse Room/Rage Room are all
+		// pseudo-weather (sent via -fieldstart, added to battle.pseudoWeather), not real weather
+		// (battle.weather, sent via -weather) - but each still has its own weather-*.png background
+		// and a matching .<id>weather CSS rule in battle.css, same shape as real weather. Without
+		// this, `weather` here is only ever battle.weather, so none of those backgrounds could ever
+		// actually be selected - real weather (if any) still takes priority over these.
+		if (!weather) {
+			const visualPseudoWeatherIds = [
+				'gravity', 'magicroom', 'trickroom', 'wonderroom', 'escaperoom', 'inverseroom', 'rageroom',
+			];
+			const activeVisual = this.battle.pseudoWeather.find(pw => visualPseudoWeatherIds.includes(toID(pw[0])));
+			if (activeVisual) weather = toID(activeVisual[0]);
+		}
+		let terrain = this.battle.terrain;
+		if (weather === 'desolateland' || weather === 'primordialsea' || weather === 'deltastream' || weather === 'eclipse') { isIntense = true; }
+		// Field effect lines are built into one string and let normal block flow (<br />) stack
+		// them - Weather, then Terrain, then everything else (pseudo-weather, side conditions) -
+		// rather than computing per-line pixel offsets by hand.
+		let weatherhtml = this.weatherLeft();
+		weatherhtml += this.terrainLeft();
+		for (const pseudoWeather of this.battle.pseudoWeather) { weatherhtml += this.pseudoWeatherLeft(pseudoWeather); }
+		for (const side of this.battle.sides) { weatherhtml += this.sideConditionsLeft(side); }
+		if (weatherhtml) weatherhtml = `<br />` + weatherhtml;
+		const showWisps = terrain === 'psychicterrain' && this.battle.terrainBoosted;
+		const showWeakWisps = terrain === 'psychicterrain' && !this.battle.terrainBoosted;
+		const wispsWereOff = !this.$psychicWisps.hasClass('active') && !this.$psychicWisps.hasClass('weak');
+		if ((showWisps || showWeakWisps) && wispsWereOff) { this.randomizePsychicWisps(); }
+		this.$psychicWisps.toggleClass('active', showWisps);
+		this.$psychicWisps.toggleClass('weak', showWeakWisps);
+		const showMistyClouds = terrain === 'mistyterrain';
+		const mistyWereOff = !this.$mistyWisps.hasClass('active');
+		if (showMistyClouds && mistyWereOff) { this.randomizeMistyWisps(); }
+		this.$mistyWisps.toggleClass('active', showMistyClouds);
+		this.updateMistyParticleCount();
+		const terrainClass = () => terrain ?
+			'weather terrainbox ' + terrain + 'weather' + (this.battle.terrainBoosted ? ' terrainboosted' : '') :
+			'weather terrainbox';
+		const applyFreshTerrainClass = () => {
+			this.$terrain.css('transition', 'none');
+			this.$terrain.attr('class', terrainClass());
+			void this.$terrain[0]?.offsetHeight; // force layout so transition:none actually applies before it's cleared
+			this.$terrain.css('transition', '');
 		};
 		if (instant) {
 			this.$weather.html('<em>' + weatherhtml + '</em>');
-			this.$terrain.html('<em>' + terrainhtml + '</em>');
-			repositionTerrain();
-			if (this.curWeather === weather && this.curTerrain === terrain) return;
-			this.$terrain.attr('class', terrain ? 'weather terrainbox ' + terrain + 'weather' : 'weather terrainbox');
+			if (this.curWeather === weather && this.curTerrain === terrain && this.curTerrainBoosted === this.battle.terrainBoosted) return;
+			applyFreshTerrainClass();
+			this.$terrain.css('opacity', terrain ? 0.5 : 0);
 			this.curTerrain = terrain;
+			this.curTerrainBoosted = this.battle.terrainBoosted;
 			this.$weather.attr('class', weather ? 'weather weatherbox ' + weather + 'weather' : 'weather weatherbox');
 			this.$weather.css('opacity', isIntense || !weather ? 0.9 : 0.5);
 			this.curWeather = weather;
 			return;
 		}
 		if (weather !== this.curWeather) {
-			this.$weather.animate({ opacity: 0, }, 
+			this.$weather.animate({ opacity: 0, },
 			this.curWeather ? 300 : 100, () => {
 			this.$weather.html('<em>' + weatherhtml + '</em>');
 			this.$weather.attr('class', weather ? 'weather weatherbox ' + weather + 'weather' : 'weather weatherbox');
 			this.$weather.animate({ opacity: isIntense || !weather ? 0.9 : 0.5 }, 300);
-			repositionTerrain();
 			});
 			this.curWeather = weather;
-		} else { this.$weather.html('<em>' + weatherhtml + '</em>'); repositionTerrain(); }
-		if (terrain !== this.curTerrain) { this.$terrain.animate({ top: 360, opacity: 0, }, this.curTerrain ? 400 : 1, () => {
-				this.$terrain.attr('class', terrain ? 'weather terrainbox ' + terrain + 'weather' : 'weather terrainbox');
-				this.$terrain.html('<em>' + terrainhtml + '</em>');
-				const weatherBottom = this.$weather.position().top + (this.$weather.outerHeight() || 0);
-				this.$terrain.animate({ top: weatherBottom, opacity: 1 }, 400);
+		} else { this.$weather.html('<em>' + weatherhtml + '</em>'); }
+		if (terrain !== this.curTerrain) {
+			this.$terrain.animate({ opacity: 0, }, this.curTerrain ? 300 : 100, () => {
+				applyFreshTerrainClass();
+				this.$terrain.animate({ opacity: terrain ? 0.5 : 0 }, 300);
 			});
 			this.curTerrain = terrain;
-		} else { repositionTerrain(); }
+			this.curTerrainBoosted = this.battle.terrainBoosted;
+		} else if (this.battle.terrainBoosted !== this.curTerrainBoosted) {
+			this.$terrain.attr('class', terrainClass());
+			this.curTerrainBoosted = this.battle.terrainBoosted;
+		}
 	}
 	resetTurn() {
 		if (this.battle.turn <= 0) {
@@ -1030,6 +1232,29 @@ export class BattleScene implements BattleSceneStub {
 			this.sideConditions[siden][id] = [mist];
 			mist.anim({ opacity: 0.7, time: instant ? 0 : 400, }).anim({ opacity: 0.3, time: instant ? 0 : 300, });
 			break;
+		case 'magicdust':
+		case 'silverdust': {
+			// Body: 18 on both sides now, weighted (leftPower 1.6) so the left portion of the
+			// cloud reliably has real density instead of depending on an even/uniform roll -
+			// spawn position is already randomized per-wisp (and per side, independently) each
+			// time the condition is applied; this just makes that randomization consistently
+			// cover the left side instead of occasionally rolling thin there.
+			const bodyWisps = buildDustWisps(18, 'dustwisp-body', 97, 128, 16, 26, 4, 6.5, 1.6);
+			// Concentration: smaller, more opaque clusters within the cloud - Magic Dust gets 50%
+			// more of these (30 vs the shared base of 20) as its own distinguishing density.
+			const concentrationWisps = buildDustWisps(id === 'magicdust' ? 30 : 20, '', 16, 30, 14, 24, 2.6, 3.8);
+			// Glints: base count raised 40% (8 -> 11), spread with the same full-coverage banding
+			// as the wisps above rather than pure unbanded randomness. Silver Dust gets 50% more
+			// of these (17) as its own distinguishing density, mirroring Magic Dust's extra
+			// concentration wisps.
+			const glints = buildDustGlints(id === 'silverdust' ? 17 : 11);
+			const rawHTML = `<div class="sidecondition-dust sidecondition-${id}" style="display:none;position:absolute">${bodyWisps}${concentrationWisps}${glints}</div>`;
+			const dust = new Sprite({ rawHTML, w: 220, h: 130, }, { display: 'block', x, y, z: side.behind(-30), xscale: 1, yscale: 1, opacity: 0.01, }, this);
+			this.$spritesFront[spriteIndex].append(dust.$el);
+			this.sideConditions[siden][id] = [dust];
+			dust.anim({ opacity: 1, time: instant ? 0 : 400, });
+			break;
+		}
 		case 'stealthrock': {
 			const settlePos = [
 				{ x: x + side.leftof(-90), y: y - 5, scale: 0.22 },
@@ -1175,6 +1400,15 @@ export class BattleScene implements BattleSceneStub {
 				delete this.sideConditions[siden][id];
 				return;
 			}
+			if (id === 'magicdust' || id === 'silverdust') {
+				// The generic fallback below destroys the sprite immediately (a hard cut, no
+				// visible fade) - fade the whole cloud out first, matching how it faded in on
+				// addSideCondition, then destroy once the fade's actually finished.
+				for (const sprite of sprites) sprite.anim({ opacity: 0, time: 500 });
+				setTimeout(() => { for (const sprite of sprites) sprite.destroy(); }, 500);
+				delete this.sideConditions[siden][id];
+				return;
+			}
 			for (const sprite of sprites) sprite.destroy();
 			delete this.sideConditions[siden][id];
 		}
@@ -1248,6 +1482,7 @@ export class BattleScene implements BattleSceneStub {
 	resetStatbar(pokemon: Pokemon, startHidden?: boolean) { return pokemon.sprite.resetStatbar(pokemon, startHidden); }
 	updateStatbar(pokemon: Pokemon, updatePrevhp?: boolean, updateHp?: boolean) { return pokemon.sprite.updateStatbar(pokemon, updatePrevhp, updateHp); }
 	updateStatbarIfExists(pokemon: Pokemon, updatePrevhp?: boolean, updateHp?: boolean) { return pokemon.sprite.updateStatbarIfExists(pokemon, updatePrevhp, updateHp); }
+	updateHeightScale(pokemon: Pokemon) { return pokemon.sprite.updateHeightScale(pokemon); }
 	animTransform(pokemon: Pokemon, useSpeciesAnim?: boolean, isPermanent?: boolean) { return pokemon.sprite.animTransform(pokemon, useSpeciesAnim, isPermanent); }
 	clearEffects(pokemon: Pokemon) { return pokemon.sprite.clearEffects(); }
 	removeTransform(pokemon: Pokemon) { return pokemon.sprite.removeTransform(); }
@@ -1455,7 +1690,7 @@ export class PokemonSprite extends Sprite {
 		autotomize: ['Lightened', 'neutral'],
 		miracleeye: ['Miracle Eye', 'bad'],
 		foresight: ['Foresight', 'bad'],
-		telekinesis: ['Telekinesis', 'neutral'],
+		discombobulate: ['Discombobulate', 'neutral'],
 		transform: ['Transformed', 'neutral'],
 		powertrick: ['Power Trick', 'neutral'],
 		curse: ['Curse', 'bad'],
@@ -1470,6 +1705,9 @@ export class PokemonSprite extends Sprite {
 		stockpile1: ['Stockpile', 'good'],
 		stockpile2: ['Stockpile&times;2', 'good'],
 		stockpile3: ['Stockpile&times;3', 'good'],
+		stockpile4: ['Stockpile&times;4', 'good'],
+		stockpile5: ['Stockpile&times;5', 'good'],
+		stockpile6: ['Stockpile&times;6', 'good'],
 		perish0: ['Perish now', 'bad'],
 		perish1: ['Perish next turn', 'bad'],
 		perish2: ['Perish in 2', 'bad'],
@@ -1482,7 +1720,10 @@ export class PokemonSprite extends Sprite {
 		magnetrise: ['Magnet Rise', 'good'],
 		smackdown: ['Smack Down', 'bad'],
 		focusenergy: ['Critical Hit Boost', 'good'],
-		dragoncheer: ['Critical Hit Boost', 'good'],
+		// Its own label, not Focus Energy's - this pill is purely cosmetic (just captions whichever
+		// volatile is present) and doesn't reflect stack count; the actual stack (1-3) shows in the
+		// hover tooltip's Dragon Cheer badge instead (see renderDragonCheerBadge, battle-tooltips.ts).
+		dragoncheer: ['Dragon Cheer', 'good'],
 		slowstart: ['Slow Start', 'bad'],
 		protosynthesisatk: ['Protosynthesis: Atk', 'good'],
 		protosynthesisdef: ['Protosynthesis: Def', 'good'],
@@ -1510,13 +1751,15 @@ export class PokemonSprite extends Sprite {
 		watersport: ['Water Sport', 'good'],
 		mudsport: ['Mud Sport', 'good'],
 		substitute: null,
+		allured: ['Allured', 'bad'],
 		// sub graphics are handled elsewhere, see Battle.Sprite.animSub()
-		uproar: ['Uproar', 'neutral'],
+		uproar: null,
 		rage: ['Rage', 'neutral'],
 		roost: ['Landed', 'neutral'],
 		protect: ['Protect', 'good'],
 		guard: ['Guard', 'good'],
 		guardlv2: ['GuardLv2', 'good'],
+		mirrorshield: ['Mirror Shield', 'good'],
 		quickguard: ['Quick Guard', 'good'],
 		wideguard: ['Wide Guard', 'good'],
 		craftyshield: ['Crafty Shield', 'good'],
@@ -1557,17 +1800,32 @@ export class PokemonSprite extends Sprite {
 		// Gen 1
 		lightscreen: ['Light Screen', 'good'],
 		reflect: ['Reflect', 'good'],
-		// Indigo Starstorm
+		//region IS volatile tags
+		burrow: ['Burrowed', 'good'],
 		defeathered: ['Defeathered', 'bad'],
+		disperse: ['Dispersed', 'good'],
+		fairylockfree: ['Freed', 'good'],
+		harden: ['Hardened', 'good'],
+		leap: ['Sky High', 'good'],
 		needles: ['Needles', 'bad'],
+		shelter: ['Shelter', 'good'],
 		spent: ['Spent', 'bad'],
-		tripped: ['Tripped', 'bad']
+		tripped: ['Tripped', 'bad'],
+		skyattack: ['Sky Attack', 'good'],
+		windswept: ['Windswept', 'good'],
 	};
 	forme = '';
 	cryurl: string | undefined = undefined;
 	subsp: SpriteData | null = null;
 	$sub: JQuery | null = null;
 	isSubActive = false;
+	/**
+	 * Persistent "resting" scale from this Pokemon's live height (Size tier + any in-battle
+	 * change, e.g. Dynamax Cannon/Bulk Up/Growth) relative to its species' own base height - see
+	 * updateHeightScale(). Used as anim()'s default scale (instead of a flat 1) so it survives
+	 * every other transient animation that doesn't explicitly set its own scale.
+	 */
+	heightScale = 1;
 	$statbar: JQuery | null = null;
 	isFrontSprite: boolean;
 	isMissedPokemon = false;
@@ -1601,7 +1859,7 @@ export class PokemonSprite extends Sprite {
 		return this;
 	}
 	override anim(end: ScenePos, transition?: string) {
-		end = { x: this.x, y: this.y, z: this.z, scale: 1, opacity: 1, time: 500, ...end, };
+		end = { x: this.x, y: this.y, z: this.z, scale: this.heightScale, opacity: 1, time: 500, ...end, };
 		const [$el, sp] = (this.isSubActive ? [this.$sub!, this.subsp!] : [this.$el, this.sp]);
 		$el.animate(this.scene.posT(end, sp, transition, this), end.time!);
 		return this;
@@ -1621,10 +1879,12 @@ export class PokemonSprite extends Sprite {
 		$el.attr('src', sp.url!);
 		$el.css(this.scene.pos({ x: this.x, y: this.y, z: (this.isSubActive ? this.behind(30) : this.z), opacity: (this.$sub ? 0.3 : 1), }, sp));
 	}
-	animSub(instant?: boolean, noAnim?: boolean) {
+	// cloneSpecies (Shadow Clone) shows that species' own sprite in the "sub" role instead of the
+	// generic Substitute doll - everything else about the fade/reveal is identical.
+	animSub(instant?: boolean, noAnim?: boolean, cloneSpecies?: string) {
 		if (!this.scene.animating) return;
 		if (this.$sub) return;
-		const subsp = Dex.getSpriteData('substitute', this.isFrontSprite, { gen: this.scene.gen, mod: this.scene.mod, });
+		const subsp = Dex.getSpriteData(cloneSpecies || 'substitute', this.isFrontSprite, { gen: this.scene.gen, mod: this.scene.mod, });
 		this.subsp = subsp;
 		this.$sub = $('<img src="' + subsp.url + '" style="display:block;opacity:0;position:absolute"' + (subsp.pixelated ? ' class="pixelated"' : '') + ' />');
 		this.scene.$spritesFront[+this.isFrontSprite].append(this.$sub);
@@ -1719,6 +1979,16 @@ export class PokemonSprite extends Sprite {
 		}
 		if (this.$el) this.scene.$sprites[+this.isFrontSprite].append(this.$el);
 		this.recalculatePos(pokemon.slot);
+		// Hold Down pins the user next to its target for the rest of the hold purely via not
+		// animating it back (see BattleMoveAnims['holddown'] in battle-animations-moves.ts) -
+		// that position doesn't survive a sprite reset (e.g. skipping/catching up through turns),
+		// which otherwise snapped the user straight back to its normal slot mid-hold. Re-anchor
+		// here too, for as long as the volatile the server sent us is still actually active.
+		if (pokemon.holdDownTarget?.sprite && pokemon.volatiles['holddown']) {
+			this.x = pokemon.holdDownTarget.sprite.x;
+			this.y = pokemon.holdDownTarget.sprite.y;
+			this.z = pokemon.holdDownTarget.sprite.behind(-30);
+		}
 		this.resetStatbar(pokemon);
 		this.$el.css(this.scene.pos({ display: 'block', x: this.x, y: this.y, z: this.z, }, this.sp));
 		for (const id in pokemon.volatiles) this.addEffect(id as ID, true);
@@ -1731,12 +2001,29 @@ export class PokemonSprite extends Sprite {
 			this.isSubActive = true;
 			this.$el.stop(true, false);
 			this.$sub.stop(true, false);
-			this.$el.css(this.scene.pos({ x: this.x, y: this.y, z: this.behind(30), opacity: 0.3, }, this.sp));
+			this.$el.css(this.scene.pos({ x: this.x, y: this.y, z: this.behind(30), opacity: 0.3, scale: this.heightScale, }, this.sp));
 			this.$sub.css(this.scene.pos({ x: this.x, y: this.y, z: this.z, }, this.subsp!));
 		} else {
 			this.$el.stop(true, false);
-			this.$el.css(this.scene.pos({ x: this.x, y: this.y, z: this.z, }, this.sp));
+			this.$el.css(this.scene.pos({ x: this.x, y: this.y, z: this.z, scale: this.heightScale, }, this.sp));
 		}
+	}
+	// Recomputes heightScale from this Pokemon's live height (its species' own base height is
+	// the always-known, never-changing zero point) and animates the sprite to it if already
+	// visible - covers both Size tier (present from the moment it's first sent out) and any
+	// later in-battle change (Dynamax Cannon, Bulk Up, Growth...) in one place.
+	updateHeightScale(pokemon: Pokemon) {
+		const baseHeightm = pokemon.getSpecies().heightm || 0;
+		const currentHeightm = pokemon.currentHeightm;
+		const newScale = (baseHeightm && currentHeightm) ? currentHeightm / baseHeightm : 1;
+		if (newScale === this.heightScale) return;
+		this.heightScale = newScale;
+		if (!this.scene.animating) return;
+		// queue:false so this runs alongside whatever hit animation is already playing on $el,
+		// instead of waiting behind it in jQuery's default fx queue.
+		const end = { x: this.x, y: this.y, z: this.z, scale: newScale, opacity: 1, time: 400 };
+		const [$el, sp] = (this.isSubActive ? [this.$sub!, this.subsp!] : [this.$el, this.sp]);
+		$el.animate(this.scene.posT(end, sp, undefined, this), { duration: end.time, queue: false });
 	}
 	recalculatePos(slot: number) {
 		let moreActive = this.scene.activeCount - 1;
@@ -1965,7 +2252,7 @@ export class PokemonSprite extends Sprite {
 		if (isPermanent) { this.resetStatbar(pokemon); } 
 		else { this.updateStatbar(pokemon); }
 	}
-	pokeEffect(id: ID) { if (id === 'protect' || id === 'magiccoat' || id === 'guard') { this.effects[id][0].anim({ scale: 1.2, opacity: 1, time: 100, }).anim({ opacity: 0.4, time: 300, }); } }
+	pokeEffect(id: ID) { if (id === 'protect' || id === 'magiccoat' || id === 'guard' || id === 'mirrorshield') { this.effects[id][0].anim({ scale: 1.2, opacity: 1, time: 100, }).anim({ opacity: 0.4, time: 300, }); } }
 	addEffect(id: ID, instant?: boolean) {
 		if (id in this.effects) {
 			this.pokeEffect(id);
@@ -1984,17 +2271,42 @@ export class PokemonSprite extends Sprite {
 			this.scene.$spritesFront[spriten].append(leechseed2.$el);
 			this.scene.$spritesFront[spriten].append(leechseed3.$el);
 			this.effects['leechseed'] = [leechseed1, leechseed2, leechseed3];
-		} else if (id === 'protect' || id === 'magiccoat' || id === 'guard') {
-			const protectEffect = id === 'guard' ? BattleEffects.guard : BattleEffects.protect;
+		} else if (id === 'protect' || id === 'magiccoat' || id === 'guard' || id === 'guardlv2' || id === 'mirrorshield') {
+			const protectEffect = id === 'guard' || id === 'guardlv2' ? BattleEffects.guard : id === 'mirrorshield' ? BattleEffects.mirrorshield : BattleEffects.protect;
 			const protect = new Sprite(protectEffect, { display: 'block', x: this.x, y: this.y, z: this.behind(-15), xscale: 1, yscale: 0, opacity: 0.1, }, this.scene);
 			this.scene.$spritesFront[spriten].append(protect.$el);
 			this.effects[id] = [protect];
 			protect.anim({ opacity: 0.9, time: instant ? 0 : 400, }).anim({ opacity: 0.4, time: instant ? 0 : 300, });
+		} else if (id === 'skyattack') {
+			// A single-Pokemon riff on the Magic Dust/Silver Dust particle system (same
+			// buildDustWisps/buildDustGlints helpers, factored out above for this reuse) -
+			// concentration particles + glints only, no large body-wisp haze, sky-blue colored
+			// (see .pokemoneffect-skyattack in battle.css) and anchored to this Pokemon instead of
+			// a whole side. Persists for as long as the 'skyattack' volatile does - charge through
+			// to the attack actually going off (data/moves.ts's onAfterMove ends it either way).
+			const concentrationWisps = buildDustWisps(14, '', 10, 16, 8, 14, 2.2, 3.2);
+			const glints = buildDustGlints(7, 10, 80);
+			const rawHTML = `<div class="pokemoneffect-skyattack" style="display:none;position:absolute">${concentrationWisps}${glints}</div>`;
+			const skyattack = new Sprite({ rawHTML, w: 96, h: 96, }, { display: 'block', x: this.x, y: this.y, z: this.z, xscale: 1, yscale: 1, opacity: 0.01, }, this.scene);
+			this.scene.$spritesFront[spriten].append(skyattack.$el);
+			this.effects[id] = [skyattack];
+			skyattack.anim({ opacity: 1, time: instant ? 0 : 400, });
 		}
 	}
 	removeEffect(id: ID, instant?: boolean) {
 		if (id === 'formechange') this.removeTransform();
 		if (id === 'substitute') this.animSubFade(instant);
+		if (id === 'skyattack' && this.effects[id] && !instant) {
+			// The generic fallback below destroys the sprite immediately (a hard cut, no visible
+			// fade) - fade the glow out first, matching how it faded in on addEffect, then destroy
+			// once the fade's actually finished. Same technique as removeSideCondition's identical
+			// fade for Magic Dust/Silver Dust above.
+			const sprites = this.effects[id];
+			for (const sprite of sprites) sprite.anim({ opacity: 0, time: 400 });
+			setTimeout(() => { for (const sprite of sprites) sprite.destroy(); }, 400);
+			delete this.effects[id];
+			return;
+		}
 		if (this.effects[id]) {
 			for (const sprite of this.effects[id]) sprite.destroy();
 			delete this.effects[id];
@@ -2236,11 +2548,15 @@ const BattleEffects: { [k: string]: SpriteData } = {
 	protect: { rawHTML: '<div class="turnstatus-protect" style="display:none;position:absolute" />', w: 100, h: 70, },
 	guard: { rawHTML: '<div class="turnstatus-guard" style="display:none;position:absolute" />', w: 100, h: 70, },
 	guardlv2: { rawHTML: '<div class="turnstatus-guard" style="display:none;position:absolute" />', w: 100, h: 70, },
+	mirrorshield: { rawHTML: '<div class="turnstatus-mirrorshield" style="display:none;position:absolute" />', w: 100, h: 70, },
 	auroraveil: { rawHTML: '<div class="sidecondition-auroraveil" style="display:none;position:absolute" />', w: 100, h: 50, },
 	reflect: { rawHTML: '<div class="sidecondition-reflect" style="display:none;position:absolute" />', w: 100, h: 50, },
 	safeguard: { rawHTML: '<div class="sidecondition-safeguard" style="display:none;position:absolute" />', w: 100, h: 50, },
 	lightscreen: { rawHTML: '<div class="sidecondition-lightscreen" style="display:none;position:absolute" />', w: 100, h: 50, },
 	mist: { rawHTML: '<div class="sidecondition-mist" style="display:none;position:absolute" />', w: 100, h: 50,  },
+	// magicdust/silverdust are deliberately NOT here - they're built at runtime in
+	// addSideCondition() instead, since their rawHTML needs Dex.fxPrefix (for wisp.png)
+	// interpolated in, and this table is populated before Dex is guaranteed ready.
 };
 (() => {
 	if (!window.Dex || !Dex.resourcePrefix) return;
@@ -2249,6 +2565,7 @@ const BattleEffects: { [k: string]: SpriteData } = {
 		BattleEffects[id].url = Dex.fxPrefix + BattleEffects[id].url;
 	}
 })();
+//region Battle Backgrounds
 const BattleBackdropsThree = [
 	'bg-gen3.png',
 	'bg-gen3-cave.png',

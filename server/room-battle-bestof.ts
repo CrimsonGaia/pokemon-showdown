@@ -8,6 +8,8 @@ export class BestOfPlayer extends RoomGamePlayer<BestOfGame> {
 	ready: boolean | null = null;
 	options: Omit<RoomBattlePlayerOptions, 'user'> & { user: null };
 	dcAutoloseTime: number | null = null;
+	/** The bestOf value this player has asked to extend the (finished) set to, or null if none pending. */
+	runbackRequest: number | null = null;
 	constructor(user: User | null, game: BestOfGame, num: number, options: RoomBattlePlayerOptions) {
 		super(user, game, num);
 		this.options = { ...options, user: null };
@@ -366,6 +368,67 @@ export class BestOfGame extends RoomGame<BestOfPlayer> {
 		this.waitingBattle.add(readyMsg).update();
 		this.room.add(readyMsg).update();
 		if (this.players.every(p => p.ready)) { this.nextGame(); }
+	}
+	/** Bo1 -> Bo3 -> Bo5. null once already at Bo5 - there's nowhere further to extend to. */
+	static nextBestOf(bestOf: number): number | null {
+		if (bestOf >= 5) return null;
+		return bestOf + 2;
+	}
+	/**
+	 * Runback: extend the just-finished set to a longer bestOf, in the same room, without
+	 * creating a new challenge - mirrors confirmReady's mutual-agreement shape (each player
+	 * calls this once; the second call to land a matching value executes it), since unlike a
+	 * fresh Rematch, a real opponent has to agree before their finished set gets extended.
+	 */
+	requestRunback(user: User, newBestOf: number) {
+		if (this.winner === undefined) { throw new Chat.ErrorMessage("You can only runback after the set has ended."); }
+		const player = this.playerTable[user.id];
+		if (!player) { throw new Chat.ErrorMessage("You aren't a player in this best-of set."); }
+		const expected = BestOfGame.nextBestOf(this.bestOf);
+		if (newBestOf !== expected) {
+			throw new Chat.ErrorMessage(
+				expected ? `You can only runback to a best-of-${expected} from here.` : `This set is already a best-of-${this.bestOf}; there's nowhere left to extend to.`
+			);
+		}
+		player.runbackRequest = newBestOf;
+		const opponent = this.players.find(p => p !== player)!;
+		if (opponent.runbackRequest === newBestOf) {
+			this.runback(newBestOf);
+			return;
+		}
+		const cmd = `/msgroom ${this.room.roomid},/requestrunback ${newBestOf}`;
+		this.room.add(
+			`|c|~|/uhtml runback,<div class="infobox"><p style="margin:6px">${Utils.escapeHTML(player.name)} wants to extend this to a best-of-${newBestOf}!</p>` +
+			`<p style="margin:6px"><button class="button notifying" name="send" value="${cmd}">Accept Runback (Best of ${newBestOf})</button></p></div>`
+		).update();
+		opponent.sendRoom(`|tempnotify|choice|Runback requested|${player.name} wants to extend this set to a best-of-${newBestOf}!`);
+	}
+	/** Both players have agreed - bump the target and continue in the same room immediately. */
+	runback(newBestOf: number) {
+		this.bestOf = newBestOf;
+		this.winThreshold = Math.floor((newBestOf - this.ties) / 2) + 1;
+		// Runbacks are a friendly extension, not part of the ladder - the original result (if
+		// rated) already submitted its ELO update at the first end() call, and that stands.
+		// gameRated feeds every future games[] entry pushed by nextGame(), so zeroing it here
+		// means the extended set's eventual end() sees an unrated last game and skips
+		// updateLadder() entirely, instead of submitting a second, double-counting result.
+		const wasRated = !!this.gameRated;
+		this.gameRated = 0;
+		for (const p of this.players) {
+			p.runbackRequest = null;
+			p.sendRoom(`|tempnotifyoff|choice`);
+		}
+		(this as any).ended = false;
+		this.winner = undefined;
+		this.room.add(`|uhtmlchange|runback,`).add(`|cantleave|`).add(
+			`|html|<div class="infobox">Runback! Extending to a best-of-${newBestOf}...` +
+			(wasRated ? ` The rest of this set is unrated.` : ``) + `</div>`
+		).update();
+		// Same shape as promptNextGame() sets up between ordinary games - nextGame() reads
+		// waitingBattle to know which room to reuse and clearWaiting() (already run via
+		// setEnded() at end()) already reset everything else it needs.
+		this.waitingBattle = this.battleRoom;
+		this.nextGame();
 	}
 	override setEnded() {
 		this.clearWaiting();

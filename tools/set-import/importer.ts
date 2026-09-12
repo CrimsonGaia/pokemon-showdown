@@ -245,7 +245,9 @@ function skip(dex: ModdedDex, format: Format, pokemon: string, set: DeepPartial<
 		if (pokemon === 'Rayquaza-Mega') { return format.id.includes('ubers') || !hasMove('Dragon Ascent'); } 
 		else { return dex.items.get(set.item).megaStone !== pokemon; }
 	}
-	if (pokemon === 'Necrozma-Ultra' && set.item !== 'Ultranecrozium Z') return true;
+	// Ultra Burst no longer needs a held item (it triggers from the in-battle Light Charge counter
+	// instead), so no imported set can ever legitimately start as Necrozma-Ultra.
+	if (pokemon === 'Necrozma-Ultra') return true;
 	if (pokemon === 'Greninja-Ash' && set.ability !== 'Battle Bond') return true;
 	if (pokemon === 'Zygarde-Complete' && set.ability !== 'Power Construct') return true;
 	if (pokemon === 'Darmanitan-Zen' && set.ability !== 'Zen Mode') return true;

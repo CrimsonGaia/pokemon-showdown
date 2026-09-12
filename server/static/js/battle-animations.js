@@ -6,7 +6,7 @@
  * - The battle replay/animation engine (battle-*.ts) by itself is MIT
  * @author Guangcong Luo <guangcongluo@gmail.com>
  * @license MIT
- */var
+ */
 
 
 
@@ -27,6 +27,51 @@
 
 
 
+
+
+
+
+function dustRand(min,max){return min+Math.random()*(max-min);}
+function dustDriftOffset(distance){
+var phi=(Math.random()+Math.random()-1)*150;
+var rad=phi*Math.PI/180;
+return{dx:Math.sin(rad)*distance,dy:-Math.cos(rad)*distance};
+}
+
+
+function dustBandPos(i,count,power){
+var t0=Math.pow(i/count,power)*95;
+var t1=Math.pow((i+1)/count,power)*95;
+return t0+dustRand(0,Math.max(1,t1-t0));
+}
+function buildDustWisps(
+count,cls,sizeMin,sizeMax,
+distMin,distMax,durMin,durMax)
+
+{var leftPower=arguments.length>8&&arguments[8]!==undefined?arguments[8]:1;
+var html='';
+for(var i=0;i<count;i++){
+var size=dustRand(sizeMin,sizeMax);
+var _dustDriftOffset=dustDriftOffset(dustRand(distMin,distMax)),dx=_dustDriftOffset.dx,dy=_dustDriftOffset.dy;
+var left=dustBandPos(i,count,leftPower);
+html+="<span class=\"dustwisp "+cls+"\" style=\"left:"+left.toFixed(1)+"%;top:"+dustRand(8,72).toFixed(1)+"%;"+("width:"+
+size.toFixed(1)+"px;height:"+size.toFixed(1)+"px;background-image:url("+Dex.fxPrefix+"wisp.png);")+("--dx:"+
+dx.toFixed(1)+"px;--dy:"+dy.toFixed(1)+"px;")+("animation-duration:"+
+dustRand(durMin,durMax).toFixed(2)+"s;animation-delay:"+dustRand(0,3).toFixed(2)+"s;\"></span>");
+}
+return html;
+}
+function buildDustGlints(count){var topMin=arguments.length>1&&arguments[1]!==undefined?arguments[1]:5;var topMax=arguments.length>2&&arguments[2]!==undefined?arguments[2]:85;
+var html='';
+for(var i=0;i<count;i++){
+var size=dustRand(3,4);
+var left=dustBandPos(i,count,1);
+html+="<span class=\"dustglint\" style=\"left:"+left.toFixed(1)+"%;top:"+dustRand(topMin,topMax).toFixed(1)+"%;"+("width:"+
+size.toFixed(1)+"px;height:"+size.toFixed(1)+"px;")+("animation-duration:"+
+dustRand(1.6,2.4).toFixed(2)+"s;animation-delay:"+dustRand(0,3).toFixed(2)+"s;\"></span>");
+}
+return html;
+}var
 BattleScene=function(){
 
 
@@ -79,15 +124,14 @@ BattleScene=function(){
 
 
 
-function BattleScene(battle,$frame,$logFrame){var _this=this;this.battle=void 0;this.animating=true;this.acceleration=1;this.gen=7;this.mod='';this.activeCount=1;this.numericId=0;this.$frame=void 0;this.$battle=null;this.$options=null;this.log=void 0;this.$terrain=null;this.$weather=null;this.$bgEffect=null;this.$bg=null;this.$sprite=null;this.$sprites=[null,null];this.$spritesFront=[null,null];this.$stat=null;this.$fx=null;this.$leftbar=null;this.$rightbar=null;this.$battleteambar=null;this.$turn=null;this.$messagebar=null;this.$delay=null;this.$hiddenMessage=null;this.$tooltips=null;this.tooltips=void 0;this.sideConditions=[{},{}];this.preloadDone=0;this.preloadNeeded=0;this.bgm=null;this.backdropImage='';this.bgmNum=0;this.preloadCache={};this.messagebarOpen=false;this.customControls=false;this.interruptionCount=1;this.curWeather='';this.curTerrain='';this.teamBarRefreshScheduled=false;this.teamBarPoolOrder={p1:null,p2:null};this.timeOffset=0;this.pokemonTimeOffset=0;this.minDelay=0;this.activeAnimations=$();
+
+
+
+function BattleScene(battle,$frame,$logFrame){var _this=this;this.battle=void 0;this.animating=true;this.acceleration=1;this.gen=7;this.mod='';this.activeCount=1;this.numericId=0;this.$frame=void 0;this.$battle=null;this.$options=null;this.log=void 0;this.$terrain=null;this.$weather=null;this.$psychicWisps=null;this.$mistyWisps=null;this.$bgEffect=null;this.$bg=null;this.$sprite=null;this.$sprites=[null,null];this.$spritesFront=[null,null];this.$stat=null;this.$fx=null;this.$leftbar=null;this.$rightbar=null;this.$battleteambar=null;this.$turn=null;this.$messagebar=null;this.$delay=null;this.$hiddenMessage=null;this.$tooltips=null;this.tooltips=void 0;this.sideConditions=[{},{}];this.preloadDone=0;this.preloadNeeded=0;this.bgm=null;this.backdropImage='';this.bgmNum=0;this.preloadCache={};this.messagebarOpen=false;this.customControls=false;this.interruptionCount=1;this.curWeather='';this.curTerrain='';this.curTerrainBoosted=false;this.teamBarRefreshScheduled=false;this.teamBarPoolOrder={p1:null,p2:null};this.timeOffset=0;this.pokemonTimeOffset=0;this.minDelay=0;this.activeAnimations=$();
 this.battle=battle;
 $frame.addClass('battle');
 this.$frame=$frame;
 this.log=new BattleLog($logFrame[0],this);
-
-
-
-
 {var _logAny$add,_logAny$addDiv;
 var logAny=this.log;
 var origAdd=(_logAny$add=logAny.add)==null?void 0:_logAny$add.bind(this.log);
@@ -147,6 +191,10 @@ this.$frame.append(this.$battle);
 this.$bg=$('<div class="backdrop" style="background-image:url('+Dex.resourcePrefix+this.backdropImage+');display:block;opacity:0.8"></div>');
 this.$terrain=$('<div class="weather terrainbox"></div>');
 this.$weather=$('<div class="weather weatherbox"></div>');
+this.$psychicWisps=$('<div class="psychicwisps">'+'<i class="wisp"></i>'.repeat(14)+'</div>');
+
+
+this.$mistyWisps=$('<div class="mistywisps">'+'<i class="cloud"></i>'.repeat(32)+'</div>');
 this.$bgEffect=$('<div></div>');
 this.$sprite=$('<div></div>');
 this.$sprites=[$('<div></div>'),$('<div></div>')];
@@ -168,6 +216,8 @@ this.$tooltips=$('<div class="tooltips"></div>');
 this.$battle.append(this.$bg);
 this.$battle.append(this.$terrain);
 this.$battle.append(this.$weather);
+this.$battle.append(this.$psychicWisps);
+this.$battle.append(this.$mistyWisps);
 this.$battle.append(this.$bgEffect);
 this.$battle.append(this.$sprite);
 this.$battle.append(this.$stat);
@@ -184,6 +234,7 @@ this.messagebarOpen=false;
 this.timeOffset=0;
 this.pokemonTimeOffset=0;
 this.curTerrain='';
+this.curTerrainBoosted=false;
 this.curWeather='';
 this.log.battleParser.perspective=this.battle.mySide.sideid;
 this.resetSides(true);
@@ -426,8 +477,14 @@ BattleMoveAnims[moveid].residualAnim(this,[pokemon.sprite]);
 };_proto.
 runPrepareAnim=function runPrepareAnim(moveid,attacker,defender){
 if(!this.animating||this.acceleration>=3)return;
+
+
+
+
+
+
 var moveAnim=BattleMoveAnims[moveid];
-if(!moveAnim.prepareAnim)return;
+if(!moveAnim||!moveAnim.prepareAnim)return;
 moveAnim.prepareAnim(this,[attacker.sprite,defender.sprite]);
 };_proto.
 updateGen=function updateGen(){var _this$battle$nearSide;
@@ -478,6 +535,7 @@ if(statustext){name+=' ('+statustext+')';}
 }
 return BattleLog.escapeHTML(name);
 };_proto.
+
 getTeamBarHTML=function getTeamBarHTML(side,isP1){var _s$fullTeam,_s$sidebarPokemon;
 var html='';
 var s=side;
@@ -485,29 +543,59 @@ var fullTeam=((_s$fullTeam=s.fullTeam)!=null&&_s$fullTeam.length?s.fullTeam:null
 (_s$sidebarPokemon=s.sidebarPokemon)!=null&&_s$sidebarPokemon.length?s.sidebarPokemon:null)||side.pokemon||[];
 var revealedSlots=new Set();
 for(var i=0;i<side.pokemon.length;i++){var _side$pokemon$i,_side$pokemon$i2;if((_side$pokemon$i=side.pokemon[i])!=null&&_side$pokemon$i.searchid||(_side$pokemon$i2=side.pokemon[i])!=null&&_side$pokemon$i2.fainted)revealedSlots.add(i);}
-for(var _i5=0;_i5<fullTeam.length;_i5++){var _side$pokemon$_i;
+for(var _i5=0;_i5<fullTeam.length;_i5++){var _side$pokemon$_i,_side$pokemon$_i2,_side$pokemon$_i3;
 var pokemon=fullTeam[_i5];
 if(!pokemon)continue;
 var revealed=revealedSlots.has(_i5);
 var status=pokemon.fainted?' fainted':pokemon.status?' status':'';
 var iconStyle=Dex.getPokemonIcon(pokemon);
 var opacityStyle=revealed?'':'opacity:0.35;';
-var knownItem=(_side$pokemon$_i=side.pokemon[_i5])==null?void 0:_side$pokemon$_i.item;
+var currentItem=(_side$pokemon$_i=side.pokemon[_i5])==null?void 0:_side$pokemon$_i.item;
+var heldItemKnown=!!currentItem&&currentItem!=='(exists)';
+
+
+
+var knownItem=heldItemKnown?currentItem:(_side$pokemon$_i2=side.pokemon[_i5])==null?void 0:_side$pokemon$_i2.prevItem;
 var itemIconHTML='';
-if(knownItem&&knownItem!=='(exists)'){itemIconHTML="<span class=\"itemicon\" data-teambar-item=\""+(isP1?'p1':'p2')+"-"+_i5+"\" style=\""+Dex.getItemIcon(knownItem,24/96)+"\"></span>";}else
-{itemIconHTML="<span class=\"itemicon itemicon-unknown\" data-teambar-item=\""+(isP1?'p1':'p2')+"-"+_i5+"\">?</span>";}
-html+="<span class=\"picon has-tooltip battleteambar-sprite"+status+"\" data-tooltip=\"teambar|"+side.n+"|"+_i5+"\" style=\""+iconStyle+";"+opacityStyle+"\">"+itemIconHTML+"</span>";}
+if(knownItem){
+var itemFadeStyle=heldItemKnown?'':'opacity:0.5;';
+itemIconHTML="<span class=\"itemicon\" data-teambar-item=\""+(isP1?'p1':'p2')+"-"+_i5+"\" style=\""+Dex.getItemIcon(knownItem,24/96)+itemFadeStyle+"\"></span>";
+}else{itemIconHTML="<span class=\"itemicon itemicon-unknown\" data-teambar-item=\""+(isP1?'p1':'p2')+"-"+_i5+"\">?</span>";}
+var knownTeraType=(_side$pokemon$_i3=side.pokemon[_i5])==null?void 0:_side$pokemon$_i3.teraType;
+var teraIconHTML='';
+if(knownTeraType){var _side$pokemon$_i4;
+var isCurrentlyTera=!!((_side$pokemon$_i4=side.pokemon[_i5])!=null&&_side$pokemon$_i4.terastallized);
+var teraFile=encodeURIComponent("Tera"+knownTeraType);
+var teraOpacityStyle=isCurrentlyTera?'':'opacity:0.5;';
+teraIconHTML="<span class=\"itemicon teraicon\" data-teambar-tera=\""+(isP1?'p1':'p2')+"-"+_i5+"\" style=\"background:transparent url("+Dex.resourcePrefix+"sprites/types/"+teraFile+".png) no-repeat center center;background-size:20px 20px;"+teraOpacityStyle+"\"></span>";
+}
+html+="<span class=\"picon has-tooltip battleteambar-sprite"+status+"\" data-tooltip=\"teambar|"+side.n+"|"+_i5+"\" style=\""+iconStyle+";"+opacityStyle+"\">"+itemIconHTML+teraIconHTML+"</span>";}
 return html;
 };_proto.
 getTeamBarPoolHTML=function getTeamBarPoolHTML(side,isP1){
 var pooled=side.teamsheetItems;
 var key=isP1?'p1':'p2';
-var html="<div class=\"battleteambar-pool battleteambar-pool-"+key+"\" style=\"display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(5,1fr);grid-auto-flow:column;gap:2px;\">";
+var itemSize=20;
+var hGap=14;
+var rowSizes=[2,3];
+var rowOverlap=6;
+var rowOffset=itemSize/2-8;
+var html="<div class=\"battleteambar-pool battleteambar-pool-"+key+"\" style=\"display:flex;flex-direction:column;\">";
 if(pooled!=null&&pooled.length){
-var order=this.getStablePoolOrder(key,pooled);for(var _i7=0;_i7<
-order.length;_i7++){var j=order[_i7];
-var item=pooled[j];
-html+="<span class=\"itemicon battleteambar-poolicon\" data-teambar-pool=\""+key+"-"+j+"\" style=\""+Dex.getItemIcon(item)+";width:48px;height:48px;\"></span>";
+var order=this.getStablePoolOrder(key,pooled);
+var icons=order.map(function(j){return pooled[j]?{j:j,item:pooled[j]}:null;}).filter(function(x){return x!==null;});
+var i=0,rowIndex=0;
+while(i<icons.length){
+var rowSize=rowSizes[rowIndex%rowSizes.length];
+var row=icons.slice(i,i+rowSize);
+var offset=rowIndex%2===1?rowOffset:0;
+html+="<div class=\"battleteambar-poolrow\" style=\"display:flex;gap:"+hGap+"px;margin-left:"+offset+"px;"+(rowIndex>0?"margin-top:-"+rowOverlap+"px;":'')+"\">";for(var _i7=0;_i7<
+row.length;_i7++){var _ref=row[_i7];var j=_ref.j;var item=_ref.item;
+html+="<span class=\"itemicon battleteambar-poolicon has-tooltip\" data-tooltip=\"itemcard|"+item+"\" data-teambar-pool=\""+key+"-"+j+"\" style=\""+Dex.getItemIcon(item,itemSize/96)+";width:"+itemSize+"px;height:"+itemSize+"px;\"></span>";
+}
+html+='</div>';
+i+=rowSize;
+rowIndex++;
 }
 }
 html+='</div>';
@@ -668,59 +756,80 @@ getStablePoolOrder=function getStablePoolOrder(key,pooled){
 var liveIndices=new Set(pooled.map(function(v,j){return v?j:-1;}).filter(function(j){return j>=0;}));
 var order=this.teamBarPoolOrder[key];
 if(!order){
-
-order=[].concat(liveIndices);
+order=Array.from(liveIndices);
 for(var _k=order.length-1;_k>0;_k--){
-var swapIdx=Math.floor(Math.random()*(_k+1));var _ref=
-[order[swapIdx],order[_k]];order[_k]=_ref[0];order[swapIdx]=_ref[1];
+var swapIdx=Math.floor(Math.random()*(_k+1));var _ref2=
+[order[swapIdx],order[_k]];order[_k]=_ref2[0];order[swapIdx]=_ref2[1];
 }
-}else{
-
-
-order=order.filter(function(j){return liveIndices.has(j);});
-}
+}else
+{order=order.filter(function(j){return liveIndices.has(j);});}
 this.teamBarPoolOrder[key]=order;
 return order;
+};_proto.
+getGameCenterHTML=function getGameCenterHTML(){
+var gameNumber=this.battle.gameNumber||1;
+var bestOf=this.battle.bestOf||1;
+var html="<div class=\"battleteambar-gamecenter\">";
+html+="<div class=\"battleteambar-gamecenter-game\">Game "+gameNumber+"</div>";
+html+="<div class=\"battleteambar-gamecenter-bestof\">Best of "+bestOf+"</div>";
+if(!this.battle.inTeamPreview){
+
+
+var formatWins=function(n){return n===0?'—':""+n;};
+var nearIsP1=this.battle.nearSide.sideid==='p1';
+var nearWins=nearIsP1?this.battle.p1wins:this.battle.p2wins;
+var farWins=nearIsP1?this.battle.p2wins:this.battle.p1wins;
+html+="<div class=\"battleteambar-gamecenter-alive\">"+formatWins(nearWins)+" | "+formatWins(farWins)+"</div>";
+}
+html+="</div>";
+return html;
 };_proto.
 updateTeamBar=function updateTeamBar(){var _this5=this;
 var p1Side=this.battle.nearSide;
 var p2Side=this.battle.farSide;
-
-
-var preRects=new Map();
-this.$battleteambar.find('[data-teambar-pool]').each(function(_,el){
-preRects.set(''+$(el).data('teambar-pool'),el.getBoundingClientRect());
-});for(var _i19=0,_ref3=
-
-
-
-
-[p1Side,p2Side];_i19<_ref3.length;_i19++){var side=_ref3[_i19];
+var sidesWithKeys=[[p1Side,'p1'],[p2Side,'p2']];
+var newlyAttributedKeys=[];for(var _i19=0;_i19<
+sidesWithKeys.length;_i19++){var _ref3=sidesWithKeys[_i19];var side=_ref3[0];var key=_ref3[1];
 var pooled=side.teamsheetItems;
 if(!(pooled!=null&&pooled.length))continue;
-for(var i=0;i<side.pokemon.length;i++){var _side$pokemon$i3,_side$pokemon$i4,_side$pokemon$i5;
+for(var i=0;i<side.pokemon.length;i++){var _side$pokemon$i3,_side$pokemon$i4,_side$pokemon$i5,_side$pokemon$i6;
 var revealed=((_side$pokemon$i3=side.pokemon[i])==null?void 0:_side$pokemon$i3.searchid)||((_side$pokemon$i4=side.pokemon[i])==null?void 0:_side$pokemon$i4.fainted);
-if(revealed&&(_side$pokemon$i5=side.pokemon[i])!=null&&_side$pokemon$i5.item)pooled[i]=null;
+
+
+
+
+
+
+var currentlyKnown=((_side$pokemon$i5=side.pokemon[i])==null?void 0:_side$pokemon$i5.item)||((_side$pokemon$i6=side.pokemon[i])==null?void 0:_side$pokemon$i6.prevItem);
+if(currentlyKnown&&pooled[i]){
+pooled[i]=null;
+if(revealed)newlyAttributedKeys.push(key+"-"+i);
 }
+}
+}
+var preRects=new Map();for(var _i21=0;_i21<
+newlyAttributedKeys.length;_i21++){var slotKey=newlyAttributedKeys[_i21];
+var el=this.$battleteambar.find("[data-teambar-pool=\""+slotKey+"\"]")[0];
+if(el)preRects.set(slotKey,el.getBoundingClientRect());
 }
 var p1HTML=this.getTeamBarHTML(p1Side,true);
 var p2HTML=this.getTeamBarHTML(p2Side,false);
 var p1PoolHTML=this.getTeamBarPoolHTML(p1Side,true);
 var p2PoolHTML=this.getTeamBarPoolHTML(p2Side,false);
 this.$battleteambar.html(
-"<div class=\"battleteambar-p1\">"+p1HTML+"</div>"+("<div class=\"battleteambar-pools\" style=\"display:flex;flex-direction:row;gap:6px;\">"+
+"<div class=\"battleteambar-p1\">"+p1HTML+"</div>"+("<div class=\"battleteambar-pools\" style=\"display:flex;flex-direction:row;gap: 74px;\">"+
 p1PoolHTML+p2PoolHTML+"</div>")+("<div class=\"battleteambar-p2\">"+
-p2HTML+"</div>")
+p2HTML+"</div>")+
+this.getGameCenterHTML()
 );
-
-
 preRects.forEach(function(fromRect,slotKey){
 var $target=_this5.$battleteambar.find("[data-teambar-item=\""+slotKey+"\"]");
 if(!$target.length)return;
 var toRect=$target[0].getBoundingClientRect();
 var $clone=$target.clone().css({
 position:'fixed',margin:0,zIndex:999,pointerEvents:'none',transition:'none',
-left:fromRect.left,top:fromRect.top,width:fromRect.width,height:fromRect.height
+left:fromRect.left,top:fromRect.top,width:fromRect.width,height:fromRect.height,
+backgroundSize:'100% 100%'
 }).appendTo('body');
 requestAnimationFrame(function(){
 $clone.css({
@@ -731,15 +840,14 @@ left:toRect.left,top:toRect.top,width:toRect.width,height:toRect.height
 setTimeout(function(){return $clone.remove();},450);
 });
 };_proto.
-updateStatbars=function updateStatbars(){for(var _i21=0,_this$battle$sides4=
-this.battle.sides;_i21<_this$battle$sides4.length;_i21++){var side=_this$battle$sides4[_i21];for(var _i23=0,_side$active2=side.active;_i23<_side$active2.length;_i23++){var active=_side$active2[_i23];if(active)active.sprite.updateStatbar(active);}}
-
+updateStatbars=function updateStatbars(){for(var _i23=0,_this$battle$sides4=
+this.battle.sides;_i23<_this$battle$sides4.length;_i23++){var side=_this$battle$sides4[_i23];for(var _i25=0,_side$active2=side.active;_i25<_side$active2.length;_i25++){var active=_side$active2[_i25];if(active)active.sprite.updateStatbar(active);}}
 this.updateTeamBar();
 };_proto.
 resetSides=function resetSides(skipEmpty){
 this.teamBarPoolOrder={p1:null,p2:null};
-if(!skipEmpty){for(var _i25=0,_this$$sprites2=this.$sprites;_i25<_this$$sprites2.length;_i25++){var $spritesContainer=_this$$sprites2[_i25];$spritesContainer.empty();}}for(var _i27=0,_this$battle$sides6=
-this.battle.sides;_i27<_this$battle$sides6.length;_i27++){var _side$missedPokemon;var side=_this$battle$sides6[_i27];
+if(!skipEmpty){for(var _i27=0,_this$$sprites2=this.$sprites;_i27<_this$$sprites2.length;_i27++){var $spritesContainer=_this$$sprites2[_i27];$spritesContainer.empty();}}for(var _i29=0,_this$battle$sides6=
+this.battle.sides;_i29<_this$battle$sides6.length;_i29++){var _side$missedPokemon;var side=_this$battle$sides6[_i29];
 side.z=side.isFar?200:0;
 (_side$missedPokemon=side.missedPokemon)==null||(_side$missedPokemon=_side$missedPokemon.sprite)==null||_side$missedPokemon.destroy();
 side.missedPokemon={sprite:new PokemonSprite(null,{x:side.leftof(this.battle.gameType==='freeforall'?-50:-100),y:side.y,z:side.z,opacity:0},this,side.isFar)};
@@ -875,8 +983,7 @@ weatherhtml=""+(weatherNameTable[this.battle.weather]||this.battle.weather);
 if(this.battle.weatherTimeLeft!==0){weatherhtml+=" <small>("+this.battle.weatherTimeLeft+" turn"+(this.battle.weatherTimeLeft===1?'':'s')+")</small>";}
 var nullifyWeather=this.battle.abilityActive(['Air Lock','Cloud Nine']);
 weatherhtml=""+(nullifyWeather?'<s>':'')+weatherhtml+(nullifyWeather?'</s>':'');
-}for(var _i29=0,_this$battle$pseudoWe2=
-this.battle.pseudoWeather;_i29<_this$battle$pseudoWe2.length;_i29++){var pseudoWeather=_this$battle$pseudoWe2[_i29];weatherhtml+=this.pseudoWeatherLeft(pseudoWeather);}
+}
 return weatherhtml;
 };_proto.
 sideConditionsLeft=function sideConditionsLeft(side,all){
@@ -890,18 +997,8 @@ this.$weather.animate({opacity:1.0},300).
 animate({opacity:isIntense?0.9:0.5},300);
 this.updateWeather();
 };_proto.
-updateWeather=function updateWeather(instant){var _this6=this;
-if(!this.animating)return;
-var isIntense=false;
-var weather=this.battle.weather;
-if(this.battle.abilityActive(['Air Lock','Cloud Nine'])){weather='';}
-var terrain=this.battle.terrain;
-var terrainTurns=this.battle.terrainTimeLeft;
-if(weather==='desolateland'||weather==='primordialsea'||weather==='deltastream'||weather==='eclipse'){isIntense=true;}
-var weatherhtml=this.weatherLeft();for(var _i31=0,_this$battle$sides8=
-this.battle.sides;_i31<_this$battle$sides8.length;_i31++){var side=_this$battle$sides8[_i31];weatherhtml+=this.sideConditionsLeft(side);}
-if(weatherhtml)weatherhtml="<br />"+weatherhtml;
-
+terrainLeft=function terrainLeft(){
+if(!this.battle.terrain)return"";
 var terrainNameTable={
 electricterrain:'Electric Terrain',
 grassyterrain:'Grassy Terrain',
@@ -909,27 +1006,130 @@ mistyterrain:'Misty Terrain',
 psychicterrain:'Psychic Terrain',
 toxicterrain:'Toxic Terrain'
 };
-var terrainhtml='';
-if(terrain){
-terrainhtml=""+(terrainNameTable[terrain]||terrain);
-if(terrainTurns){terrainhtml+=" <small>("+terrainTurns+" turn"+(terrainTurns===1?'':'s')+")</small>";}
+var terrainName=terrainNameTable[this.battle.terrain]||this.battle.terrain;
+if(this.battle.terrainBoosted&&this.battle.terrain==='psychicterrain'){terrainName='Boosted '+terrainName;}
+var buf="<br />"+terrainName;
+if(this.battle.terrainTimeLeft){buf+=" <small>("+this.battle.terrainTimeLeft+" turn"+(this.battle.terrainTimeLeft===1?'':'s')+")</small>";}
+return buf;
+};_proto.
+randomizePsychicWisps=function randomizePsychicWisps(){
+var $wisps=this.$psychicWisps.children('.wisp');
+var count=$wisps.length;
+$wisps.each(function(i,el){
+var size=14+Math.random()*14;
+var bandWidth=96/count;
+var left=i*bandWidth+Math.random()*bandWidth;
+var bottom=-20+Math.random()*120;
+var duration=5+Math.random()*2.5;
+var delay=Math.random()*4;
+$(el).css({width:size,height:size,left:left+'%',bottom:bottom,'animation-duration':duration+'s','animation-delay':delay+'s'});
+});
+};_proto.
+
+
+
+
+
+randomizeMistyWisps=function randomizeMistyWisps($targets){
+var $clouds=this.$mistyWisps.children('.cloud');
+var count=$clouds.length;
+($targets||$clouds).each(function(_j,el){
+var i=$clouds.index(el);
+var size=80+Math.random()*80;
+var bandWidth=96/count;
+var left=i*bandWidth+Math.random()*bandWidth;
+
+
+
+
+var bottom=Math.random()*280;
+var duration=7+Math.random()*4;
+var delay=Math.random()*5;
+var dx=-40+Math.random()*80;
+$(el).css({
+width:size,height:size,left:left+'%',bottom:bottom,
+'animation-duration':duration+'s','animation-delay':delay+'s',
+'--dx':dx+'px'
+});
+});
+};_proto.
+
+
+
+
+
+
+
+updateMistyParticleCount=function updateMistyParticleCount(){
+var timeLeft=this.battle.terrain==='mistyterrain'?this.battle.terrainTimeLeft:0;
+var desired=timeLeft>0?Math.max(1,Math.round(timeLeft*12/3)):0;
+var $clouds=this.$mistyWisps.children('.cloud');
+if(desired>$clouds.length){
+var $newClouds=$('<i class="cloud"></i>'.repeat(desired-$clouds.length));
+this.$mistyWisps.append($newClouds);
+this.randomizeMistyWisps($newClouds);
+$clouds=this.$mistyWisps.children('.cloud');
 }
-if(terrainhtml)terrainhtml="<br />"+terrainhtml;
+var poolSize=$clouds.length;
+var shown=new Set();
+for(var _k2=0;_k2<desired;_k2++)shown.add(Math.floor(_k2*poolSize/desired));
+$clouds.each(function(i,el){$(el).toggleClass('shown',shown.has(i));});
+};_proto.
+updateWeather=function updateWeather(instant){var _this6=this;
+if(!this.animating)return;
+var isIntense=false;
+var weather=this.battle.weather;
+if(this.battle.abilityActive(['Air Lock','Cloud Nine'])){weather='';}
 
 
 
 
-var repositionTerrain=function(){
-var weatherBottom=_this6.$weather.position().top+(_this6.$weather.outerHeight()||0);
-_this6.$terrain.css('top',weatherBottom);
+
+
+if(!weather){
+var visualPseudoWeatherIds=[
+'gravity','magicroom','trickroom','wonderroom','escaperoom','inverseroom','rageroom'];
+
+var activeVisual=this.battle.pseudoWeather.find(function(pw){return visualPseudoWeatherIds.includes(toID(pw[0]));});
+if(activeVisual)weather=toID(activeVisual[0]);
+}
+var terrain=this.battle.terrain;
+if(weather==='desolateland'||weather==='primordialsea'||weather==='deltastream'||weather==='eclipse'){isIntense=true;}
+
+
+
+var weatherhtml=this.weatherLeft();
+weatherhtml+=this.terrainLeft();for(var _i31=0,_this$battle$pseudoWe2=
+this.battle.pseudoWeather;_i31<_this$battle$pseudoWe2.length;_i31++){var pseudoWeather=_this$battle$pseudoWe2[_i31];weatherhtml+=this.pseudoWeatherLeft(pseudoWeather);}for(var _i33=0,_this$battle$sides8=
+this.battle.sides;_i33<_this$battle$sides8.length;_i33++){var side=_this$battle$sides8[_i33];weatherhtml+=this.sideConditionsLeft(side);}
+if(weatherhtml)weatherhtml="<br />"+weatherhtml;
+var showWisps=terrain==='psychicterrain'&&this.battle.terrainBoosted;
+var showWeakWisps=terrain==='psychicterrain'&&!this.battle.terrainBoosted;
+var wispsWereOff=!this.$psychicWisps.hasClass('active')&&!this.$psychicWisps.hasClass('weak');
+if((showWisps||showWeakWisps)&&wispsWereOff){this.randomizePsychicWisps();}
+this.$psychicWisps.toggleClass('active',showWisps);
+this.$psychicWisps.toggleClass('weak',showWeakWisps);
+var showMistyClouds=terrain==='mistyterrain';
+var mistyWereOff=!this.$mistyWisps.hasClass('active');
+if(showMistyClouds&&mistyWereOff){this.randomizeMistyWisps();}
+this.$mistyWisps.toggleClass('active',showMistyClouds);
+this.updateMistyParticleCount();
+var terrainClass=function(){return terrain?
+'weather terrainbox '+terrain+'weather'+(_this6.battle.terrainBoosted?' terrainboosted':''):
+'weather terrainbox';};
+var applyFreshTerrainClass=function(){var _this6$$terrain$;
+_this6.$terrain.css('transition','none');
+_this6.$terrain.attr('class',terrainClass());
+void((_this6$$terrain$=_this6.$terrain[0])==null?void 0:_this6$$terrain$.offsetHeight);
+_this6.$terrain.css('transition','');
 };
 if(instant){
 this.$weather.html('<em>'+weatherhtml+'</em>');
-this.$terrain.html('<em>'+terrainhtml+'</em>');
-repositionTerrain();
-if(this.curWeather===weather&&this.curTerrain===terrain)return;
-this.$terrain.attr('class',terrain?'weather terrainbox '+terrain+'weather':'weather terrainbox');
+if(this.curWeather===weather&&this.curTerrain===terrain&&this.curTerrainBoosted===this.battle.terrainBoosted)return;
+applyFreshTerrainClass();
+this.$terrain.css('opacity',terrain?0.5:0);
 this.curTerrain=terrain;
+this.curTerrainBoosted=this.battle.terrainBoosted;
 this.$weather.attr('class',weather?'weather weatherbox '+weather+'weather':'weather weatherbox');
 this.$weather.css('opacity',isIntense||!weather?0.9:0.5);
 this.curWeather=weather;
@@ -941,18 +1141,20 @@ this.curWeather?300:100,function(){
 _this6.$weather.html('<em>'+weatherhtml+'</em>');
 _this6.$weather.attr('class',weather?'weather weatherbox '+weather+'weather':'weather weatherbox');
 _this6.$weather.animate({opacity:isIntense||!weather?0.9:0.5},300);
-repositionTerrain();
 });
 this.curWeather=weather;
-}else{this.$weather.html('<em>'+weatherhtml+'</em>');repositionTerrain();}
-if(terrain!==this.curTerrain){this.$terrain.animate({top:360,opacity:0},this.curTerrain?400:1,function(){
-_this6.$terrain.attr('class',terrain?'weather terrainbox '+terrain+'weather':'weather terrainbox');
-_this6.$terrain.html('<em>'+terrainhtml+'</em>');
-var weatherBottom=_this6.$weather.position().top+(_this6.$weather.outerHeight()||0);
-_this6.$terrain.animate({top:weatherBottom,opacity:1},400);
+}else{this.$weather.html('<em>'+weatherhtml+'</em>');}
+if(terrain!==this.curTerrain){
+this.$terrain.animate({opacity:0},this.curTerrain?300:100,function(){
+applyFreshTerrainClass();
+_this6.$terrain.animate({opacity:terrain?0.5:0},300);
 });
 this.curTerrain=terrain;
-}else{repositionTerrain();}
+this.curTerrainBoosted=this.battle.terrainBoosted;
+}else if(this.battle.terrainBoosted!==this.curTerrainBoosted){
+this.$terrain.attr('class',terrainClass());
+this.curTerrainBoosted=this.battle.terrainBoosted;
+}
 };_proto.
 resetTurn=function resetTurn(){
 if(this.battle.turn<=0){
@@ -1030,6 +1232,29 @@ this.$spritesFront[spriteIndex].append(mist.$el);
 this.sideConditions[siden][id]=[mist];
 mist.anim({opacity:0.7,time:instant?0:400}).anim({opacity:0.3,time:instant?0:300});
 break;
+case'magicdust':
+case'silverdust':{
+
+
+
+
+
+var bodyWisps=buildDustWisps(18,'dustwisp-body',97,128,16,26,4,6.5,1.6);
+
+
+var concentrationWisps=buildDustWisps(id==='magicdust'?30:20,'',16,30,14,24,2.6,3.8);
+
+
+
+
+var glints=buildDustGlints(id==='silverdust'?17:11);
+var rawHTML="<div class=\"sidecondition-dust sidecondition-"+id+"\" style=\"display:none;position:absolute\">"+bodyWisps+concentrationWisps+glints+"</div>";
+var dust=new Sprite({rawHTML:rawHTML,w:220,h:130},{display:'block',x:x,y:y,z:side.behind(-30),xscale:1,yscale:1,opacity:0.01},this);
+this.$spritesFront[spriteIndex].append(dust.$el);
+this.sideConditions[siden][id]=[dust];
+dust.anim({opacity:1,time:instant?0:400});
+break;
+}
 case'stealthrock':{
 var settlePos=[
 {x:x+side.leftof(-90),y:y-5,scale:0.22},
@@ -1142,8 +1367,8 @@ removeSideCondition=function removeSideCondition(siden,id,instant){
 if(!this.animating)return;
 if(this.sideConditions[siden][id]){
 var sprites=this.sideConditions[siden][id];
-if(instant){for(var _i33=0;_i33<
-sprites.length;_i33++){var sprite=sprites[_i33];sprite.destroy();}
+if(instant){for(var _i35=0;_i35<
+sprites.length;_i35++){var sprite=sprites[_i35];sprite.destroy();}
 delete this.sideConditions[siden][id];
 return;
 }
@@ -1174,8 +1399,17 @@ spriteToDestroy.$el.css('opacity',0.075);
 }
 delete this.sideConditions[siden][id];
 return;
-}for(var _i35=0;_i35<
-sprites.length;_i35++){var _sprite2=sprites[_i35];_sprite2.destroy();}
+}
+if(id==='magicdust'||id==='silverdust'){for(var _i37=0;_i37<
+
+
+
+sprites.length;_i37++){var _sprite2=sprites[_i37];_sprite2.anim({opacity:0,time:500});}
+setTimeout(function(){for(var _i39=0;_i39<sprites.length;_i39++){var _sprite3=sprites[_i39];_sprite3.destroy();}},500);
+delete this.sideConditions[siden][id];
+return;
+}for(var _i41=0;_i41<
+sprites.length;_i41++){var _sprite4=sprites[_i41];_sprite4.destroy();}
 delete this.sideConditions[siden][id];
 }
 };_proto.
@@ -1248,6 +1482,7 @@ animDragOut=function animDragOut(pokemon){return pokemon.sprite.animDragOut(poke
 resetStatbar=function resetStatbar(pokemon,startHidden){return pokemon.sprite.resetStatbar(pokemon,startHidden);};_proto.
 updateStatbar=function updateStatbar(pokemon,updatePrevhp,updateHp){return pokemon.sprite.updateStatbar(pokemon,updatePrevhp,updateHp);};_proto.
 updateStatbarIfExists=function updateStatbarIfExists(pokemon,updatePrevhp,updateHp){return pokemon.sprite.updateStatbarIfExists(pokemon,updatePrevhp,updateHp);};_proto.
+updateHeightScale=function updateHeightScale(pokemon){return pokemon.sprite.updateHeightScale(pokemon);};_proto.
 animTransform=function animTransform(pokemon,useSpeciesAnim,isPermanent){return pokemon.sprite.animTransform(pokemon,useSpeciesAnim,isPermanent);};_proto.
 clearEffects=function clearEffects(pokemon){return pokemon.sprite.clearEffects();};_proto.
 removeTransform=function removeTransform(pokemon){return pokemon.sprite.removeTransform();};_proto.
@@ -1581,8 +1816,31 @@ PokemonSprite=function(_Sprite2){
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function PokemonSprite(spriteData,pos,scene,isFrontSprite){var _this8;
-_this8=_Sprite2.call(this,spriteData,pos,scene)||this;_this8.forme='';_this8.cryurl=undefined;_this8.subsp=null;_this8.$sub=null;_this8.isSubActive=false;_this8.$statbar=null;_this8.isFrontSprite=void 0;_this8.isMissedPokemon=false;_this8.oldsp=null;_this8.statbarLeft=0;_this8.statbarTop=0;_this8.left=0;_this8.top=0;_this8.effects={};
+_this8=_Sprite2.call(this,spriteData,pos,scene)||this;_this8.forme='';_this8.cryurl=undefined;_this8.subsp=null;_this8.$sub=null;_this8.isSubActive=false;_this8.heightScale=1;_this8.$statbar=null;_this8.isFrontSprite=void 0;_this8.isMissedPokemon=false;_this8.oldsp=null;_this8.statbarLeft=0;_this8.statbarTop=0;_this8.left=0;_this8.top=0;_this8.effects={};
 _this8.cryurl=_this8.sp.cryurl;
 _this8.isFrontSprite=isFrontSprite;return _this8;
 }_inheritsLoose(PokemonSprite,_Sprite2);var _proto3=PokemonSprite.prototype;_proto3.
@@ -1601,7 +1859,7 @@ if(this.$sub)this.$sub.delay(time);
 return this;
 };_proto3.
 anim=function anim(end,transition){
-end=Object.assign({x:this.x,y:this.y,z:this.z,scale:1,opacity:1,time:500},end);
+end=Object.assign({x:this.x,y:this.y,z:this.z,scale:this.heightScale,opacity:1,time:500},end);
 var _ref4=this.isSubActive?[this.$sub,this.subsp]:[this.$el,this.sp],$el=_ref4[0],sp=_ref4[1];
 $el.animate(this.scene.posT(end,sp,transition,this),end.time);
 return this;
@@ -1621,10 +1879,12 @@ var $el=this.isSubActive?this.$sub:this.$el;
 $el.attr('src',sp.url);
 $el.css(this.scene.pos({x:this.x,y:this.y,z:this.isSubActive?this.behind(30):this.z,opacity:this.$sub?0.3:1},sp));
 };_proto3.
-animSub=function animSub(instant,noAnim){
+
+
+animSub=function animSub(instant,noAnim,cloneSpecies){
 if(!this.scene.animating)return;
 if(this.$sub)return;
-var subsp=Dex.getSpriteData('substitute',this.isFrontSprite,{gen:this.scene.gen,mod:this.scene.mod});
+var subsp=Dex.getSpriteData(cloneSpecies||'substitute',this.isFrontSprite,{gen:this.scene.gen,mod:this.scene.mod});
 this.subsp=subsp;
 this.$sub=$('<img src="'+subsp.url+'" style="display:block;opacity:0;position:absolute"'+(subsp.pixelated?' class="pixelated"':'')+' />');
 this.scene.$spritesFront[+this.isFrontSprite].append(this.$sub);
@@ -1661,8 +1921,8 @@ if(!this.scene.animating)return false;
 if(!this.isSubActive)return false;
 this.isSubActive=false;
 this.anim({time:300});
-this.$sub.animate(this.scene.pos({x:this.leftof(-50),y:this.y,z:this.z,opacity:0.5},this.subsp),300);for(var _i37=0,_this$scene$battle$si2=
-this.scene.battle.sides;_i37<_this$scene$battle$si2.length;_i37++){var side=_this$scene$battle$si2[_i37];for(var _i39=0,_side$active4=side.active;_i39<_side$active4.length;_i39++){var active=_side$active4[_i39];if(active&&active.sprite!==this){active.sprite.delay(300);}}}
+this.$sub.animate(this.scene.pos({x:this.leftof(-50),y:this.y,z:this.z,opacity:0.5},this.subsp),300);for(var _i43=0,_this$scene$battle$si2=
+this.scene.battle.sides;_i43<_this$scene$battle$si2.length;_i43++){var side=_this$scene$battle$si2[_i43];for(var _i45=0,_side$active4=side.active;_i45<_side$active4.length;_i45++){var active=_side$active4[_i45];if(active&&active.sprite!==this){active.sprite.delay(300);}}}
 this.scene.wait(300);
 this.scene.waitFor(this.$el);
 return true;
@@ -1689,7 +1949,7 @@ $sub.animate({opacity:0},function(){$sub.remove();});
 }
 this.$sub=null;
 };_proto3.
-reset=function reset(pokemon){
+reset=function reset(pokemon){var _pokemon$holdDownTarg;
 this.clearEffects();
 if(pokemon.volatiles.formechange||pokemon.volatiles.terastallize){
 if(!this.oldsp)this.oldsp=this.sp;
@@ -1719,6 +1979,16 @@ return;
 }
 if(this.$el)this.scene.$sprites[+this.isFrontSprite].append(this.$el);
 this.recalculatePos(pokemon.slot);
+
+
+
+
+
+if((_pokemon$holdDownTarg=pokemon.holdDownTarget)!=null&&_pokemon$holdDownTarg.sprite&&pokemon.volatiles['holddown']){
+this.x=pokemon.holdDownTarget.sprite.x;
+this.y=pokemon.holdDownTarget.sprite.y;
+this.z=pokemon.holdDownTarget.sprite.behind(-30);
+}
 this.resetStatbar(pokemon);
 this.$el.css(this.scene.pos({display:'block',x:this.x,y:this.y,z:this.z},this.sp));
 for(var id in pokemon.volatiles)this.addEffect(id,true);
@@ -1731,12 +2001,29 @@ if(this.$sub){
 this.isSubActive=true;
 this.$el.stop(true,false);
 this.$sub.stop(true,false);
-this.$el.css(this.scene.pos({x:this.x,y:this.y,z:this.behind(30),opacity:0.3},this.sp));
+this.$el.css(this.scene.pos({x:this.x,y:this.y,z:this.behind(30),opacity:0.3,scale:this.heightScale},this.sp));
 this.$sub.css(this.scene.pos({x:this.x,y:this.y,z:this.z},this.subsp));
 }else{
 this.$el.stop(true,false);
-this.$el.css(this.scene.pos({x:this.x,y:this.y,z:this.z},this.sp));
+this.$el.css(this.scene.pos({x:this.x,y:this.y,z:this.z,scale:this.heightScale},this.sp));
 }
+};_proto3.
+
+
+
+
+updateHeightScale=function updateHeightScale(pokemon){
+var baseHeightm=pokemon.getSpecies().heightm||0;
+var currentHeightm=pokemon.currentHeightm;
+var newScale=baseHeightm&&currentHeightm?currentHeightm/baseHeightm:1;
+if(newScale===this.heightScale)return;
+this.heightScale=newScale;
+if(!this.scene.animating)return;
+
+
+var end={x:this.x,y:this.y,z:this.z,scale:newScale,opacity:1,time:400};
+var _ref5=this.isSubActive?[this.$sub,this.subsp]:[this.$el,this.sp],$el=_ref5[0],sp=_ref5[1];
+$el.animate(this.scene.posT(end,sp,undefined,this),{duration:end.time,queue:false});
 };_proto3.
 recalculatePos=function recalculatePos(slot){
 var moreActive=this.scene.activeCount-1;
@@ -1965,7 +2252,7 @@ this.scene.updateSidebars();
 if(isPermanent){this.resetStatbar(pokemon);}else
 {this.updateStatbar(pokemon);}
 };_proto3.
-pokeEffect=function pokeEffect(id){if(id==='protect'||id==='magiccoat'||id==='guard'){this.effects[id][0].anim({scale:1.2,opacity:1,time:100}).anim({opacity:0.4,time:300});}};_proto3.
+pokeEffect=function pokeEffect(id){if(id==='protect'||id==='magiccoat'||id==='guard'||id==='mirrorshield'){this.effects[id][0].anim({scale:1.2,opacity:1,time:100}).anim({opacity:0.4,time:300});}};_proto3.
 addEffect=function addEffect(id,instant){
 if(id in this.effects){
 this.pokeEffect(id);
@@ -1984,19 +2271,44 @@ this.scene.$spritesFront[spriten].append(leechseed1.$el);
 this.scene.$spritesFront[spriten].append(leechseed2.$el);
 this.scene.$spritesFront[spriten].append(leechseed3.$el);
 this.effects['leechseed']=[leechseed1,leechseed2,leechseed3];
-}else if(id==='protect'||id==='magiccoat'||id==='guard'){
-var protectEffect=id==='guard'?BattleEffects.guard:BattleEffects.protect;
+}else if(id==='protect'||id==='magiccoat'||id==='guard'||id==='guardlv2'||id==='mirrorshield'){
+var protectEffect=id==='guard'||id==='guardlv2'?BattleEffects.guard:id==='mirrorshield'?BattleEffects.mirrorshield:BattleEffects.protect;
 var protect=new Sprite(protectEffect,{display:'block',x:this.x,y:this.y,z:this.behind(-15),xscale:1,yscale:0,opacity:0.1},this.scene);
 this.scene.$spritesFront[spriten].append(protect.$el);
 this.effects[id]=[protect];
 protect.anim({opacity:0.9,time:instant?0:400}).anim({opacity:0.4,time:instant?0:300});
+}else if(id==='skyattack'){
+
+
+
+
+
+
+var concentrationWisps=buildDustWisps(14,'',10,16,8,14,2.2,3.2);
+var glints=buildDustGlints(7,10,80);
+var rawHTML="<div class=\"pokemoneffect-skyattack\" style=\"display:none;position:absolute\">"+concentrationWisps+glints+"</div>";
+var skyattack=new Sprite({rawHTML:rawHTML,w:96,h:96},{display:'block',x:this.x,y:this.y,z:this.z,xscale:1,yscale:1,opacity:0.01},this.scene);
+this.scene.$spritesFront[spriten].append(skyattack.$el);
+this.effects[id]=[skyattack];
+skyattack.anim({opacity:1,time:instant?0:400});
 }
 };_proto3.
 removeEffect=function removeEffect(id,instant){
 if(id==='formechange')this.removeTransform();
 if(id==='substitute')this.animSubFade(instant);
-if(this.effects[id]){for(var _i41=0,_this$effects$id2=
-this.effects[id];_i41<_this$effects$id2.length;_i41++){var sprite=_this$effects$id2[_i41];sprite.destroy();}
+if(id==='skyattack'&&this.effects[id]&&!instant){
+
+
+
+
+var sprites=this.effects[id];for(var _i47=0;_i47<
+sprites.length;_i47++){var sprite=sprites[_i47];sprite.anim({opacity:0,time:400});}
+setTimeout(function(){for(var _i49=0;_i49<sprites.length;_i49++){var _sprite5=sprites[_i49];_sprite5.destroy();}},400);
+delete this.effects[id];
+return;
+}
+if(this.effects[id]){for(var _i51=0,_this$effects$id2=
+this.effects[id];_i51<_this$effects$id2.length;_i51++){var _sprite6=_this$effects$id2[_i51];_sprite6.destroy();}
 delete this.effects[id];
 }
 };_proto3.
@@ -2096,8 +2408,8 @@ pokemon.status+"\" /> ";
 }
 if(pokemon.terastallized){status+="<img src=\""+Dex.resourcePrefix+"sprites/types/"+encodeURIComponent(pokemon.terastallized)+".png\" alt=\""+pokemon.terastallized+"\" class=\"pixelated\" /> ";}else
 if(pokemon.volatiles.typechange&&pokemon.volatiles.typechange[1]){
-var types=pokemon.volatiles.typechange[1].split('/');for(var _i43=0;_i43<
-types.length;_i43++){var type=types[_i43];status+='<img src="'+Dex.resourcePrefix+'sprites/types/'+encodeURIComponent(type)+'.png" alt="'+type+'" class="pixelated" /> ';}
+var types=pokemon.volatiles.typechange[1].split('/');for(var _i53=0;_i53<
+types.length;_i53++){var type=types[_i53];status+='<img src="'+Dex.resourcePrefix+'sprites/types/'+encodeURIComponent(type)+'.png" alt="'+type+'" class="pixelated" /> ';}
 }
 if(pokemon.volatiles.typeadd){
 var _type2=pokemon.volatiles.typeadd[1];
@@ -2108,11 +2420,11 @@ for(var i in pokemon.volatiles){
 if(i==='needles'&&pokemon.volatiles[i][2]){status+="<span class=\"bad\">Needles&nbsp;["+pokemon.volatiles[i][2]+"]</span> ";}else
 {status+=PokemonSprite.getEffectTag(i);}
 }
-for(var _i44 in pokemon.turnstatuses){
-if(_i44==='roost'&&!pokemon.getTypeList().includes('Flying'))continue;
-status+=PokemonSprite.getEffectTag(_i44);
+for(var _i54 in pokemon.turnstatuses){
+if(_i54==='roost'&&!pokemon.getTypeList().includes('Flying'))continue;
+status+=PokemonSprite.getEffectTag(_i54);
 }
-for(var _i45 in pokemon.movestatuses){status+=PokemonSprite.getEffectTag(_i45);}
+for(var _i55 in pokemon.movestatuses){status+=PokemonSprite.getEffectTag(_i55);}
 var statusbar=this.$statbar.find('.status');
 statusbar.html(status);
 };PokemonSprite.
@@ -2147,7 +2459,7 @@ $hptext.html(pokemon.hpWidth(100)+"%");
 $hptext.show();
 $hptextborder.show();
 }
-};return PokemonSprite;}(Sprite);PokemonSprite.statusTable={formechange:null,typechange:null,typeadd:null,trapped:null,throatchop:['Throat Chop','bad'],confusion:['Confused','bad'],healblock:['Heal Block','bad'],flashfire:['Flash Fire','good'],imprison:['Imprisoning foe','good'],autotomize:['Lightened','neutral'],miracleeye:['Miracle Eye','bad'],foresight:['Foresight','bad'],telekinesis:['Telekinesis','neutral'],transform:['Transformed','neutral'],powertrick:['Power Trick','neutral'],curse:['Curse','bad'],nightmare:['Nightmare','bad'],attract:['Infatuation','bad'],torment:['Torment','bad'],taunt:['Taunt','bad'],disable:['Disable','bad'],embargo:['Embargo','bad'],ingrain:['Ingrain','good'],aquaring:['Aqua Ring','good'],stockpile1:['Stockpile','good'],stockpile2:['Stockpile&times;2','good'],stockpile3:['Stockpile&times;3','good'],perish0:['Perish now','bad'],perish1:['Perish next turn','bad'],perish2:['Perish in 2','bad'],perish3:['Perish in 3','bad'],airballoon:['Balloon','good'],leechseed:['Leech Seed','bad'],encore:['Encore','bad'],mustrecharge:['Must recharge','bad'],bide:['Bide','good'],magnetrise:['Magnet Rise','good'],smackdown:['Smack Down','bad'],focusenergy:['Critical Hit Boost','good'],dragoncheer:['Critical Hit Boost','good'],slowstart:['Slow Start','bad'],protosynthesisatk:['Protosynthesis: Atk','good'],protosynthesisdef:['Protosynthesis: Def','good'],protosynthesisspa:['Protosynthesis: SpA','good'],protosynthesisspd:['Protosynthesis: SpD','good'],protosynthesisspe:['Protosynthesis: Spe','good'],quarkdriveatk:['Quark Drive: Atk','good'],quarkdrivedef:['Quark Drive: Def','good'],quarkdrivespa:['Quark Drive: SpA','good'],quarkdrivespd:['Quark Drive: SpD','good'],quarkdrivespe:['Quark Drive: Spe','good'],fallen1:['Fallen: 1','good'],fallen2:['Fallen: 2','good'],fallen3:['Fallen: 3','good'],fallen4:['Fallen: 4','good'],fallen5:['Fallen: 5','good'],noretreat:['No Retreat','bad'],octolock:['Octolock','bad'],tarshot:['Tar Shot','bad'],saltcure:['Salt Cure','bad'],syrupbomb:['Syrupy','bad'],doomdesire:null,futuresight:null,mimic:['Mimic','good'],watersport:['Water Sport','good'],mudsport:['Mud Sport','good'],substitute:null,uproar:['Uproar','neutral'],rage:['Rage','neutral'],roost:['Landed','neutral'],protect:['Protect','good'],guard:['Guard','good'],guardlv2:['GuardLv2','good'],quickguard:['Quick Guard','good'],wideguard:['Wide Guard','good'],craftyshield:['Crafty Shield','good'],matblock:['Mat Block','good'],maxguard:['Max Guard','good'],helpinghand:['Helping Hand','good'],magiccoat:['Magic Coat','good'],destinybond:['Destiny Bond','good'],snatch:['Snatch','good'],grudge:['Grudge','good'],charge:['Charge','good'],endure:['Endure','good'],focuspunch:['Focusing','neutral'],shelltrap:['Trap set','neutral'],powder:['Powder','bad'],electrify:['Electrify','bad'],glaiverush:['Glaive Rush','bad'],ragepowder:['Rage Powder','good'],followme:['Follow Me','good'],instruct:['Instruct','neutral'],beakblast:['Beak Blast','neutral'],laserfocus:['Laser Focus','good'],spotlight:['Spotlight','neutral'],itemremoved:null,bind:['Bind','bad'],clamp:['Clamp','bad'],firespin:['Fire Spin','bad'],infestation:['Infestation','bad'],magmastorm:['Magma Storm','bad'],sandtomb:['Sand Tomb','bad'],snaptrap:['Snap Trap','bad'],thundercage:['Thunder Cage','bad'],whirlpool:['Whirlpool','bad'],wrap:['Wrap','bad'],mist:['Mist','good'],lightscreen:['Light Screen','good'],reflect:['Reflect','good'],defeathered:['Defeathered','bad'],needles:['Needles','bad'],spent:['Spent','bad'],tripped:['Tripped','bad']};
+};return PokemonSprite;}(Sprite);PokemonSprite.statusTable={formechange:null,typechange:null,typeadd:null,trapped:null,throatchop:['Throat Chop','bad'],confusion:['Confused','bad'],healblock:['Heal Block','bad'],flashfire:['Flash Fire','good'],imprison:['Imprisoning foe','good'],autotomize:['Lightened','neutral'],miracleeye:['Miracle Eye','bad'],foresight:['Foresight','bad'],discombobulate:['Discombobulate','neutral'],transform:['Transformed','neutral'],powertrick:['Power Trick','neutral'],curse:['Curse','bad'],nightmare:['Nightmare','bad'],attract:['Infatuation','bad'],torment:['Torment','bad'],taunt:['Taunt','bad'],disable:['Disable','bad'],embargo:['Embargo','bad'],ingrain:['Ingrain','good'],aquaring:['Aqua Ring','good'],stockpile1:['Stockpile','good'],stockpile2:['Stockpile&times;2','good'],stockpile3:['Stockpile&times;3','good'],stockpile4:['Stockpile&times;4','good'],stockpile5:['Stockpile&times;5','good'],stockpile6:['Stockpile&times;6','good'],perish0:['Perish now','bad'],perish1:['Perish next turn','bad'],perish2:['Perish in 2','bad'],perish3:['Perish in 3','bad'],airballoon:['Balloon','good'],leechseed:['Leech Seed','bad'],encore:['Encore','bad'],mustrecharge:['Must recharge','bad'],bide:['Bide','good'],magnetrise:['Magnet Rise','good'],smackdown:['Smack Down','bad'],focusenergy:['Critical Hit Boost','good'],dragoncheer:['Dragon Cheer','good'],slowstart:['Slow Start','bad'],protosynthesisatk:['Protosynthesis: Atk','good'],protosynthesisdef:['Protosynthesis: Def','good'],protosynthesisspa:['Protosynthesis: SpA','good'],protosynthesisspd:['Protosynthesis: SpD','good'],protosynthesisspe:['Protosynthesis: Spe','good'],quarkdriveatk:['Quark Drive: Atk','good'],quarkdrivedef:['Quark Drive: Def','good'],quarkdrivespa:['Quark Drive: SpA','good'],quarkdrivespd:['Quark Drive: SpD','good'],quarkdrivespe:['Quark Drive: Spe','good'],fallen1:['Fallen: 1','good'],fallen2:['Fallen: 2','good'],fallen3:['Fallen: 3','good'],fallen4:['Fallen: 4','good'],fallen5:['Fallen: 5','good'],noretreat:['No Retreat','bad'],octolock:['Octolock','bad'],tarshot:['Tar Shot','bad'],saltcure:['Salt Cure','bad'],syrupbomb:['Syrupy','bad'],doomdesire:null,futuresight:null,mimic:['Mimic','good'],watersport:['Water Sport','good'],mudsport:['Mud Sport','good'],substitute:null,allured:['Allured','bad'],uproar:null,rage:['Rage','neutral'],roost:['Landed','neutral'],protect:['Protect','good'],guard:['Guard','good'],guardlv2:['GuardLv2','good'],mirrorshield:['Mirror Shield','good'],quickguard:['Quick Guard','good'],wideguard:['Wide Guard','good'],craftyshield:['Crafty Shield','good'],matblock:['Mat Block','good'],maxguard:['Max Guard','good'],helpinghand:['Helping Hand','good'],magiccoat:['Magic Coat','good'],destinybond:['Destiny Bond','good'],snatch:['Snatch','good'],grudge:['Grudge','good'],charge:['Charge','good'],endure:['Endure','good'],focuspunch:['Focusing','neutral'],shelltrap:['Trap set','neutral'],powder:['Powder','bad'],electrify:['Electrify','bad'],glaiverush:['Glaive Rush','bad'],ragepowder:['Rage Powder','good'],followme:['Follow Me','good'],instruct:['Instruct','neutral'],beakblast:['Beak Blast','neutral'],laserfocus:['Laser Focus','good'],spotlight:['Spotlight','neutral'],itemremoved:null,bind:['Bind','bad'],clamp:['Clamp','bad'],firespin:['Fire Spin','bad'],infestation:['Infestation','bad'],magmastorm:['Magma Storm','bad'],sandtomb:['Sand Tomb','bad'],snaptrap:['Snap Trap','bad'],thundercage:['Thunder Cage','bad'],whirlpool:['Whirlpool','bad'],wrap:['Wrap','bad'],mist:['Mist','good'],lightscreen:['Light Screen','good'],reflect:['Reflect','good'],burrow:['Burrowed','good'],defeathered:['Defeathered','bad'],disperse:['Dispersed','good'],fairylockfree:['Freed','good'],harden:['Hardened','good'],leap:['Sky High','good'],needles:['Needles','bad'],shelter:['Shelter','good'],spent:['Spent','bad'],tripped:['Tripped','bad'],skyattack:['Sky Attack','good'],windswept:['Windswept','good']};
 
 
 
@@ -2236,11 +2548,15 @@ hitmark:{url:'hitmarker.png',w:100,h:100},
 protect:{rawHTML:'<div class="turnstatus-protect" style="display:none;position:absolute" />',w:100,h:70},
 guard:{rawHTML:'<div class="turnstatus-guard" style="display:none;position:absolute" />',w:100,h:70},
 guardlv2:{rawHTML:'<div class="turnstatus-guard" style="display:none;position:absolute" />',w:100,h:70},
+mirrorshield:{rawHTML:'<div class="turnstatus-mirrorshield" style="display:none;position:absolute" />',w:100,h:70},
 auroraveil:{rawHTML:'<div class="sidecondition-auroraveil" style="display:none;position:absolute" />',w:100,h:50},
 reflect:{rawHTML:'<div class="sidecondition-reflect" style="display:none;position:absolute" />',w:100,h:50},
 safeguard:{rawHTML:'<div class="sidecondition-safeguard" style="display:none;position:absolute" />',w:100,h:50},
 lightscreen:{rawHTML:'<div class="sidecondition-lightscreen" style="display:none;position:absolute" />',w:100,h:50},
 mist:{rawHTML:'<div class="sidecondition-mist" style="display:none;position:absolute" />',w:100,h:50}
+
+
+
 };
 (function(){
 if(!window.Dex||!Dex.resourcePrefix)return;
@@ -2249,6 +2565,7 @@ if(!BattleEffects[id].url)continue;
 BattleEffects[id].url=Dex.fxPrefix+BattleEffects[id].url;
 }
 })();
+
 var BattleBackdropsThree=[
 'bg-gen3.png',
 'bg-gen3-cave.png',
@@ -2305,21 +2622,21 @@ var BattleBackdrops=[
 
 var BattleOtherAnims={
 hitmark:{
-anim:function(scene,_ref5){var attacker=_ref5[0];
+anim:function(scene,_ref6){var attacker=_ref6[0];
 scene.showEffect('hitmark',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:0.5,opacity:1},
 {opacity:0.5,time:250},'linear','fade');
 }
 },
 attack:{
-anim:function(scene,_ref6){var attacker=_ref6[0],defender=_ref6[1];
+anim:function(scene,_ref7){var attacker=_ref7[0],defender=_ref7[1];
 scene.showEffect('wisp',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:0.1,opacity:1},
 {x:defender.x,y:defender.y,z:defender.behind(40),scale:1,opacity:0.5},'linear');
 }
 },
 contactattack:{
-anim:function(scene,_ref7){var attacker=_ref7[0],defender=_ref7[1];
+anim:function(scene,_ref8){var attacker=_ref8[0],defender=_ref8[1];
 attacker.anim({x:defender.x,y:defender.y+80,z:defender.behind(-30),time:400},'ballistic');
 attacker.anim({x:defender.x,y:defender.y+5,z:defender.z,time:100});
 attacker.anim({time:500},'ballistic2Back');
@@ -2330,7 +2647,7 @@ scene.wait(500);
 }
 },
 xattack:{
-anim:function(scene,_ref8){var attacker=_ref8[0],defender=_ref8[1];
+anim:function(scene,_ref9){var attacker=_ref9[0],defender=_ref9[1];
 scene.showEffect('wisp',
 {x:defender.x,y:defender.y,z:defender.z,scale:0,opacity:1,time:400},
 {x:defender.leftof(-20),y:defender.y,z:defender.behind(20),scale:3,opacity:0,time:700},'linear');
@@ -2349,7 +2666,7 @@ attacker.anim({time:500},'ballistic2Back');
 }
 },
 slashattack:{
-anim:function(scene,_ref9){var attacker=_ref9[0],defender=_ref9[1];
+anim:function(scene,_ref10){var attacker=_ref10[0],defender=_ref10[1];
 attacker.anim({x:defender.x,y:defender.y+80,z:defender.behind(-30),time:400},'ballistic');
 attacker.anim({x:defender.x,y:defender.y+5,z:defender.z,time:100});
 attacker.anim({time:500},'ballistic2Back');
@@ -2360,7 +2677,7 @@ scene.showEffect('rightslash',{x:defender.x,y:defender.y,z:defender.z,scale:1,op
 }
 },
 clawattack:{
-anim:function(scene,_ref10){var attacker=_ref10[0],defender=_ref10[1];
+anim:function(scene,_ref11){var attacker=_ref11[0],defender=_ref11[1];
 attacker.anim({x:defender.leftof(-30),y:defender.y+80,z:defender.behind(-30),time:400},'ballistic');
 attacker.anim({x:defender.leftof(30),y:defender.y+5,z:defender.z,time:100});
 attacker.anim({x:defender.leftof(30),y:defender.y+80,z:defender.behind(-30),time:200},'ballisticUp');
@@ -2390,7 +2707,7 @@ scene.showEffect('rightclaw',
 }
 },
 punchattack:{
-anim:function(scene,_ref11){var attacker=_ref11[0],defender=_ref11[1];
+anim:function(scene,_ref12){var attacker=_ref12[0],defender=_ref12[1];
 scene.showEffect('wisp',
 {x:defender.x,y:defender.y,z:defender.z,scale:0,opacity:1,time:400},
 {x:defender.leftof(-20),y:defender.y,z:defender.behind(20),scale:3,opacity:0,time:700},
@@ -2412,7 +2729,7 @@ defender.anim({time:300},'swing');
 }
 },
 bite:{
-anim:function(scene,_ref12){var attacker=_ref12[0],defender=_ref12[1];
+anim:function(scene,_ref13){var attacker=_ref13[0],defender=_ref13[1];
 scene.showEffect('topbite',
 {x:defender.x,y:defender.y+50,z:defender.z,scale:0.5,opacity:0,time:370},
 {x:defender.x,y:defender.y+10,z:defender.z,scale:0.5,opacity:1,time:500},
@@ -2424,7 +2741,7 @@ scene.showEffect('bottombite',
 }
 },
 kick:{
-anim:function(scene,_ref13){var attacker=_ref13[0],defender=_ref13[1];
+anim:function(scene,_ref14){var attacker=_ref14[0],defender=_ref14[1];
 scene.showEffect('foot',
 {x:defender.x,y:defender.y,z:defender.z,scale:1,opacity:1,time:400},
 {x:defender.x,y:defender.y-20,z:defender.behind(15),scale:2,opacity:0,time:800},
@@ -2432,7 +2749,7 @@ scene.showEffect('foot',
 }
 },
 fastattack:{
-anim:function(scene,_ref14){var attacker=_ref14[0],defender=_ref14[1];
+anim:function(scene,_ref15){var attacker=_ref15[0],defender=_ref15[1];
 scene.showEffect('wisp',
 {x:defender.x,y:defender.y,z:defender.z,scale:0,opacity:0.5,time:260},
 {scale:2,opacity:0,time:560},
@@ -2459,7 +2776,7 @@ defender.anim({time:300},'swing');
 }
 },
 fastanimattack:{
-anim:function(scene,_ref15){var attacker=_ref15[0],defender=_ref15[1];
+anim:function(scene,_ref16){var attacker=_ref16[0],defender=_ref16[1];
 attacker.anim({z:attacker.behind(-70),time:50,opacity:1},'decel');
 attacker.anim({opacity:1,time:150},'accel');
 defender.anim({z:defender.behind(30),time:70},'decel');
@@ -2467,7 +2784,7 @@ defender.anim({time:170},'accel');
 }
 },
 fastanimspecial:{
-anim:function(scene,_ref16){var attacker=_ref16[0],defender=_ref16[1];
+anim:function(scene,_ref17){var attacker=_ref17[0],defender=_ref17[1];
 scene.showEffect('shadowball',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:0.5,opacity:0.8,time:0},
 {x:defender.x,y:defender.y,z:defender.z,time:100},'decel');
@@ -2479,13 +2796,13 @@ defender.anim({time:170},'accel');
 }
 },
 fastanimself:{
-anim:function(scene,_ref17){var attacker=_ref17[0],defender=_ref17[1];
+anim:function(scene,_ref18){var attacker=_ref18[0],defender=_ref18[1];
 attacker.anim({scale:1.5,time:50},'decel');
 attacker.anim({time:170},'accel');
 }
 },
 sneakattack:{
-anim:function(scene,_ref18){var attacker=_ref18[0],defender=_ref18[1];
+anim:function(scene,_ref19){var attacker=_ref19[0],defender=_ref19[1];
 attacker.anim({x:attacker.leftof(-20),y:attacker.y,z:attacker.behind(-20),opacity:0,time:200},'linear');
 attacker.anim({x:defender.x,y:defender.y,z:defender.behind(-120),opacity:0,time:1},'linear');
 attacker.anim({x:defender.x,y:defender.y,z:defender.behind(40),opacity:1,time:250},'linear');
@@ -2498,7 +2815,7 @@ defender.anim({time:300},'swing');
 }
 },
 spinattack:{
-anim:function(scene,_ref19){var attacker=_ref19[0],defender=_ref19[1];
+anim:function(scene,_ref20){var attacker=_ref20[0],defender=_ref20[1];
 attacker.anim({x:defender.x,y:defender.y+60,z:defender.behind(-30),time:400},'ballistic2');
 attacker.anim({x:defender.x,y:defender.y+5,z:defender.z,time:100});
 attacker.anim({time:500},'ballistic2');
@@ -2509,7 +2826,7 @@ scene.wait(500);
 }
 },
 bound:{
-anim:function(scene,_ref20){var attacker=_ref20[0];
+anim:function(scene,_ref21){var attacker=_ref21[0];
 scene.showEffect('iceball',
 {x:attacker.x,y:attacker.y+15,z:attacker.z,scale:0.7,xscale:2,opacity:0.3,time:0},
 {scale:0.4,xscale:1,opacity:0.1,time:500},
@@ -2530,7 +2847,7 @@ attacker.anim({time:200},'swing');
 }
 },
 selfstatus:{
-anim:function(scene,_ref21){var attacker=_ref21[0];
+anim:function(scene,_ref22){var attacker=_ref22[0];
 scene.showEffect('wisp',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:2,opacity:0.2,time:0},
 {scale:0,opacity:1,time:300},
@@ -2542,7 +2859,7 @@ scene.showEffect('wisp',
 }
 },
 lightstatus:{
-anim:function(scene,_ref22){var attacker=_ref22[0];
+anim:function(scene,_ref23){var attacker=_ref23[0];
 scene.showEffect('electroball',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:2,opacity:0.1,time:0},
 {scale:0,opacity:0.5,time:600},
@@ -2550,7 +2867,7 @@ scene.showEffect('electroball',
 }
 },
 chargestatus:{
-anim:function(scene,_ref23){var attacker=_ref23[0];
+anim:function(scene,_ref24){var attacker=_ref24[0];
 scene.showEffect('electroball',
 {x:attacker.x-60,y:attacker.y+40,z:attacker.z,scale:0.7,opacity:0.7,time:0},
 {x:attacker.x,y:attacker.y,scale:0.2,opacity:0.2,time:300},
@@ -2574,7 +2891,7 @@ scene.showEffect('electroball',
 }
 },
 heal:{
-anim:function(scene,_ref24){var attacker=_ref24[0];
+anim:function(scene,_ref25){var attacker=_ref25[0];
 scene.showEffect('iceball',
 {x:attacker.x+30,y:attacker.y+5,z:attacker.z,scale:0.1,opacity:0.7,time:200},
 {x:attacker.x+40,y:attacker.y+10,opacity:0,time:600},
@@ -2594,7 +2911,7 @@ scene.showEffect('iceball',
 }
 },
 shiny:{
-anim:function(scene,_ref25){var attacker=_ref25[0];
+anim:function(scene,_ref26){var attacker=_ref26[0];
 scene.backgroundEffect('#000000',800,0.3,100);
 scene.showEffect('shine',
 {x:attacker.x+5,y:attacker.y+20,z:attacker.z,scale:0.1,opacity:0.7,time:450},
@@ -2623,7 +2940,7 @@ scene.showEffect('shine',
 }
 },
 flight:{
-anim:function(scene,_ref26){var attacker=_ref26[0],defender=_ref26[1];
+anim:function(scene,_ref27){var attacker=_ref27[0],defender=_ref27[1];
 attacker.anim({x:attacker.leftof(-200),y:attacker.y+80,z:attacker.z,opacity:0,time:350},'accel');
 attacker.anim({x:defender.leftof(-200),y:defender.y+80,z:defender.z,time:1},'linear');
 attacker.anim({x:defender.x,y:defender.y,z:defender.z,opacity:1,time:350},'accel');
@@ -2640,21 +2957,21 @@ defender.anim({time:300},'swing');
 }
 },
 shake:{
-anim:function(scene,_ref27){var attacker=_ref27[0];
+anim:function(scene,_ref28){var attacker=_ref28[0];
 attacker.anim({x:attacker.x-10,time:200});
 attacker.anim({x:attacker.x+10,time:300});
 attacker.anim({x:attacker.x,time:200});
 }
 },
 dance:{
-anim:function(scene,_ref28){var attacker=_ref28[0];
+anim:function(scene,_ref29){var attacker=_ref29[0];
 attacker.anim({x:attacker.x-10});
 attacker.anim({x:attacker.x+10});
 attacker.anim({x:attacker.x});
 }
 },
 consume:{
-anim:function(scene,_ref29){var defender=_ref29[0];
+anim:function(scene,_ref30){var defender=_ref30[0];
 scene.showEffect('wisp',
 {x:defender.leftof(-25),y:defender.y+40,z:defender.behind(-20),scale:0.5,opacity:1},
 {x:defender.leftof(-15),y:defender.y+35,z:defender.z,scale:0,opacity:0.2,time:500},
@@ -2667,7 +2984,7 @@ defender.anim({time:200},'swing');
 }
 },
 leech:{
-anim:function(scene,_ref30){var attacker=_ref30[0],defender=_ref30[1];
+anim:function(scene,_ref31){var attacker=_ref31[0],defender=_ref31[1];
 scene.showEffect('energyball',
 {x:defender.x-30,y:defender.y-40,z:defender.z,scale:0.2,opacity:0.7,time:0},
 {x:attacker.x,y:attacker.y,z:attacker.z,time:500,opacity:0.1},
@@ -2682,7 +2999,7 @@ scene.showEffect('energyball',
 }
 },
 drain:{
-anim:function(scene,_ref31){var attacker=_ref31[0],defender=_ref31[1];
+anim:function(scene,_ref32){var attacker=_ref32[0],defender=_ref32[1];
 scene.showEffect('energyball',
 {x:defender.x,y:defender.y,z:defender.z,scale:0.6,opacity:0.6,time:0},
 {x:attacker.x,y:attacker.y,z:attacker.z,time:500,opacity:0},
@@ -2698,7 +3015,7 @@ scene.showEffect('energyball',
 }
 },
 hydroshot:{
-anim:function(scene,_ref32){var attacker=_ref32[0],defender=_ref32[1];
+anim:function(scene,_ref33){var attacker=_ref33[0],defender=_ref33[1];
 scene.showEffect('waterwisp',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:0.4,opacity:0.3},
 {x:defender.x+10,y:defender.y+5,z:defender.behind(30),scale:1,opacity:0.6},
@@ -2714,7 +3031,7 @@ scene.showEffect('waterwisp',
 }
 },
 sound:{
-anim:function(scene,_ref33){var attacker=_ref33[0];
+anim:function(scene,_ref34){var attacker=_ref34[0];
 scene.showEffect('wisp',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:0,opacity:0.7,time:0},
 {z:attacker.behind(-50),scale:5,opacity:0,time:400},
@@ -2730,14 +3047,14 @@ scene.showEffect('wisp',
 }
 },
 gravity:{
-anim:function(scene,_ref34){var attacker=_ref34[0];
+anim:function(scene,_ref35){var attacker=_ref35[0];
 attacker.anim({y:attacker.y-20,yscale:0.5,time:300},'decel');
 attacker.delay(200);
 attacker.anim({time:300});
 }
 },
 futuresighthit:{
-anim:function(scene,_ref35){var defender=_ref35[0];
+anim:function(scene,_ref36){var defender=_ref36[0];
 scene.backgroundEffect('#AA44BB',250,0.6);
 scene.backgroundEffect('#AA44FF',250,0.6,400);
 defender.anim({scale:1.2,time:100});
@@ -2748,7 +3065,7 @@ scene.wait(700);
 }
 },
 doomdesirehit:{
-anim:function(scene,_ref36){var defender=_ref36[0];
+anim:function(scene,_ref37){var defender=_ref37[0];
 scene.backgroundEffect('#ffffff',600,0.6);
 scene.showEffect('fireball',
 {x:defender.x+40,y:defender.y,z:defender.z,scale:0,opacity:0.6},
@@ -2771,7 +3088,7 @@ defender.anim({x:defender.x,time:100});
 }
 },
 itemoff:{
-anim:function(scene,_ref37){var defender=_ref37[0];
+anim:function(scene,_ref38){var defender=_ref38[0];
 scene.showEffect('pokeball',
 {x:defender.x,y:defender.y,z:defender.z,scale:1,opacity:1},
 {x:defender.x,y:defender.y+40,z:defender.behind(70),opacity:0,time:400},
@@ -2779,7 +3096,7 @@ scene.showEffect('pokeball',
 }
 },
 anger:{
-anim:function(scene,_ref38){var attacker=_ref38[0];
+anim:function(scene,_ref39){var attacker=_ref39[0];
 scene.showEffect('angry',
 {x:attacker.x+20,y:attacker.y+20,z:attacker.z,scale:0.5,opacity:0.5,time:0},
 {scale:1,opacity:1,time:300},
@@ -2795,7 +3112,7 @@ scene.showEffect('angry',
 }
 },
 bidecharge:{
-anim:function(scene,_ref39){var attacker=_ref39[0];
+anim:function(scene,_ref40){var attacker=_ref40[0];
 scene.showEffect('wisp',
 {x:attacker.x+30,y:attacker.y,z:attacker.z,scale:1,opacity:1,time:0},
 {y:attacker.y+60,opacity:0.2,time:400},
@@ -2821,7 +3138,7 @@ attacker.anim({time:100},'accel');
 }
 },
 bideunleash:{
-anim:function(scene,_ref40){var attacker=_ref40[0];
+anim:function(scene,_ref41){var attacker=_ref41[0];
 scene.showEffect('fireball',
 {x:attacker.x+40,y:attacker.y,z:attacker.z,scale:0,opacity:0.6},
 {scale:6,opacity:0},
@@ -2844,7 +3161,7 @@ attacker.anim({x:attacker.x,time:100});
 }
 },
 spectralthiefboost:{
-anim:function(scene,_ref41){var attacker=_ref41[0],defender=_ref41[1];
+anim:function(scene,_ref42){var attacker=_ref42[0],defender=_ref42[1];
 scene.backgroundEffect('linear-gradient(#000000 30%, #440044',1400,0.5);
 scene.showEffect('shadowball',
 {x:defender.x,y:defender.y-30,z:defender.z,scale:0.5,xscale:0.5,yscale:1,opacity:0.5},
@@ -2924,7 +3241,7 @@ defender.anim({x:defender.x,time:100});
 }
 },
 schoolingin:{
-anim:function(scene,_ref42){var attacker=_ref42[0];
+anim:function(scene,_ref43){var attacker=_ref43[0];
 scene.backgroundEffect('#0000DD',600,0.2);
 scene.showEffect('wisp',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:2.5,opacity:1},
@@ -2957,7 +3274,7 @@ scene.showEffect('iceball',
 }
 },
 schoolingout:{
-anim:function(scene,_ref43){var attacker=_ref43[0];
+anim:function(scene,_ref44){var attacker=_ref44[0];
 scene.backgroundEffect('#0000DD',600,0.2);
 scene.showEffect('wisp',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:3,opacity:1},
@@ -2990,7 +3307,7 @@ scene.showEffect('iceball',
 }
 },
 primalalpha:{
-anim:function(scene,_ref44){var attacker=_ref44[0];
+anim:function(scene,_ref45){var attacker=_ref45[0];
 scene.backgroundEffect('#0000DD',500,0.4);
 scene.showEffect('iceball',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:2,opacity:0.2,time:0},
@@ -3011,7 +3328,7 @@ scene.showEffect('alpha',
 }
 },
 primalomega:{
-anim:function(scene,_ref45){var attacker=_ref45[0];
+anim:function(scene,_ref46){var attacker=_ref46[0];
 scene.backgroundEffect('linear-gradient(#390000 30%, #B84038)',500,0.4);
 scene.showEffect('flareball',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:2,opacity:0.2,time:0},
@@ -3032,7 +3349,7 @@ scene.showEffect('omega',
 }
 },
 megaevo:{
-anim:function(scene,_ref46){var attacker=_ref46[0];
+anim:function(scene,_ref47){var attacker=_ref47[0];
 scene.backgroundEffect('#835BA5',500,0.6);
 scene.showEffect('iceball',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:2,opacity:0.2,time:0},
@@ -3053,7 +3370,7 @@ scene.showEffect('rainbow',
 }
 },
 powerconstruct:{
-anim:function(scene,_ref47){var attacker=_ref47[0];
+anim:function(scene,_ref48){var attacker=_ref48[0];
 var xf=[1,-1,1,-1];
 var yf=[1,-1,-1,1];
 var xf2=[1,0,-1,0];
@@ -3096,7 +3413,7 @@ scene.showEffect('wisp',
 }
 },
 ultraburst:{
-anim:function(scene,_ref48){var attacker=_ref48[0];
+anim:function(scene,_ref49){var attacker=_ref49[0];
 scene.backgroundEffect('#000000',600,0.5);
 scene.backgroundEffect('#ffffff',500,1,550);
 scene.showEffect('wisp',
@@ -3161,7 +3478,7 @@ scene.showEffect('iceball',
 
 var BattleStatusAnims={
 aura:{
-anim:function(scene,_ref49){var attacker=_ref49[0];
+anim:function(scene,_ref50){var attacker=_ref50[0];
 scene.backgroundEffect('linear-gradient(#000000 20%, #0000DD)',1800,0.4);
 scene.showEffect('electroball',
 {x:attacker.x-60,y:attacker.y+40,z:attacker.z,scale:0.7,opacity:0.7,time:0},
@@ -3202,7 +3519,7 @@ scene.showEffect(attacker.sp,
 }
 },
 brn:{
-anim:function(scene,_ref50){var attacker=_ref50[0];
+anim:function(scene,_ref51){var attacker=_ref51[0];
 scene.showEffect('fireball',
 {x:attacker.x-20,y:attacker.y-15,z:attacker.z,scale:0.2,opacity:0.3},
 {x:attacker.x+40,y:attacker.y+15,z:attacker.z,scale:1,opacity:1,time:300},
@@ -3210,7 +3527,7 @@ scene.showEffect('fireball',
 }
 },
 psn:{
-anim:function(scene,_ref51){var attacker=_ref51[0];
+anim:function(scene,_ref52){var attacker=_ref52[0];
 scene.showEffect('poisonwisp',
 {x:attacker.x+30,y:attacker.y-40,z:attacker.z,scale:0.2,opacity:1,time:0},
 {y:attacker.y,scale:1,opacity:0.5,time:300},
@@ -3226,7 +3543,7 @@ scene.showEffect('poisonwisp',
 }
 },
 slp:{
-anim:function(scene,_ref52){var attacker=_ref52[0];
+anim:function(scene,_ref53){var attacker=_ref53[0];
 scene.showEffect('wisp',
 {x:attacker.x,y:attacker.y+20,z:attacker.z,scale:0.5,opacity:0.1},
 {x:attacker.x,y:attacker.y+20,z:attacker.behind(-50),scale:1.5,opacity:1,time:400},
@@ -3238,7 +3555,7 @@ scene.showEffect('wisp',
 }
 },
 par:{
-anim:function(scene,_ref53){var attacker=_ref53[0];
+anim:function(scene,_ref54){var attacker=_ref54[0];
 scene.showEffect('electroball',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:1.5,opacity:0.2},
 {scale:2,opacity:0.1,time:300},
@@ -3253,7 +3570,7 @@ attacker.anim({time:100},'accel');
 }
 },
 frz:{
-anim:function(scene,_ref54){var attacker=_ref54[0];
+anim:function(scene,_ref55){var attacker=_ref55[0];
 scene.showEffect('icicle',
 {x:attacker.x-30,y:attacker.y,z:attacker.z,scale:0.5,opacity:0.5,time:200},
 {scale:0.9,opacity:0,time:600},
@@ -3273,7 +3590,7 @@ scene.showEffect('wisp',
 }
 },
 flinch:{
-anim:function(scene,_ref55){var attacker=_ref55[0];
+anim:function(scene,_ref56){var attacker=_ref56[0];
 scene.showEffect('shadowball',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:1,opacity:0.2},
 {scale:3,opacity:0.1,time:300},
@@ -3281,7 +3598,7 @@ scene.showEffect('shadowball',
 }
 },
 attracted:{
-anim:function(scene,_ref56){var attacker=_ref56[0];
+anim:function(scene,_ref57){var attacker=_ref57[0];
 scene.showEffect('heart',
 {x:attacker.x+20,y:attacker.y+20,z:attacker.z,scale:0.5,opacity:0.5,time:0},
 {scale:1,opacity:1,time:300},
@@ -3297,7 +3614,7 @@ scene.showEffect('heart',
 }
 },
 cursed:{
-anim:function(scene,_ref57){var attacker=_ref57[0];
+anim:function(scene,_ref58){var attacker=_ref58[0];
 scene.backgroundEffect('#000000',700,0.2);
 attacker.delay(300);
 attacker.anim({x:attacker.x-5,time:50});
@@ -3312,7 +3629,7 @@ scene.showEffect(attacker.sp,
 }
 },
 confused:{
-anim:function(scene,_ref58){var attacker=_ref58[0];
+anim:function(scene,_ref59){var attacker=_ref59[0];
 scene.showEffect('electroball',
 {x:attacker.x+50,y:attacker.y+30,z:attacker.z,scale:0.1,opacity:1,time:400},
 {x:attacker.x-50,scale:0.15,opacity:0.4,time:600},
@@ -3332,7 +3649,7 @@ scene.showEffect('electroball',
 }
 },
 confusedselfhit:{
-anim:function(scene,_ref59){var attacker=_ref59[0];
+anim:function(scene,_ref60){var attacker=_ref60[0];
 scene.showEffect('wisp',
 {x:attacker.x,y:attacker.y,z:attacker.z,scale:0,opacity:0.5},
 {scale:2,opacity:0,time:200},

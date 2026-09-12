@@ -4187,6 +4187,324 @@ p.or:after {
 	color: #000000;
 }
 
+.utilichart.move-grid-view {
+	display: block;
+	column-count: 4;
+	--move-grid-cols: 4;
+	column-gap: 4px;
+	padding: 0 5px;
+	height: auto;
+}
+
+.utilichart.move-grid-view::after {
+	display: none;
+	content: none;
+}
+
+.utilichart.move-grid-view > li.result {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.utilichart.move-grid-view > li.result:not(.move-grid-card) {
+	display: block;
+	width: 100%;
+	margin: 0 0 6px 0;
+	break-inside: avoid;
+	-webkit-column-break-inside: avoid;
+	page-break-inside: avoid;
+	column-span: all;
+	-webkit-column-span: all;
+}
+
+.utilichart.move-grid-view > li.result.move-grid-card {
+	display: inline-block;
+	float: none;
+	clear: none;
+	width: 100% !important;
+	margin: 0 0 4px 0 !important;
+	box-sizing: border-box;
+
+	break-inside: avoid;
+	-webkit-column-break-inside: avoid;
+	page-break-inside: avoid;
+
+	min-height: 0 !important;
+	height: auto !important;
+	contain: none !important;
+}
+.utilichart.move-grid-view > li.result.move-grid-section-wrapper {
+	width: 100% !important;
+	margin: 0 0 6px 0;
+	break-inside: avoid;
+	-webkit-column-break-inside: avoid;
+	page-break-inside: avoid;
+	column-span: all;
+	-webkit-column-span: all;
+}
+.utilichart.move-grid-view .move-grid-section-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	--move-grid-cols: 4;
+}
+.utilichart.move-grid-view .move-grid-section-row > .move-grid-card {
+	display: block;
+	flex: 0 0 calc((100% - (var(--move-grid-cols) - 1) * 4px) / var(--move-grid-cols));
+	max-width: calc((100% - (var(--move-grid-cols) - 1) * 4px) / var(--move-grid-cols));
+	min-width: 0;
+	margin: 0 !important;
+}
+
+.utilichart.move-grid-view > li.result.move-grid-card > a,
+.utilichart.move-grid-view .move-grid-card > a {
+	display: block;
+	width: 99%;
+	height: auto !important;
+	min-height: 0 !important;
+	margin: 0 !important;
+	padding: 0;
+	box-sizing: border-box;
+	border: 1px solid #a7a7a7;
+	border-radius: 4px;
+	background: rgba(240, 240, 240, 0.62);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7);
+	color: inherit;
+	text-decoration: none;
+	position: relative;
+}
+
+.utilichart.move-grid-view > li.result.move-grid-card > a:hover,
+.utilichart.move-grid-view .move-grid-card > a:hover {
+	border-color: #777;
+}
+
+.utilichart.move-grid-view > li.result.move-grid-card > a.cur,
+.utilichart.move-grid-view .move-grid-card > a.cur {
+	border-color: #5b9dd9;
+}
+
+.utilichart.move-grid-view .move-grid-card > a,
+.utilichart.move-grid-view .move-grid-card .move-grid-main,
+.utilichart.move-grid-view .move-grid-card .move-grid-desc {
+	height: auto;
+	max-height: none;
+	overflow: visible;
+}
+
+.utilichart.move-grid-view .move-grid-card.move-grid-illegal > a {
+	background: rgba(210, 210, 210, 0.5);
+}
+/* Half the shared .utilichart > li.result > h3 padding (4px/4px), scoped to the move grid only so
+   item/Pokemon grid header spacing is untouched. */
+.utilichart.move-grid-view > li.result > h3 {
+	padding-top: 2px;
+	padding-bottom: 2px;
+}
+.move-grid-illegal-tag {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	z-index: 1;
+	pointer-events: none;
+	background: rgba(255, 255, 255, 0.85);
+	padding: 2px 6px;
+	border-radius: 3px;
+}
+.move-grid-illegal-tag .col {
+	float: none;
+	padding: 0;
+	height: auto;
+}
+
+.move-grid-main {
+	position: relative;
+	display: block;
+	padding: 3px 5px;
+	min-width: 0;
+	height: auto !important;
+	min-height: 0 !important;
+	max-height: none !important;
+	overflow: visible !important;
+}
+
+.move-grid-name {
+	font-weight: bold;
+	font-size: 12px;
+	line-height: 1.15;
+	/* Extra breathing room at the 4-column layout (var(--move-grid-name-gap), set alongside
+	   --move-grid-cols) - narrower cards have less horizontal room per character, so long names
+	   sit closer to the type/category/flags row below and benefit from more vertical separation. */
+	margin: 0 0 var(--move-grid-name-gap, 2px) 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.move-grid-top {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	margin-bottom: 2px;
+	padding-bottom: 2px;
+	border-bottom: 1px solid #d0d0d0;
+}
+.move-grid-typecat {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+}
+.move-grid-cat {
+	align-items: center;
+}
+/* Only ever added to a genuinely dual-type move's icon wrapper (search.js only emits this class
+   when the move has a type2) - a single-type icon is never affected, regardless of column count.
+   At every column count except 2, both icons stay position: static (plain side-by-side flow,
+   identical to a single-type icon's rendering). At 2 columns (the only layout with an inline
+   stats block a wide side-by-side pair could push into the flags corner), both go positioned:
+   the first (relative, so it still reserves its normal 14px-tall flow box - this wrapper's own
+   layout footprint never grows past one icon's height, so stacking never makes the card taller)
+   is nudged up 6px, and the second (absolute, taken out of flow entirely) is pinned 6px down from
+   the wrapper's top - a deliberate 2px overlap against the first's new, shifted-up bottom edge
+   (rather than an exact touch at 7/7) so there's never a visible gap even accounting for
+   transparent padding baked into the source icon art - so the stacked full-size pair ends up
+   centered on the same vertical midpoint a single icon would occupy, instead of hanging below
+   it. */
+.move-grid-type-dual {
+	position: relative;
+	line-height: 0;
+}
+.move-grid-type-dual img:first-child {
+	position: var(--move-grid-type-1st-position, static);
+	top: -6px;
+}
+.move-grid-type-dual img:nth-child(2) {
+	position: var(--move-grid-type-2nd-position, static);
+	top: 6px;
+	left: 0;
+}
+
+/* Flag icons: absolutely positioned in the top-right corner of .move-grid-top (which no longer
+   needs to reserve any layout space for them - they overlay instead of sharing the flex row),
+   sized off var(--move-grid-icon-divisor) - set alongside --move-grid-cols wherever that's
+   declared (the wrapping <ul>, and redeclared on a .move-grid-section-row for small-section
+   wrappers) - as a fixed fraction of the source art's native 132x32 size. A fixed 2x2 grid (both
+   grid-template-columns and grid-template-rows explicitly set to 2 tracks, not auto-fill/auto-flow)
+   gives every flag a fixed slot purely by its position in the list, independent of how many flags
+   there are in total: 1st = top-left, 2nd = top-right, 3rd = bottom-left (leaving bottom-right
+   empty, not some other wrapped arrangement), 4th = bottom-right, 5th+ starts a 3rd row. Anchored
+   from the top (not the bottom) so that with fewer than 4 flags the reserved-but-unused row(s)
+   fall below the visible icons instead of the whole block sliding down to stay bottom-aligned -
+   otherwise a single flag would render in the bottom-left slot instead of the top-left one. A
+   full 2x2 block is taller (2 icon-rows + gap) than the header row it's anchored to, so top is
+   nudged to -8px (rather than 0) to split that overflow roughly evenly above/below the header
+   instead of letting the whole block sag down and clip into the stats row underneath. Being taken
+   out of flow (position: absolute) means the block never stretches .move-grid-top's height the
+   way a normal flex sibling would. */
+.move-grid-flags {
+	position: absolute;
+	bottom: 4px;
+	right: 0;
+	display: grid;
+	grid-template-columns: repeat(2, calc(132px / var(--move-grid-icon-divisor, 4)));
+	grid-template-rows: repeat(2, calc(32px / var(--move-grid-icon-divisor, 4)));
+	justify-content: end;
+	align-content: start;
+	gap: 2px 4px;
+	width: calc(132px + (var(--move-grid-icon-divisor, 4) - 1) * 4px);
+}
+.move-grid-flags > div {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.move-grid-flags img {
+	display: block;
+	width: calc(132px / var(--move-grid-icon-divisor, 4));
+	height: calc(32px / var(--move-grid-icon-divisor, 4));
+}
+.move-grid-flags span {
+	font-size: 6px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.move-grid-stats {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 2px;
+	text-align: center;
+	font-size: 13px;
+	margin-bottom: 2px;
+}
+.move-grid-stat {
+	background: rgba(255, 255, 255, 0.5);
+	border-radius: 3px;
+	padding: 3px 0;
+	line-height: 0.6;
+}
+.move-grid-stat em {
+	font-style: normal;
+	font-size: 10px;
+	color: #666;
+	display: block;
+}
+/* Power/Accuracy/Crit/PP is rendered twice (inline, in the header row next to type/category; below,
+   its own row under the header) - only one copy is ever shown, picked via the
+   --move-grid-stats-*-display custom properties set alongside --move-grid-cols wherever that's
+   declared, so the choice respects small-section overrides the same way icon sizing does. Only the
+   2-column layout (uniquely wide - half the grid instead of a third or quarter) switches to inline,
+   since that's the only width with enough spare room to fit stats next to the header instead of
+   needing their own row. */
+.move-grid-stats-below {
+	display: var(--move-grid-stats-below-display, grid);
+}
+.move-grid-stats-inline {
+	display: var(--move-grid-stats-inline-display, none);
+	flex: 1 1 auto;
+	margin: 0 140px 0 4.8px;
+	font-size: 11px;
+	position: relative;
+    bottom: 1px;
+}
+.move-grid-stats-inline .move-grid-stat {
+	flex: 1 1 0;
+	padding: 2px 0;
+}
+
+.move-grid-desc {
+	font-size: 10px;
+	padding-top: 2px;
+	border-top: 1px solid #d0d0d0;
+	word-wrap: break-word;
+}
+
+/* Universal-effect clauses ("; LABEL: explanation") extracted out of the description - one bar per
+   label, same idea as the item grid's Fragile/Volatile bar but supporting any number of them (moves
+   can have several at once, e.g. CRASH + PIERCE), stacked top to bottom in alphabetical order
+   (search.js sorts them). Each gets a deterministic color (hashLabelColor) so a given label is
+   always the same color everywhere. Only the last bar gets the card's own corner radius, so it
+   reads as part of the card rather than a separate box. */
+.move-grid-flagbar {
+	font-size: 9px;
+	line-height: 1.25;
+	padding: 3px 6px;
+	border-top: 1px solid rgba(0, 0, 0, 0.15);
+	word-wrap: break-word;
+	overflow-wrap: anywhere;
+}
+.move-grid-flagbar strong {
+	text-transform: capitalize;
+}
+.move-grid-flagbar:last-child {
+	border-bottom-left-radius: 3px;
+	border-bottom-right-radius: 3px;
+}
+
 .mega-sidebar {
     width: 190px;
     border-left: 1px solid #ccc;

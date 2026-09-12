@@ -15,34 +15,28 @@ interface StoneDeltas {
 	type?: string;
 }
 
-type TierShiftTiers = 'UU' | 'RUBL' | 'RU' | 'NUBL' | 'NU' | 'PUBL' | 'PU' | 'ZUBL' | 'ZU' | 'NFE' | 'LC';
-
-function getMegaStone(stone: string, mod = 'gen9'): Item | null {
-	let dex = Dex;
-	if (mod && toID(mod) in Dex.dexes) dex = Dex.mod(toID(mod));
-	const item = dex.items.get(stone);
+function getMegaStone(stone: string): Item | null {
+	const item = Dex.items.get(stone);
 	if (!item.exists) {
 		if (toID(stone) === 'dragonascent') {
-			const move = dex.moves.get(stone);
+			const move = Dex.moves.get(stone);
 			return {
 				id: move.id,
 				name: move.name,
 				fullname: move.name,
-				megaEvolves: 'Rayquaza',
-				megaStone: 'Rayquaza-Mega',
+				megaStone: { Rayquaza: 'Rayquaza-Mega' },
 				exists: true,
 				// Adding extra values to appease typescript
 				gen: 6,
 				num: -1,
 				effectType: 'Item',
 				sourceEffect: '',
-			} as Item;
+			} as unknown as Item;
 		} else {
 			return null;
 		}
 	}
-	if (!(item.forcedForme && !item.zMove) && !item.megaStone &&
-		!item.isPrimalOrb && !item.name.startsWith("Rusted")) return null;
+	if (!item.forcedForme && !item.megaStone && !item.isPrimalOrb && !item.name.startsWith("Rusted")) return null;
 	return item;
 }
 
@@ -85,21 +79,10 @@ export const commands: Chat.ChatCommands = {
 	mixandmega(target, room, user) {
 		if (!toID(target) || !target.includes('@')) return this.parse('/help mixandmega');
 		this.runBroadcast();
-		let dex = Dex;
+		const dex = Dex;
 		const sep = target.split('@');
 		const stoneName = sep.slice(1).join('@').trim().split(',');
-		const mod = stoneName[1];
-		if (mod) {
-			if (toID(mod) in Dex.dexes) {
-				dex = Dex.mod(toID(mod));
-			} else {
-				throw new Chat.ErrorMessage(`A mod by the name of '${mod.trim()}' does not exist.`);
-			}
-			if (dex === Dex.dexes['gen9ssb']) {
-				throw new Chat.ErrorMessage(`The SSB mod supports custom elements for Mega Stones that have the capability of crashing the server.`);
-			}
-		}
-		const stone = getMegaStone(stoneName[0], mod);
+		const stone = getMegaStone(stoneName[0]);
 		const species = dex.species.get(sep[0]);
 		if (!stone) {
 			throw new Chat.ErrorMessage(`Error: Mega Stone/Primal Orb/Rusted Item/Origin Item/Mask not found.`);
@@ -130,8 +113,11 @@ export const commands: Chat.ChatCommands = {
 				megaSpecies = dex.species.get(forcedForme);
 				baseSpecies = dex.species.get(forcedForme.split('-')[0]);
 			} else {
-				megaSpecies = dex.species.get(stone.megaStone);
-				baseSpecies = dex.species.get(stone.megaEvolves);
+				// megaStone maps {baseSpecies: formeName} - may hold more than one species
+				// (this mod's shared mega-letter stones); pick the first entry.
+				const baseSpeciesName = Object.keys(stone.megaStone || {})[0];
+				megaSpecies = dex.species.get(stone.megaStone?.[baseSpeciesName]);
+				baseSpecies = dex.species.get(baseSpeciesName);
 			}
 			break;
 		}
@@ -150,7 +136,7 @@ export const commands: Chat.ChatCommands = {
 		} else if (megaSpecies.types.length > baseSpecies.types.length) {
 			deltas.type = megaSpecies.types[1];
 		} else if (megaSpecies.types.length < baseSpecies.types.length) {
-			deltas.type = dex.gen === 8 ? 'mono' : baseSpecies.types[0];
+			deltas.type = baseSpecies.types[0];
 		} else if (megaSpecies.types[1] !== baseSpecies.types[1]) {
 			deltas.type = megaSpecies.types[1];
 		}
@@ -205,28 +191,18 @@ export const commands: Chat.ChatCommands = {
 		)).join("&nbsp;|&ThickSpace;") + `</font>`);
 	},
 	mixandmegahelp: [
-		`/mnm <pokemon> @ <mega stone or other>[, generation] - Shows the Mix and Mega evolved Pok\u00e9mon's type and stats.`,
+		`/mnm <pokemon> @ <mega stone or other> - Shows the Mix and Mega evolved Pok\u00e9mon's type and stats.`,
 	],
 
 	orb: 'stone',
 	megastone: 'stone',
 	stone(target) {
 		const sep = target.split(',');
-		let dex = Dex;
-		if (sep[1]) {
-			if (toID(sep[1]) in Dex.dexes) {
-				dex = Dex.mod(toID(sep[1]));
-			} else {
-				throw new Chat.ErrorMessage(`A mod by the name of '${sep[1].trim()}' does not exist.`);
-			}
-			if (dex === Dex.dexes['gen9ssb']) {
-				throw new Chat.ErrorMessage(`The SSB mod supports custom elements for Mega Stones that have the capability of crashing the server.`);
-			}
-		}
+		const dex = Dex;
 		const targetid = toID(sep[0]);
 		if (!targetid) return this.parse('/help stone');
 		this.runBroadcast();
-		const stone = getMegaStone(targetid, sep[1]);
+		const stone = getMegaStone(targetid);
 		const stones = [];
 		if (!stone) {
 			const formeIdRegex = new RegExp(
@@ -246,7 +222,7 @@ export const commands: Chat.ChatCommands = {
 				const flag = megaPoke.requiredMove === 'Dragon Ascent' ? megaPoke.requiredMove : megaPoke.requiredItem;
 				if (/mega[xy]$/.test(targetid) && toID(megaPoke.name) !== toID(dex.species.get(targetid))) continue;
 				if (!flag) continue;
-				stones.push(getMegaStone(flag, sep[1]));
+				stones.push(getMegaStone(flag));
 			}
 			if (!stones.length) throw new Chat.ErrorMessage(`Error: Mega Evolution not found.`);
 		}
@@ -278,8 +254,11 @@ export const commands: Chat.ChatCommands = {
 					megaSpecies = dex.species.get(forcedForme);
 					baseSpecies = dex.species.get(forcedForme.split('-')[0]);
 				} else {
-					megaSpecies = dex.species.get(aStone.megaStone);
-					baseSpecies = dex.species.get(aStone.megaEvolves);
+					// megaStone maps {baseSpecies: formeName} - may hold more than one species
+					// (this mod's shared mega-letter stones); pick the first entry.
+					const baseSpeciesName = Object.keys(aStone.megaStone || {})[0];
+					megaSpecies = dex.species.get(aStone.megaStone?.[baseSpeciesName]);
+					baseSpecies = dex.species.get(baseSpeciesName);
 				}
 				break;
 			}
@@ -298,7 +277,7 @@ export const commands: Chat.ChatCommands = {
 			} else if (megaSpecies.types.length > baseSpecies.types.length) {
 				deltas.type = megaSpecies.types[1];
 			} else if (megaSpecies.types.length < baseSpecies.types.length) {
-				deltas.type = dex.gen === 8 ? 'mono' : megaSpecies.types[0];
+				deltas.type = megaSpecies.types[0];
 			} else if (megaSpecies.types[1] !== baseSpecies.types[1]) {
 				deltas.type = megaSpecies.types[1];
 			}
@@ -356,30 +335,21 @@ export const commands: Chat.ChatCommands = {
 			this.sendReply(`|raw|<font size="1">${Object.entries(details).map(([detail, value]) => `<font color="#686868">${detail}:</font> ${value}`).join("&nbsp;|&ThickSpace;")}</font>`);
 		}
 	},
-	stonehelp: [`/stone <mega stone or other>[, generation] - Shows the changes that a mega stone/orb applies to a Pok\u00e9mon.`],
+	stonehelp: [`/stone <mega stone or other> - Shows the changes that a mega stone/orb applies to a Pok\u00e9mon.`],
 
 	350: '350cup',
 	'350cup'(target, room, user) {
 		const args = target.split(',');
 		if (!toID(args[0])) return this.parse('/help 350cup');
 		this.runBroadcast();
-		let dex = Dex;
-		if (args[1] && toID(args[1]) in Dex.dexes) {
-			dex = Dex.dexes[toID(args[1])];
-		} else if (room?.battle) {
-			const format = Dex.formats.get(room.battle.format);
-			dex = Dex.mod(format.mod);
-		}
+		const dex = Dex;
 		const species = Utils.deepClone(dex.species.get(args[0]));
-		if (!species.exists || species.gen > dex.gen) {
-			const monName = species.gen > dex.gen ? species.name : args[0].trim();
-			const additionalReason = species.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
+		if (!species.exists) {
+			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${args[0].trim()}' not found.`);
 		}
 		const bst = species.bst;
 		species.bst = 0;
 		for (const i in species.baseStats) {
-			if (dex.gen === 1 && i === 'spd') continue;
 			species.baseStats[i] *= (bst <= 350 ? 2 : 1);
 			species.bst += species.baseStats[i];
 		}
@@ -389,100 +359,21 @@ export const commands: Chat.ChatCommands = {
 		`/350 OR /350cup <pokemon>[, gen] - Shows the base stats that a Pok\u00e9mon would have in 350 Cup.`,
 	],
 
-	ts: 'tiershift',
-	ts1: 'tiershift',
-	ts2: 'tiershift',
-	ts3: 'tiershift',
-	ts4: 'tiershift',
-	ts5: 'tiershift',
-	ts6: 'tiershift',
-	ts7: 'tiershift',
-	ts8: 'tiershift',
-	tiershift(target, room, user, connection, cmd) {
-		const args = target.split(',');
-		if (!toID(args[0])) return this.parse('/help tiershift');
-		this.runBroadcast();
-		const targetGen = parseInt(cmd[cmd.length - 1]);
-		if (targetGen && !args[1]) args[1] = `gen${targetGen}`;
-		let dex = Dex;
-		if (args[1] && toID(args[1]) in Dex.dexes) {
-			dex = Dex.dexes[toID(args[1])];
-		} else if (room?.battle) {
-			const format = Dex.formats.get(room.battle.format);
-			dex = Dex.mod(format.mod);
-		}
-		const species = Utils.deepClone(dex.species.get(args[0]));
-		if (!species.exists || species.gen > dex.gen) {
-			const monName = species.gen > dex.gen ? species.name : args[0].trim();
-			const additionalReason = species.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
-		}
-		const boosts: { [tier in TierShiftTiers]: number } = {
-			UU: 15,
-			RUBL: 15,
-			RU: 20,
-			NUBL: 20,
-			NU: 25,
-			PUBL: 25,
-			PU: 30,
-			ZUBL: 30,
-			ZU: 30,
-			NFE: 30,
-			LC: 30,
-		};
-		if (dex.gen < 9) {
-			boosts['UU'] = boosts['RUBL'] = 10;
-			boosts['RU'] = boosts['NUBL'] = 20;
-			boosts['NU'] = boosts['PUBL'] = 30;
-			boosts['PU'] = boosts['NFE'] = boosts['LC'] = 40;
-		}
-		let tier = species.tier;
-		if (tier[0] === '(') tier = tier.slice(1, -1);
-		if (!(tier in boosts)) return this.sendReply(`|html|${Chat.getDataPokemonHTML(species, dex.gen)}`);
-		const boost = boosts[tier as TierShiftTiers];
-		species.bst = species.baseStats.hp;
-		for (const statName in species.baseStats) {
-			if (statName === 'hp') continue;
-			if (dex.gen === 1 && statName === 'spd') continue;
-			species.baseStats[statName] = Utils.clampIntRange(species.baseStats[statName] + boost, 1, 255);
-			species.bst += species.baseStats[statName];
-		}
-		this.sendReply(`|raw|${Chat.getDataPokemonHTML(species, dex.gen)}`);
-	},
-	tiershifthelp: [
-		`/ts OR /tiershift <pokemon>[, generation] - Shows the base stats that a Pok\u00e9mon would have in Tier Shift.`,
-		`Alternatively, you can use /ts[gen number] to see a Pok\u00e9mon's stats in that generation.`,
-	],
-
 	fuse: 'franticfusions',
-	fuse1: 'franticfusions',
-	fuse2: 'franticfusions',
-	fuse3: 'franticfusions',
-	fuse4: 'franticfusions',
-	fuse5: 'franticfusions',
-	fuse6: 'franticfusions',
-	fuse7: 'franticfusions',
-	fuse8: 'franticfusions',
-	franticfusions(target, room, user, connection, cmd) {
+	franticfusions(target, room, user) {
 		const args = target.split(',');
 		if (!toID(args[0]) && !toID(args[1])) return this.parse('/help franticfusions');
-		const targetGen = parseInt(cmd[cmd.length - 1]);
-		if (targetGen && !args[2]) target = `${target},gen${targetGen}`;
 		const { dex, targets } = this.splitFormat(target, true);
 		this.runBroadcast();
 		if (targets.length > 2) return this.parse('/help franticfusions');
 		const species = Utils.deepClone(dex.species.get(targets[0]));
 		const fusion = dex.species.get(targets[1]);
-		if (!species.exists || species.gen > dex.gen) {
-			const monName = species.gen > dex.gen ? species.name : args[0].trim();
-			const additionalReason = species.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
+		if (!species.exists) {
+			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${args[0].trim()}' not found.`);
 		}
 		if (fusion.name.length) {
-			if (!fusion.exists || fusion.gen > dex.gen) {
-				const monName = fusion.gen > dex.gen ? fusion.name : args[1].trim();
-				const additionalReason = fusion.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-				throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
+			if (!fusion.exists) {
+				throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${args[1].trim()}' not found.`);
 			}
 			if (fusion.name === species.name) {
 				throw new Chat.ErrorMessage('Pok\u00e9mon can\'t fuse with themselves.');
@@ -516,7 +407,7 @@ export const commands: Chat.ChatCommands = {
 			}
 		}
 		buf += '</span> ';
-		if (dex.gen >= 3) {
+		{
 			buf += '<span style="float:left;min-height:26px">';
 			const ability1 = [...abilities.values()][0];
 			abilities.delete(ability1);
@@ -584,12 +475,8 @@ export const commands: Chat.ChatCommands = {
 		}
 		buf += '<span class="col statcol"><em>Atk</em><br />' + species.baseStats.atk + '</span> ';
 		buf += '<span class="col statcol"><em>Def</em><br />' + species.baseStats.def + '</span> ';
-		if (dex.gen <= 1) {
-			buf += '<span class="col statcol"><em>Spc</em><br />' + species.baseStats.spa + '</span> ';
-		} else {
-			buf += '<span class="col statcol"><em>SpA</em><br />' + species.baseStats.spa + '</span> ';
-			buf += '<span class="col statcol"><em>SpD</em><br />' + species.baseStats.spd + '</span> ';
-		}
+		buf += '<span class="col statcol"><em>SpA</em><br />' + species.baseStats.spa + '</span> ';
+		buf += '<span class="col statcol"><em>SpD</em><br />' + species.baseStats.spd + '</span> ';
 		buf += '<span class="col statcol"><em>Spe</em><br />' + species.baseStats.spe + '</span> ';
 		buf += '<span class="col bstcol"><em>BST<br />' + species.bst + '</em></span> ';
 		buf += '</span>';
@@ -597,45 +484,25 @@ export const commands: Chat.ChatCommands = {
 		this.sendReply(`|raw|${buf}`);
 	},
 	franticfusionshelp: [
-		`/fuse <pokemon>, <fusion>[, generation] - Shows the stats and abilities that <pokemon> would get when fused with <fusion>.`,
-		`/fuse <pokemon>[, generation] - Shows the stats and abilities that <pokemon> donates.`,
-		`Alternatively, you can use /fuse[gen number] to see a Pok\u00e9mon's stats in that generation.`,
+		`/fuse <pokemon>, <fusion> - Shows the stats and abilities that <pokemon> would get when fused with <fusion>.`,
+		`/fuse <pokemon> - Shows the stats and abilities that <pokemon> donates.`,
 	],
 
 	scale: 'scalemons',
-	scale1: 'scalemons',
-	scale2: 'scalemons',
-	scale3: 'scalemons',
-	scale4: 'scalemons',
-	scale5: 'scalemons',
-	scale6: 'scalemons',
-	scale7: 'scalemons',
-	scale8: 'scalemons',
-	scalemons(target, room, user, connection, cmd) {
+	scalemons(target, room, user) {
 		const args = target.split(',');
 		if (!args.length || !toID(args[0])) return this.parse(`/help scalemons`);
 		this.runBroadcast();
-		const targetGen = parseInt(cmd[cmd.length - 1]);
-		if (targetGen && !args[1]) args[1] = `gen${targetGen}`;
-		let dex = Dex;
-		if (args[1] && toID(args[1]) in Dex.dexes) {
-			dex = Dex.dexes[toID(args[1])];
-		} else if (room?.battle) {
-			const format = Dex.formats.get(room.battle.format);
-			dex = Dex.mod(format.mod);
-		}
+		const dex = Dex;
 		const species = Utils.deepClone(dex.species.get(args[0]));
-		if (!species.exists || species.gen > dex.gen) {
-			const monName = species.gen > dex.gen ? species.name : args[0].trim();
-			const additionalReason = species.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
+		if (!species.exists) {
+			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${args[0].trim()}' not found.`);
 		}
 		const bstNoHP = species.bst - species.baseStats.hp;
-		const scale = (dex.gen !== 1 ? 600 : 500) - species.baseStats['hp'];
+		const scale = 600 - species.baseStats['hp'];
 		species.bst = 0;
 		for (const stat in species.baseStats) {
 			if (stat === 'hp') continue;
-			if (dex.gen === 1 && stat === 'spd') continue;
 			species.baseStats[stat] = Utils.clampIntRange(species.baseStats[stat] * scale / bstNoHP, 1, 255);
 			species.bst += species.baseStats[stat];
 		}
@@ -643,53 +510,19 @@ export const commands: Chat.ChatCommands = {
 		this.sendReply(`|raw|${Chat.getDataPokemonHTML(species, dex.gen)}`);
 	},
 	scalemonshelp: [
-		`/scale OR /scalemons <pokemon>[, gen] - Shows the base stats that a Pok\u00e9mon would have in Scalemons.`,
-		`Alternatively, you can use /scale[gen number] to see a Pok\u00e9mon's scaled stats in that generation.`,
+		`/scale OR /scalemons <pokemon> - Shows the base stats that a Pok\u00e9mon would have in Scalemons.`,
 	],
 
 	flip: 'flipped',
-	flip1: 'flipped',
-	flip2: 'flipped',
-	flip3: 'flipped',
-	flip4: 'flipped',
-	flip5: 'flipped',
-	flip6: 'flipped',
-	flip7: 'flipped',
-	flip8: 'flipped',
-	flipped(target, room, user, connection, cmd) {
+	flipped(target, room, user) {
 		const args = target.split(',');
 		if (!args[0]) return this.parse(`/help flipped`);
 		this.runBroadcast();
 		const mon = args[0];
-		let mod = args[1];
-		const targetGen = parseInt(cmd[cmd.length - 1]);
-		if (targetGen && !mod) mod = `gen${targetGen}`;
-		let dex = Dex;
-		if (mod && toID(mod) in Dex.dexes) {
-			dex = Dex.dexes[toID(mod)];
-		} else if (room?.battle) {
-			dex = Dex.forFormat(room.battle.format);
-		}
+		const dex = Dex;
 		const species = Utils.deepClone(dex.species.get(mon));
-		if (!species.exists || species.gen > dex.gen) {
-			const monName = species.gen > dex.gen ? species.name : mon.trim();
-			const additionalReason = species.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
-		}
-		if (dex.gen === 1) {
-			const flippedStats: { [k: string]: number } = {
-				hp: species.baseStats.spe,
-				atk: species.baseStats.spa,
-				def: species.baseStats.def,
-				spa: species.baseStats.atk,
-				spd: species.baseStats.atk,
-				spe: species.baseStats.hp,
-			};
-			for (const stat in species.baseStats) {
-				species.baseStats[stat] = flippedStats[stat];
-			}
-			this.sendReply(`|raw|${Chat.getDataPokemonHTML(species, dex.gen)}`);
-			return;
+		if (!species.exists) {
+			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${mon.trim()}' not found.`);
 		}
 		const stats = Object.values(species.baseStats).reverse();
 		for (const [i, statName] of Object.keys(species.baseStats).entries()) {
@@ -698,40 +531,22 @@ export const commands: Chat.ChatCommands = {
 		this.sendReply(`|raw|${Chat.getDataPokemonHTML(species, dex.gen)}`);
 	},
 	flippedhelp: [
-		`/flip OR /flipped <pokemon>[, gen] - Shows the base stats that a Pok\u00e9mon would have in Flipped.`,
-		`Alternatively, you can use /flip[gen number] to see a Pok\u00e9mon's stats in that generation.`,
+		`/flip OR /flipped <pokemon> - Shows the base stats that a Pok\u00e9mon would have in Flipped.`,
 	],
 
 	ns: 'natureswap',
-	ns3: 'natureswap',
-	ns4: 'natureswap',
-	ns5: 'natureswap',
-	ns6: 'natureswap',
-	ns7: 'natureswap',
-	ns8: 'natureswap',
-	natureswap(target, room, user, connection, cmd) {
+	natureswap(target, room, user) {
 		const args = target.split(',');
 		const nature = args[0];
 		const pokemon = args[1];
-		const targetGen = parseInt(cmd[cmd.length - 1]);
-		if (targetGen && !args[2]) args[2] = `gen${targetGen}`;
-		let dex = Dex;
-		if (args[2] && toID(args[2]) in Dex.dexes) {
-			dex = Dex.dexes[toID(args[2])];
-		} else if (room?.battle) {
-			const format = Dex.formats.get(room.battle.format);
-			dex = Dex.mod(format.mod);
-		}
+		const dex = Dex;
 		if (!toID(nature) || !toID(pokemon)) return this.parse(`/help natureswap`);
 		this.runBroadcast();
 		const natureObj = dex.natures.get(nature);
-		if (dex.gen < 3) throw new Chat.ErrorMessage(`Error: Natures don't exist prior to Generation 3.`);
 		if (!natureObj.exists) throw new Chat.ErrorMessage(`Error: Nature ${nature} not found.`);
 		const species = Utils.deepClone(dex.species.get(pokemon));
-		if (!species.exists || species.gen > dex.gen) {
-			const monName = species.gen > dex.gen ? species.name : args[0].trim();
-			const additionalReason = species.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
+		if (!species.exists) {
+			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${pokemon.trim()}' not found.`);
 		}
 		if (natureObj.minus && natureObj.plus) {
 			const swap = species.baseStats[natureObj.minus];
@@ -742,8 +557,7 @@ export const commands: Chat.ChatCommands = {
 		this.sendReply(`|raw|${Chat.getDataPokemonHTML(species, dex.gen)}`);
 	},
 	natureswaphelp: [
-		`/ns OR /natureswap <nature>, <pokemon>[, gen] - Shows the base stats that a Pok\u00e9mon would have in Nature Swap.`,
-		`Alternatively, you can use /ns[gen number] to see a Pok\u00e9mon's stats in that generation.`,
+		`/ns OR /natureswap <nature>, <pokemon> - Shows the base stats that a Pok\u00e9mon would have in Nature Swap.`,
 	],
 
 	ce: 'crossevolve',
@@ -966,28 +780,19 @@ export const commands: Chat.ChatCommands = {
 		const args = target.split(',');
 		if (!toID(args[0])) return this.parse('/help badnboostedhelp');
 		this.runBroadcast();
-		let dex = Dex;
-		if (args[1] && toID(args[1]) in Dex.dexes) {
-			dex = Dex.dexes[toID(args[1])];
-		} else if (room?.battle) {
-			const format = Dex.formats.get(room.battle.format);
-			dex = Dex.mod(format.mod);
-		}
+		const dex = Dex;
 		const species = Utils.deepClone(dex.species.get(args[0]));
-		if (!species.exists || species.gen > dex.gen) {
-			const monName = species.gen > dex.gen ? species.name : args[0].trim();
-			const additionalReason = species.gen > dex.gen ? ` in Generation ${dex.gen}` : ``;
-			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${monName}' not found${additionalReason}.`);
+		if (!species.exists) {
+			throw new Chat.ErrorMessage(`Error: Pok\u00e9mon '${args[0].trim()}' not found.`);
 		}
 		species.bst = 0;
 		for (const i in species.baseStats) {
-			if (dex.gen === 1 && i === 'spd') continue;
 			species.baseStats[i] *= (species.baseStats[i] <= 70 ? 2 : 1);
 			species.bst += species.baseStats[i];
 		}
 		this.sendReply(`|raw|${Chat.getDataPokemonHTML(species, dex.gen, 'BnB')}`);
 	},
 	'badnboostedhelphelp': [
-		`/bnb OR /badnboosted <pokemon>[, gen] - Shows the base stats that a Pok\u00e9mon would have in Bad 'n Boosted.`,
+		`/bnb OR /badnboosted <pokemon> - Shows the base stats that a Pok\u00e9mon would have in Bad 'n Boosted.`,
 	],
 };

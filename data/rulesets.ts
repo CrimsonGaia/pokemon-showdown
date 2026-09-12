@@ -245,8 +245,6 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 		onValidateRule(value) {
 			const type = this.dex.types.get(value);
 			if (!type.exists) throw new Error(`Misspelled type "${value}"`);
-			// Temporary hardcode until types support generations
-			if ((['Dark', 'Steel'].includes(type.name) && this.dex.gen < 2) || (type.name === 'Fairy' && this.dex.gen < 6)) { throw new Error(`Invalid type "${type.name}" in Generation ${this.dex.gen}`); }
 			if (type.name === 'Stellar') { throw new Error(`There are no Stellar-type Pok\u00e9mon.`); }
 			return type.name;
 		},
@@ -297,6 +295,9 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 						buf += `<psicon pokemon="${pokemon.species.id}" /><psicon type="${pokemon.teraType}" />`;
 					}
 					this.add(`${buf}`);
+					// Structured line the client actually parses into the topbar's Tera Type badge
+					// (the raw HTML above is just for the chat log).
+					this.add('teareveal', side.id, side.pokemon.map(pokemon => pokemon.teraType).join(','));
 				}
 			}
 			this.makeRequest('teampreview');
@@ -513,28 +514,13 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 				}
 				if (!typeTable.length) return [`Your team must share a type.`];
 			}
-			for (const set of team) { if (this.gen === 9 && set.teraType && !typeTable.includes(set.teraType) && this.ruleTable.has(`enforcesameteratype`)) { return [`${set.species}'s Tera Type must match the team's type.`]; } }
+			for (const set of team) { if (set.teraType && !typeTable.includes(set.teraType) && this.ruleTable.has(`enforcesameteratype`)) { return [`${set.species}'s Tera Type must match the team's type.`]; } }
 		},
 	},
 	enforcesameteratype: { // implemented in sametypeclause
 		effectType: 'ValidatorRule',
 		name: 'Enforce Same Tera Type',
 		desc: "Forces Pok&eacute;mon to have a Tera Type matching one of their original types.",
-	},
-	megarayquazaclause: {
-		effectType: 'Rule',
-		name: 'Mega Rayquaza Clause',
-		desc: "Prevents Rayquaza from mega evolving",
-		onBegin() {
-			this.add('rule', 'Mega Rayquaza Clause: You cannot mega evolve Rayquaza');
-			for (const pokemon of this.getAllPokemon()) {
-				if (pokemon.species.id === 'rayquaza') {
-					pokemon.canMegaEvo = null;
-					// ability to terastal was determined before the clause activated, causing incorrect behavior
-					if (!this.ruleTable.has('terastalclause')) { pokemon.canTerastallize = this.actions.canTerastallize(pokemon); }
-				}
-			}
-		},
 	},
 	terastalclause: {
 		effectType: 'Rule',
@@ -726,7 +712,6 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 			}
 			newSpecies.bst -= newSpecies.baseStats[stat];
 			newSpecies.baseStats[stat] = godSpecies.baseStats[stat];
-			if (this.gen === 1 && (stat === 'spa' || stat === 'spd')) { newSpecies.baseStats['spa'] = newSpecies.baseStats['spd'] = godSpecies.baseStats[stat]; }
 			newSpecies.bst += newSpecies.baseStats[stat];
 			return newSpecies;
 		},
@@ -799,7 +784,6 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 		desc: 'When a new Pokémon switches in for the first time, information about its types, stats and Abilities is displayed to both players.',
 		onSwitchIn(pokemon) {
 			const species = pokemon.illusion?.species || pokemon.species;
-			const gen = this.gen;
 			if (pokemon.illusion) { pokemon.m.revealed = false; }
 			// Recreation of Chat.getDataPokemonHTML
 			let buf = '<li class="result">';
@@ -809,25 +793,20 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 			buf += '<span class="col typecol">';
 			if (species.types) { for (const type of species.types) { buf += `<img src="https://${Config.routes.client}/sprites/types/${type}.png" alt="${type}" height="14" width="32">`; } }
 			buf += '</span> ';
-			if (gen >= 3) {
-				buf += '<span style="float:left;min-height:26px">';
-				if (species.abilities['1'] && (gen >= 4 || Dex.abilities.get(species.abilities['1']).gen === 3)) { buf += `<span class="col twoabilitycol">${species.abilities['0']}<br />${species.abilities['1']}</span>`; } 
-				else { buf += `<span class="col abilitycol">${species.abilities['0']}</span>`; }
-				if (species.abilities['H'] && species.abilities['S']) { buf += `<span class="col twoabilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}<br />(${species.abilities['S']})</em></span>`; } 
-				else if (species.abilities['H']) { buf += `<span class="col abilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}</em></span>`; } 
-				else if (species.abilities['S']) { buf += `<span class="col abilitycol"><em>(${species.abilities['S']})</em></span>`; } // special case for Zygarde
-				else { buf += '<span class="col abilitycol"></span>'; }
-				buf += '</span>';
-			}
+			buf += '<span style="float:left;min-height:26px">';
+			if (species.abilities['1']) { buf += `<span class="col twoabilitycol">${species.abilities['0']}<br />${species.abilities['1']}</span>`; }
+			else { buf += `<span class="col abilitycol">${species.abilities['0']}</span>`; }
+			if (species.abilities['H'] && species.abilities['S']) { buf += `<span class="col twoabilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}<br />(${species.abilities['S']})</em></span>`; }
+			else if (species.abilities['H']) { buf += `<span class="col abilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}</em></span>`; }
+			else if (species.abilities['S']) { buf += `<span class="col abilitycol"><em>(${species.abilities['S']})</em></span>`; } // special case for Zygarde
+			else { buf += '<span class="col abilitycol"></span>'; }
+			buf += '</span>';
 			buf += '<span style="float:left;min-height:26px">';
 			buf += `<span class="col statcol"><em>HP</em><br />${species.baseStats.hp}</span> `;
 			buf += `<span class="col statcol"><em>Atk</em><br />${species.baseStats.atk}</span> `;
 			buf += `<span class="col statcol"><em>Def</em><br />${species.baseStats.def}</span> `;
-			if (gen <= 1) { buf += `<span class="col statcol"><em>Spc</em><br />${species.baseStats.spa}</span> `; } 
-			else {
-				buf += `<span class="col statcol"><em>SpA</em><br />${species.baseStats.spa}</span> `;
-				buf += `<span class="col statcol"><em>SpD</em><br />${species.baseStats.spd}</span> `;
-			}
+			buf += `<span class="col statcol"><em>SpA</em><br />${species.baseStats.spa}</span> `;
+			buf += `<span class="col statcol"><em>SpD</em><br />${species.baseStats.spd}</span> `;
 			buf += `<span class="col statcol"><em>Spe</em><br />${species.baseStats.spe}</span> `;
 			buf += `<span class="col bstcol"><em>BST<br />${species.bst}</em></span> `;
 			buf += '</span>';
@@ -839,7 +818,6 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 		onDamagingHit(damage, target, source, move) {
 			if (target.hasAbility('illusion') && !target.m.revealed) {
 				const species = target.species;
-				const gen = this.gen;
 				// Recreation of Chat.getDataPokemonHTML
 				let buf = '<li class="result">';
 				buf += `<span class="col numcol">${species.tier}</span> `;
@@ -848,25 +826,20 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 				buf += '<span class="col typecol">';
 				if (species.types) { for (const type of species.types) { buf += `<img src="https://${Config.routes.client}/sprites/types/${type}.png" alt="${type}" height="14" width="32">`; } }
 				buf += '</span> ';
-				if (gen >= 3) {
-					buf += '<span style="float:left;min-height:26px">';
-					if (species.abilities['1'] && (gen >= 4 || Dex.abilities.get(species.abilities['1']).gen === 3)) { buf += `<span class="col twoabilitycol">${species.abilities['0']}<br />${species.abilities['1']}</span>`; } 
-					else { buf += `<span class="col abilitycol">${species.abilities['0']}</span>`; }
-					if (species.abilities['H'] && species.abilities['S']) { buf += `<span class="col twoabilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}<br />(${species.abilities['S']})</em></span>`; } 
-					else if (species.abilities['H']) { buf += `<span class="col abilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}</em></span>`; } 
-					else if (species.abilities['S']) { buf += `<span class="col abilitycol"><em>(${species.abilities['S']})</em></span>`; } // special case for Zygarde
-					else { buf += '<span class="col abilitycol"></span>'; }
-					buf += '</span>';
-				}
+				buf += '<span style="float:left;min-height:26px">';
+				if (species.abilities['1']) { buf += `<span class="col twoabilitycol">${species.abilities['0']}<br />${species.abilities['1']}</span>`; }
+				else { buf += `<span class="col abilitycol">${species.abilities['0']}</span>`; }
+				if (species.abilities['H'] && species.abilities['S']) { buf += `<span class="col twoabilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}<br />(${species.abilities['S']})</em></span>`; }
+				else if (species.abilities['H']) { buf += `<span class="col abilitycol${species.unreleasedHidden ? ' unreleasedhacol' : ''}"><em>${species.abilities['H']}</em></span>`; }
+				else if (species.abilities['S']) { buf += `<span class="col abilitycol"><em>(${species.abilities['S']})</em></span>`; } // special case for Zygarde
+				else { buf += '<span class="col abilitycol"></span>'; }
+				buf += '</span>';
 				buf += '<span style="float:left;min-height:26px">';
 				buf += `<span class="col statcol"><em>HP</em><br />${species.baseStats.hp}</span> `;
 				buf += `<span class="col statcol"><em>Atk</em><br />${species.baseStats.atk}</span> `;
 				buf += `<span class="col statcol"><em>Def</em><br />${species.baseStats.def}</span> `;
-				if (gen <= 1) { buf += `<span class="col statcol"><em>Spc</em><br />${species.baseStats.spa}</span> `; } 
-				else {
-					buf += `<span class="col statcol"><em>SpA</em><br />${species.baseStats.spa}</span> `;
-					buf += `<span class="col statcol"><em>SpD</em><br />${species.baseStats.spd}</span> `;
-				}
+				buf += `<span class="col statcol"><em>SpA</em><br />${species.baseStats.spa}</span> `;
+				buf += `<span class="col statcol"><em>SpD</em><br />${species.baseStats.spd}</span> `;
 				buf += `<span class="col statcol"><em>Spe</em><br />${species.baseStats.spe}</span> `;
 				buf += `<span class="col bstcol"><em>BST<br />${species.bst}</em></span> `;
 				buf += '</span>';

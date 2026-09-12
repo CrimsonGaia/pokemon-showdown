@@ -164,7 +164,17 @@ export class SQLDatabaseManager extends QueryProcessManager<DatabaseQuery, any> 
 		this.dbReady = true;
 		const { file, extension } = this.options;
 		const Database = getModule();
-		this.database = Database ? new Database(file) : null;
+		// `require('better-sqlite3')` above only loads the JS wrapper - the native .node binding
+		// is loaded lazily right here, in the Database constructor. A module that's installed but
+		// compiled for a different Node ABI (NODE_MODULE_VERSION mismatch after a Node upgrade)
+		// throws here, not in getModule()'s require - so it needs its own try/catch to degrade to
+		// "no database" instead of crashing the whole process, same as an outright missing install.
+		try {
+			this.database = Database ? new Database(file) : null;
+		} catch (err: any) {
+			console.error(`SQL database "${file}" failed to load, running without it: ${err.message}`);
+			this.database = null;
+		}
 		if (extension) this.loadExtensionFile(extension);
 	}
 	loadExtensionFile(extension: string) { return this.handleExtensions(require('../' + extension)); }

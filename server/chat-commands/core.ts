@@ -943,6 +943,13 @@ export const commands: Chat.ChatCommands = {
 		game.confirmReady(user);
 	},
 
+	requestrunback(target, room, user) {
+		const game = this.requireGame(Rooms.BestOfGame);
+		const n = parseInt(target, 10);
+		if (n !== 3 && n !== 5) return this.errorReply(`Usage: /requestrunback 3 or /requestrunback 5`);
+		game.requestRunback(user, n);
+	},
+
 	acceptopenteamsheets(target, room, user, connection, cmd) {
 		room = this.requireRoom();
 		const battle = room.battle;

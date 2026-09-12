@@ -901,6 +901,8 @@ export class Item implements Effect {
 	readonly itemClass?: readonly string[];
 	readonly isFragile?: boolean;
 	readonly isMildlyFragile?: boolean;
+	readonly forcedGuardAction: string;
+	readonly blocksGuardAction: boolean;
 	constructor(id: ID, name: string, data: any) {
 		if (!data || typeof data !== 'object') data = {};
 		if (data.name) name = data.name;
@@ -924,6 +926,8 @@ export class Item implements Effect {
 		this.itemClass = data.itemClass;
 		this.isFragile = data.isFragile;
 		this.isMildlyFragile = data.isMildlyFragile;
+		this.forcedGuardAction = data.forcedGuardAction || '';
+		this.blocksGuardAction = !!data.blocksGuardAction;
 		if (!this.gen) {
 			if (this.num >= 577) { this.gen = 6; } 
 			else if (this.num >= 537) { this.gen = 5; } 

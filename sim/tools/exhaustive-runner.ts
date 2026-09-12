@@ -137,20 +137,10 @@ export class ExhaustiveRunner {
 		const signatures = new Map();
 		for (const id of pools.items.possible) {
 			const item = dex.data.Items[id];
-			if (item.megaEvolves) {
-				const pokemon = toID(item.megaEvolves);
-				const combo = { item: id };
-				let combos = signatures.get(pokemon);
-				if (!combos) {
-					combos = [];
-					signatures.set(pokemon, combos);
-				}
-				combos.push(combo);
-			} else if (item.itemUser) {
+			if (item.itemUser) {
 				for (const user of item.itemUser) {
 					const pokemon = toID(user);
 					const combo: { item: string, move?: string } = { item: id };
-					if (item.zMoveFrom) combo.move = toID(item.zMoveFrom);
 					let combos = signatures.get(pokemon);
 					if (!combos) {
 						combos = [];
@@ -207,8 +197,8 @@ class TeamGenerator {
 
 	get exhausted() {
 		const exhausted = [this.pools.pokemon.exhausted, this.pools.moves.exhausted];
-		if (this.dex.gen >= 2) exhausted.push(this.pools.items.exhausted);
-		if (this.dex.gen >= 3) exhausted.push(this.pools.abilities.exhausted);
+		exhausted.push(this.pools.items.exhausted);
+		exhausted.push(this.pools.abilities.exhausted);
 		return Math.min.apply(null, exhausted);
 	}
 
@@ -227,7 +217,7 @@ class TeamGenerator {
 				item = combo.item;
 				if (combo.move) moves.push(combo.move);
 			} else {
-				item = this.dex.gen >= 2 ? this.pools.items.next() : '';
+				item = this.pools.items.next();
 			}
 
 			team.push({
@@ -235,7 +225,7 @@ class TeamGenerator {
 				species: species.name,
 				gender: species.gender,
 				item,
-				ability: this.dex.gen >= 3 ? this.pools.abilities.next() : 'None',
+				ability: this.pools.abilities.next(),
 				moves: moves.concat(...this.pools.moves.next(4 - moves.length)),
 				evs: {
 					hp: randomEVs(),

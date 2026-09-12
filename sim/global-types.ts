@@ -104,7 +104,6 @@ interface ModdedBattleActions {
 	inherit?: true;
 	afterMoveSecondaryEvent?: (this: BattleActions, targets: Pokemon[], pokemon: Pokemon, move: ActiveMove) => undefined;
 	calcRecoilDamage?: (this: BattleActions, damageDealt: number, move: Move, pokemon: Pokemon) => number;
-	canMegaEvo?: (this: BattleActions, pokemon: Pokemon) => string | undefined | null;
 	canMegaEvoX?: (this: BattleActions, pokemon: Pokemon) => string | undefined | null;
 	canMegaEvoY?: (this: BattleActions, pokemon: Pokemon) => string | undefined | null;
 	canMegaEvoZ?: (this: BattleActions, pokemon: Pokemon) => string | undefined | null;
@@ -138,10 +137,9 @@ interface ModdedBattleActions {
 	megaLetterTarget?: (this: BattleActions, pokemon: Pokemon, letter: 'X' | 'Y' | 'Z' | 'A' | 'Q') => string | null;
 	runMegaLetter?: (this: BattleActions, pokemon: Pokemon, letter: 'X' | 'Y' | 'Z' | 'A' | 'Q') => boolean;
 	revertMegaLetter?: (this: BattleActions, pokemon: Pokemon) => void;
-	runMove?: ( this: BattleActions, moveOrMoveName: Move | string, pokemon: Pokemon, targetLoc: number, options?: { sourceEffect?: Effect | null, zMove?: string, externalMove?: boolean, maxMove?: string, originalTarget?: Pokemon, } ) => void;
+	runMove?: ( this: BattleActions, moveOrMoveName: Move | string, pokemon: Pokemon, targetLoc: number, options?: { sourceEffect?: Effect | null, externalMove?: boolean, originalTarget?: Pokemon, } ) => void;
 	runMoveEffects?: ( this: BattleActions, damage: SpreadMoveDamage, targets: SpreadMoveTargets, source: Pokemon, move: ActiveMove, moveData: ActiveMove, isSecondary?: boolean, isSelf?: boolean ) => SpreadMoveDamage;
 	runSwitch?: (this: BattleActions, pokemon: Pokemon) => boolean;
-	runZPower?: (this: BattleActions, move: ActiveMove, pokemon: Pokemon) => void;
 	secondaries?: ( this: BattleActions, targets: SpreadMoveTargets, source: Pokemon, move: ActiveMove, moveData: ActiveMove, isSelf?: boolean ) => void;
 	selfDrops?: ( this: BattleActions, targets: SpreadMoveTargets, source: Pokemon, move: ActiveMove, moveData: ActiveMove, isSecondary?: boolean ) => void;
 	spreadMoveHit?: ( this: BattleActions, targets: SpreadMoveTargets, pokemon: Pokemon, move: ActiveMove, moveData?: ActiveMove, isSecondary?: boolean, isSelf?: boolean ) => [SpreadMoveDamage, SpreadMoveTargets];
@@ -151,8 +149,8 @@ interface ModdedBattleActions {
 	tryMoveHit?: ( this: BattleActions, target: Pokemon, pokemon: Pokemon, move: ActiveMove ) => number | undefined | false | '';
 	tryPrimaryHitEvent?: ( this: BattleActions, damage: SpreadMoveDamage, targets: SpreadMoveTargets, pokemon: Pokemon, move: ActiveMove, moveData: ActiveMove, isSecondary?: boolean ) => SpreadMoveDamage;
 	trySpreadMoveHit?: ( this: BattleActions, targets: Pokemon[], pokemon: Pokemon, move: ActiveMove, notActive?: boolean ) => boolean;
-	useMove?: ( this: BattleActions, move: Move, pokemon: Pokemon, options?: { target?: Pokemon | null, sourceEffect?: Effect | null, zMove?: string, maxMove?: string, } ) => boolean;
-	useMoveInner?: ( this: BattleActions, move: Move, pokemon: Pokemon, options?: { target?: Pokemon | null, sourceEffect?: Effect | null, zMove?: string, maxMove?: string, } ) => boolean;
+	useMove?: ( this: BattleActions, move: Move, pokemon: Pokemon, options?: { target?: Pokemon | null, sourceEffect?: Effect | null, } ) => boolean;
+	useMoveInner?: ( this: BattleActions, move: Move, pokemon: Pokemon, options?: { target?: Pokemon | null, sourceEffect?: Effect | null, } ) => boolean;
 	getDamage?: ( this: BattleActions, pokemon: Pokemon, target: Pokemon, move: string | number | ActiveMove, suppressMessages: boolean ) => number | undefined | null | false;
 	modifyDamage?: ( this: BattleActions, baseDamage: number, pokemon: Pokemon, target: Pokemon, move: ActiveMove, suppressMessages?: boolean ) => void;
 	// oms
@@ -186,7 +184,7 @@ interface ModdedBattlePokemon {
 	getAbility?: (this: Pokemon) => Ability;
 	getActionSpeed?: (this: Pokemon) => number;
 	getItem?: (this: Pokemon) => Item;
-	getMoveRequestData?: (this: Pokemon) => { moves: { move: string, id: ID, target?: string, disabled?: boolean }[], maybeDisabled?: boolean, trapped?: boolean, maybeTrapped?: boolean, canMegaEvo?: boolean, canUltraBurst?: boolean, canZMove?: ZMoveOptions, };
+	getMoveRequestData?: (this: Pokemon) => { moves: { move: string, id: ID, target?: string, disabled?: boolean }[], maybeDisabled?: boolean, trapped?: boolean, maybeTrapped?: boolean, canUltraBurst?: boolean, canZMove?: ZMoveOptions, };
 	getMoves?: (this: Pokemon, lockedMove?: string | null, restrictData?: boolean) => { move: string, id: string, disabled?: string | boolean, disabledSource?: string, target?: string, pp?: number, maxpp?: number, }[];
 	getMoveTargets?: (this: Pokemon, move: ActiveMove, target: Pokemon) => { targets: Pokemon[], pressureTargets: Pokemon[], };
 	getStat?: ( this: Pokemon, statName: StatIDExceptHP, unboosted?: boolean, unmodified?: boolean, fastReturn?: boolean ) => number;
@@ -322,7 +320,6 @@ type DefaultText = AnyObject;
 declare namespace RandomTeamsTypes {
 	export interface TeamDetails {
 		megaStone?: number;
-		zMove?: number;
 		snow?: number;
 		hail?: number;
 		rain?: number;

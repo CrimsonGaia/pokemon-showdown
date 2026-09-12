@@ -148,7 +148,6 @@ function formatType(type: TypeInfo | string) {
 
 /**
  * Gets the sets for a Pokemon for a format that uses the new schema.
- * Old formats will use getData()
  */
 function getSets(species: string | Species, format: string | Format = 'gen9randombattle'): {
 	level: number,
@@ -168,21 +167,6 @@ function getSets(species: string | Species, format: string | Format = 'gen9rando
 	);
 	const data = setsFile[species.id];
 	if (!data?.sets?.length) return null;
-	return data;
-}
-
-/**
- * Gets the random battles data for a Pokemon for formats with the old schema.
- */
-function getData(species: string | Species, format: string | Format): AnyObject | null {
-	const dex = Dex.forFormat(format);
-	format = Dex.formats.get(format);
-	species = dex.species.get(species);
-	const dataFile = JSON.parse(
-		FS(`data/random-battles/${format.mod}/data.json`).readIfExistsSync() || '{}'
-	);
-	const data = dataFile[species.id];
-	if (!data) return null;
 	return data;
 }
 
@@ -212,49 +196,6 @@ function getLevel(species: string | Species, format: string | Format): number {
 		return levelScale[species.tier] || 80;
 	}
 	return 0;
-}
-
-function getRBYMoves(species: string | Species) {
-	species = Dex.mod(`gen1`).species.get(species);
-	const data = getData(species, 'gen1randombattle');
-	if (!data) return false;
-	let buf = `<br/><b>Level</b>: ${data.level}`;
-	if (data.comboMoves) {
-		buf += `<br/><b>Combo moves</b>: `;
-		buf += data.comboMoves.map(formatMove).sort().join(", ");
-	}
-	if (data.exclusiveMoves) {
-		buf += `<br/><b>Exclusive moves</b>: `;
-		buf += data.exclusiveMoves.map(formatMove).sort().join(", ");
-	}
-	if (data.essentialMoves) {
-		buf += `<br/><b>Essential move${Chat.plural(data.essentialMoves)}</b>: `;
-		buf += data.essentialMoves.map(formatMove).sort().join(", ");
-	}
-	if (data.moves) {
-		buf += `<br/><b>Randomized moves</b>: `;
-		buf += data.moves.map(formatMove).sort().join(", ");
-	}
-	if (
-		!data.moves && !data.comboMoves &&
-		!data.exclusiveMoves && !data.essentialMove
-	) {
-		return false;
-	}
-	return buf;
-}
-
-function getLetsGoMoves(species: string | Species) {
-	species = Dex.species.get(species);
-	const data = getData(species, 'gen7letsgorandombattle');
-	if (!data) return false;
-	const isLetsGoLegal = (
-		(species.num <= 151 || ['Meltan', 'Melmetal'].includes(species.name)) &&
-		(!species.forme || ['Alola', 'Mega', 'Mega-X', 'Mega-Y', 'Starter'].includes(species.forme))
-	);
-	if (!isLetsGoLegal) return false;
-	if (!data.moves?.length) return false;
-	return data.moves.map(formatMove).sort().join(`, `);
 }
 
 function battleFactorySets(species: string | Species, tier: string | null, gen = 'gen9', isBSS = false) {
@@ -495,96 +436,48 @@ export const commands: Chat.ChatCommands = {
 		if (!args[0]) return this.parse(`/help randombattles`);
 
 		const { dex } = this.splitFormat(target, true);
-		const isLetsGo = (dex.currentMod === 'gen7letsgo');
 
 		const searchResults = dex.dataSearch(args[0], ['Pokedex']);
 
 		if (!searchResults?.length) {
-			throw new Chat.ErrorMessage(`No Pok\u00e9mon named '${args[0]}' was found${Dex.gen > dex.gen ? ` in Gen ${dex.gen}` : ""}. (Check your spelling?)`);
+			throw new Chat.ErrorMessage(`No Pok\u00e9mon named '${args[0]}' was found. (Check your spelling?)`);
 		}
 
 		let inexactMsg = '';
 		if (searchResults[0].isInexact) {
-			inexactMsg = `No Pok\u00e9mon named '${args[0]}' was found${Dex.gen > dex.gen ? ` in Gen ${dex.gen}` : ""}. Searching for '${searchResults[0].name}' instead.`;
+			inexactMsg = `No Pok\u00e9mon named '${args[0]}' was found. Searching for '${searchResults[0].name}' instead.`;
 		}
 		const species = dex.species.get(searchResults[0].name);
-		const extraFormatModifier = isLetsGo ? 'letsgo' : (dex.currentMod === 'gen8bdsp' ? 'bdsp' : '');
 		const babyModifier = isBaby ? 'baby' : '';
 		const doublesModifier = isDoubles ? 'doubles' : '';
-		const freeForAllModifier = isFFA ? (dex.gen !== 9 ? 'doubles' : 'freeforall') : '';
+		const freeForAllModifier = isFFA ? 'freeforall' : '';
 		const noDMaxModifier = isNoDMax ? 'nodmax' : '';
-		const formatName = `gen${dex.gen}${extraFormatModifier}${freeForAllModifier}${babyModifier}random${doublesModifier}battle${noDMaxModifier}`;
+		const formatName = `gen${dex.gen}${freeForAllModifier}${babyModifier}random${doublesModifier}battle${noDMaxModifier}`;
 		const format = dex.formats.get(formatName);
 
 		const movesets = [];
 		let setCount = 0;
-		if (dex.gen === 1) {
-			const rbyMoves = getRBYMoves(species);
-			if (!rbyMoves) {
-				this.sendReply(inexactMsg);
-				throw new Chat.ErrorMessage(`Error: ${species.name} has no Random Battle data in ${GEN_NAMES[toID(args[1])]}`);
-			}
-			movesets.push(`<span class="gray">Moves for ${species.name} in ${format.name}:</span>${rbyMoves}`);
-			setCount = 1;
-		} else if (isLetsGo) {
-			const lgpeMoves = getLetsGoMoves(species);
-			if (!lgpeMoves) {
-				this.sendReply(inexactMsg);
-				throw new Chat.ErrorMessage(`Error: ${species.name} has no Random Battle data in [Gen 7 Let's Go]`);
-			}
-			movesets.push(`<span class="gray">Moves for ${species.name} in ${format.name}:</span><br />${lgpeMoves}`);
-			setCount = 1;
-		} else {
-			const setsToCheck = [species];
-			if (dex.gen >= 8 && !isNoDMax) setsToCheck.push(dex.species.get(`${args[0]}gmax`));
-			if (species.otherFormes) setsToCheck.push(...species.otherFormes.map(pkmn => dex.species.get(pkmn)));
-			if ([2, 3, 4, 5, 6, 7, 9].includes(dex.gen)) {
-				for (const pokemon of setsToCheck) {
-					const data = getSets(pokemon, format.id);
-					if (!data) continue;
-					const sets = data.sets;
-					const level = data.level || getLevel(pokemon, format);
-					let buf = `<span class="gray">Moves for ${pokemon.name} in ${format.name}:</span><br/>`;
-					buf += `<b>Level</b>: ${level}`;
-					for (const set of sets) {
-						buf += `<details class="details"><summary>${set.role}</summary>`;
-						if (dex.gen === 9) {
-							buf += `<b>Tera Type${Chat.plural(set.teraTypes)}</b>: ${set.teraTypes.join(', ')}<br/>`;
-						} else if (([2, 3, 4, 5, 6, 7].includes(dex.gen)) && set.preferredTypes) {
-							buf += `<b>Preferred Type${Chat.plural(set.preferredTypes)}</b>: ${set.preferredTypes.join(', ')}<br/>`;
-						}
-						buf += `<b>Moves</b>: ${set.movepool.sort().map(formatMove).join(', ')}<br/>`;
-						if (set.abilities) {
-							buf += `<b>Abilit${Chat.plural(set.abilities, 'ies', 'y')}</b>: ${set.abilities.sort().join(', ')}`;
-						}
-						buf += '</details>';
-						setCount++;
-					}
-					movesets.push(buf);
+		const setsToCheck = [species];
+		if (!isNoDMax) setsToCheck.push(dex.species.get(`${args[0]}gmax`));
+		if (species.otherFormes) setsToCheck.push(...species.otherFormes.map(pkmn => dex.species.get(pkmn)));
+		for (const pokemon of setsToCheck) {
+			const data = getSets(pokemon, format.id);
+			if (!data) continue;
+			const sets = data.sets;
+			const level = data.level || getLevel(pokemon, format);
+			let buf = `<span class="gray">Moves for ${pokemon.name} in ${format.name}:</span><br/>`;
+			buf += `<b>Level</b>: ${level}`;
+			for (const set of sets) {
+				buf += `<details class="details"><summary>${set.role}</summary>`;
+				buf += `<b>Tera Type${Chat.plural(set.teraTypes)}</b>: ${set.teraTypes.join(', ')}<br/>`;
+				buf += `<b>Moves</b>: ${set.movepool.sort().map(formatMove).join(', ')}<br/>`;
+				if (set.abilities) {
+					buf += `<b>Abilit${Chat.plural(set.abilities, 'ies', 'y')}</b>: ${set.abilities.sort().join(', ')}`;
 				}
-			} else {
-				for (let pokemon of setsToCheck) {
-					let data = getData(pokemon, format.name);
-					if (!data && isNoDMax) {
-						pokemon = dex.species.get(pokemon.id + 'gmax');
-						data = getData(pokemon, format.name);
-					}
-					if (!data) continue;
-					if (!data.moves || pokemon.isNonstandard === 'Future') continue;
-					let randomMoves = data.moves;
-					const level = data.level || getLevel(pokemon, format);
-					if (isDoubles && data.doublesMoves) randomMoves = data.doublesMoves;
-					if (isNoDMax && data.noDynamaxMoves) randomMoves = data.noDynamaxMoves;
-					const m = randomMoves.slice().sort().map(formatMove);
-					movesets.push(
-						`<details class="details">` +
-						`<summary><span class="gray">Moves for ${pokemon.name} in ${format.name}:</span></summary>` +
-						(level ? `<b>Level</b>: ${level}<br>` : '') +
-						`${m.join(`, `)}</details>`
-					);
-					setCount++;
-				}
+				buf += '</details>';
+				setCount++;
 			}
+			movesets.push(buf);
 		}
 
 		if (!movesets.length) {
@@ -710,19 +603,7 @@ export const commands: Chat.ChatCommands = {
 			throw new Chat.ErrorMessage(`Species ${species.name} does not exist in the specified format.`);
 		}
 
-		let setExists: boolean;
-		if ([2, 3, 4, 5, 6, 7, 9].includes(dex.gen)) {
-			setExists = !!getSets(species, format);
-		} else {
-			const data = getData(species, format);
-			if (!data) {
-				setExists = false;
-			} else if (format.gameType === 'doubles' || format.gameType === 'freeforall') {
-				setExists = !!data.doublesMoves;
-			} else {
-				setExists = !!data.moves;
-			}
-		}
+		const setExists = !!getSets(species, format);
 		if (!setExists) {
 			throw new Chat.ErrorMessage(`${species.name} does not have random battle moves in ${format.name}.`);
 		}
@@ -814,7 +695,6 @@ export const commands: Chat.ChatCommands = {
 				}
 				break;
 			case 'tera': case 'teratype':
-				if (dex.gen < 9) throw new Chat.ErrorMessage("Tera Types do not exist in the specified format.");
 				const type = dex.types.get(value);
 				if (!type.exists) {
 					throw new Chat.ErrorMessage(`"${value}" is not a type in the specified format.`);

@@ -30,13 +30,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	accelerock: {
 		name: "Accelerock",
-		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		desc: "+1 priority. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "+1 priority. CRASH: 1/24 HP recoil on miss/block.",
 	},
 	acid: {
 		name: "Acid",
-		desc: "Has a 10% chance to lower the target's Special Defense by 1 stage.",
-		shortDesc: "10% chance to lower the foe(s) Sp. Def by 1.",
+		desc: "Has a 20% chance to lower the target's Special Defense by 1 stage.",
+		shortDesc: "20% chance to lower the foe(s) Sp. Def by 1.",
 		gen3: {
 			desc: "Has a 10% chance to lower the target's Defense by 1 stage.",
 			shortDesc: "10% chance to lower the foe(s) Defense by 1.",
@@ -103,8 +103,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	airslash: {
 		name: "Air Slash",
-		desc: "Has a 30% chance to make the target flinch.",
-		shortDesc: "30% chance to make the target flinch.",
+		desc: "Has a 20% chance to make the target flinch.",
+		shortDesc: "20% chance to make the target flinch.",
 	},
 	alloutpummeling: {
 		name: "All-Out Pummeling",
@@ -147,8 +147,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	ancientpower: {
 		name: "Ancient Power",
-		desc: "Has a 10% chance to raise the user's Attack, Defense, Special Attack, Special Defense, and Speed by 1 stage.",
-		shortDesc: "10% chance to raise all stats by 1 (not acc/eva).",
+		desc: "Has a 10% chance to lower all of the target's stats by 1 stage. Uses the target's Defense in damage calculations. MAGIC: ignores Tera on both sides, has a reduced 1.2x STAB modifier, and turns the target's type-based immunities into resistances (or fully neutral if Magic Dust is also active on their side).",
+		shortDesc: "10% chance to lower all of target's stats by 1. Uses target's Def.",
 	},
 	appleacid: {
 		name: "Apple Acid",
@@ -162,8 +162,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	aquajet: {
 		name: "Aqua Jet",
-		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		desc: "+1 priority. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "+1 priority. CRASH: 1/24 HP recoil on miss/block.",
 	},
 	aquaring: {
 		name: "Aqua Ring",
@@ -180,7 +180,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	aquatail: {
 		name: "Aqua Tail",
-		shortDesc: "No additional effect.",
+		shortDesc: "Trips targets with Bubblefoam or Bubbleblight.",
 	},
 	armorcannon: {
 		name: "Armor Cannon",
@@ -213,8 +213,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	aromaticmist: {
 		name: "Aromatic Mist",
-		desc: "Raises the target's Special Defense by 1 stage. Fails if there is no ally adjacent to the user.",
-		shortDesc: "Raises an ally's Sp. Def by 1.",
+		desc: "Raises the Special Defense of both the target and the user by 1 stage.",
+		shortDesc: "Raises the Sp. Def of the user and target by 1.",
 	},
 	assist: {
 		name: "Assist",
@@ -249,21 +249,21 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	astonish: {
 		name: "Astonish",
-		desc: "Has a 30% chance to make the target flinch.",
-		shortDesc: "30% chance to make the target flinch.",
+		desc: "Has a 40% chance to make the target flinch.",
+		shortDesc: "40% chance to make the target flinch.",
 		gen3: {
 			desc: "Has a 30% chance to make the target flinch. Damage doubles if the target has used Minimize while active.",
 		},
 	},
 	astralbarrage: {
 		name: "Astral Barrage",
-		desc: "No additional effect.",
-		shortDesc: "No additional effect. Hits adjacent foes.",
+		desc: "Has a 10% chance to inflict Fear on the target. Hits adjacent foes.",
+		shortDesc: "10% chance to inflict Fear. Hits adjacent foes.",
 	},
 	attackorder: {
 		name: "Attack Order",
-		desc: "Has a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio.",
+		desc: "Has a higher chance for a critical hit. If the user's ally is Bug-type, uses the ally's Attack stat in damage calculations.",
+		shortDesc: "High crit ratio. Uses ally's Attack if ally is Bug-type.",
 	},
 	attract: {
 		name: "Attract",
@@ -285,17 +285,18 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	aurasphere: {
 		name: "Aura Sphere",
-		shortDesc: "This move does not check accuracy.",
+		desc: "This move does not check accuracy. Power is 1.5x if the target has an active Aura status. Unless the user already has an Aura status, it takes recoil damage equal to 1/24 of its max HP.",
+		shortDesc: "Never misses. 1.5x power vs Aura targets. Recoil unless user has Aura.",
 	},
 	aurawheel: {
 		name: "Aura Wheel",
-		desc: "Has a 100% chance to raise the user's Speed by 1 stage. If the user is a Morpeko in Full Belly Mode, this move is Electric type. If the user is a Morpeko in Hangry Mode, this move is Dark type. This move cannot be used successfully unless the user's current form, while considering Transform, is Full Belly or Hangry Mode Morpeko.",
-		shortDesc: "Morpeko: Electric; Hangry: Dark; 100% +1 Spe.",
+		desc: "Has a 100% chance to raise the user's Speed by 1 stage. Power is 1.5x if the target has an Aura status. If the user is a Morpeko in Full Belly Mode, this move is Electric type. If the user is a Morpeko in Hangry Mode, this move is Dark type. This move cannot be used successfully unless the user's current form, while considering Transform, is Full Belly or Hangry Mode Morpeko.",
+		shortDesc: "Morpeko: Electric; Hangry: Dark; 100% +1 Spe. 1.5x vs Aura.",
 	},
 	aurorabeam: {
 		name: "Aurora Beam",
-		desc: "Has a 10% chance to lower the target's Attack by 1 stage.",
-		shortDesc: "10% chance to lower the target's Attack by 1.",
+		desc: "Has a separate 30% chance to lower the target's Attack by 1 stage and a separate 30% chance to lower its Special Attack by 1 stage. Power is 1.5x under Hail or Snow.",
+		shortDesc: "30% -1 Atk, 30% -1 SpA (independent). 1.5x power in hail/snow.",
 		gen1: {
 			desc: "Has a 33% chance to lower the target's Attack by 1 stage.",
 			shortDesc: "33% chance to lower the target's Attack by 1.",
@@ -322,16 +323,16 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	avalanche: {
 		name: "Avalanche",
-		desc: "Power doubles if the user was hit by the target this turn.",
-		shortDesc: "Power doubles if user is damaged by the target.",
+		desc: "Power doubles (and crit ratio rises to +6 stages) if the user was hit by any Pokemon this turn. Power is also raised from 60 to 90 during Snow.",
+		shortDesc: "2x power (and high crit) if user was hit this turn. 90 power in Snow.",
 		gen4: {
 			desc: "Power doubles if the user was hit by a Pokemon in the target's position this turn.",
 		},
 	},
 	axekick: {
 		name: "Axe Kick",
-		desc: "Has a 30% chance to confuse the target. If this attack is not successful, the user loses half of its maximum HP, rounded down, as crash damage. Pokemon with the Magic Guard Ability are unaffected by crash damage.",
-		shortDesc: "30% confusion. User loses 50% max HP if miss.",
+		desc: "Has a 20% chance to confuse the target. Until the user's next action, it is Spent: it takes 2x incoming damage, and moves that target it are perfectly accurate.",
+		shortDesc: "20% confuse. Spent until next action (2x dmg taken).",
 
 		damage: "#crash",
 	},
@@ -363,8 +364,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	barrage: {
 		name: "Barrage",
-		desc: "Hits two to five times. Has a 35% chance to hit two or three times and a 15% chance to hit four or five times. If one of the hits breaks the target's substitute, it will take damage for the remaining hits. If the user has the Skill Link Ability, this move will always hit five times.",
-		shortDesc: "Hits 2-5 times in one turn.",
+		desc: "Always hits 6 times, each hit checking accuracy independently. Uses the user's Special Attack in damage calculations despite being a Physical move.",
+		shortDesc: "Always hits 6 times (each checks accuracy). Uses Sp. Atk.",
 		gen4: {
 			desc: "Hits two to five times. Has a 3/8 chance to hit two or three times, and a 1/8 chance to hit four or five times. If one of the hits breaks the target's substitute, it will take damage for the remaining hits. If the user has the Skill Link Ability, this move will always hit five times. If the target has a Focus Sash and had full HP when this move started, it will not be knocked out regardless of the number of hits.",
 		},
@@ -428,7 +429,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	behemothbash: {
 		name: "Behemoth Bash",
-		shortDesc: "No additional effect.",
+		desc: "Power is 1.5x if the target's height is 2.5m or more. Hits Steel-type targets neutrally. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "1.5x power vs tall targets. Neutral vs Steel. CRASH 1/24 HP.",
 		gen8: {
 			shortDesc: "Damage doubles if the target is Dynamaxed.",
 		},
@@ -492,8 +494,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	bind: {
 		name: "Bind",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -553,8 +555,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	blazingtorque: {
 		name: "Blazing Torque",
-		desc: "Has a 30% chance to burn the target.",
-		shortDesc: "30% chance to burn the target.",
+		desc: "Has a 30% chance to burn the target. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "30% burn. CRASH: 1/16 HP recoil on miss/block.",
 	},
 	bleakwindstorm: {
 		name: "Bleakwind Storm",
@@ -563,8 +565,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	blizzard: {
 		name: "Blizzard",
-		desc: "Has a 10% chance to freeze the target. If the weather is Snow, this move does not check accuracy.",
-		shortDesc: "10% chance to freeze foe(s). Can't miss in Snow.",
+		desc: "Has a 10% chance to give the target Frostbite. If the weather is Snow, this move does not check accuracy. This move's accuracy is 50% under Sandstorm, Sunny Day, Turbulent Winds, or Delta Stream.",
+		shortDesc: "10% Frostbite. Can't miss in Snow. 50% acc. in sand/sun/wind.",
 		gen8: {
 			desc: "Has a 10% chance to freeze the target. If the weather is Hail, this move does not check accuracy.",
 			shortDesc: "10% chance to freeze foe(s). Can't miss in Hail.",
@@ -627,8 +629,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	boltstrike: {
 		name: "Bolt Strike",
-		desc: "Has a 20% chance to paralyze the target.",
-		shortDesc: "20% chance to paralyze the target.",
+		desc: "Has a 25% chance to paralyze the target. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "25% paralyze. CRASH: 1/16 HP recoil on miss/block.",
 	},
 	boneclub: {
 		name: "Bone Club",
@@ -696,8 +698,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	bravebird: {
 		name: "Brave Bird",
-		desc: "If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 33% recoil.",
+		desc: "If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP. AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "33% recoil. AIRBORNE. CRASH: 1/16 HP recoil on miss/block.",
 		gen4: {
 			desc: "If the target lost HP, the user takes recoil damage equal to 1/3 the HP lost by the target, rounded down, but not less than 1 HP.",
 			shortDesc: "Has 1/3 recoil.",
@@ -705,8 +707,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	breakingswipe: {
 		name: "Breaking Swipe",
-		desc: "Has a 100% chance to lower the target's Attack by 1 stage.",
-		shortDesc: "100% chance to lower the foe(s) Attack by 1.",
+		desc: "Has a 100% chance to lower the target's Attack by 1 stage. SWEEP: if the target's selected move has lower priority than this move, trips it.",
+		shortDesc: "100% -1 Attack. SWEEP: trips lower-priority targets.",
 	},
 	breakneckblitz: {
 		name: "Breakneck Blitz",
@@ -741,8 +743,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	bubble: {
 		name: "Bubble",
-		desc: "Has a 10% chance to lower the target's Speed by 1 stage.",
-		shortDesc: "10% chance to lower the foe(s) Speed by 1.",
+		desc: "Has a 100% chance to give the target(s) Bubbleblight.",
+		shortDesc: "100% chance to give the foe(s) Bubbleblight.",
 		gen1: {
 			desc: "Has a 33% chance to lower the target's Speed by 1 stage.",
 			shortDesc: "33% chance to lower the target's Speed by 1.",
@@ -753,8 +755,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	bubblebeam: {
 		name: "Bubble Beam",
-		desc: "Has a 10% chance to lower the target's Speed by 1 stage.",
-		shortDesc: "10% chance to lower the target's Speed by 1.",
+		desc: "Has a 70% chance to give the target Bubbleblight.",
+		shortDesc: "70% chance to give the target Bubbleblight.",
 		gen1: {
 			desc: "Has a 33% chance to lower the target's Speed by 1 stage.",
 			shortDesc: "33% chance to lower the target's Speed by 1.",
@@ -772,8 +774,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	bugbuzz: {
 		name: "Bug Buzz",
-		desc: "Has a 10% chance to lower the target's Special Defense by 1 stage.",
-		shortDesc: "10% chance to lower the target's Sp. Def by 1.",
+		desc: "Has a 20% chance to lower the target's Special Defense by 1 stage.",
+		shortDesc: "20% chance to lower the target's Sp. Def by 1.",
 	},
 	bulkup: {
 		name: "Bulk Up",
@@ -788,7 +790,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	bulletpunch: {
 		name: "Bullet Punch",
 		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		shortDesc: "+1 priority.",
 	},
 	bulletseed: {
 		name: "Bullet Seed",
@@ -946,8 +948,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	chloroblast: {
 		name: "Chloroblast",
-		desc: "If this move is successful, the user loses 1/2 of its maximum HP, rounded up, unless the user has the Magic Guard or Rock Head Abilities.",
-		shortDesc: "User loses 50% max HP.",
+		desc: "Fails unless the user is Grass-type. Unless the weather is Sun or Desolate Land, the user's Grass typing becomes typeless after this move is used.",
+		shortDesc: "Grass-type only. Removes user's Grass type unless sunny.",
 	},
 	circlethrow: {
 		name: "Circle Throw",
@@ -956,8 +958,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	clamp: {
 		name: "Clamp",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -1018,13 +1020,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	collisioncourse: {
 		name: "Collision Course",
-		desc: "Damage is multiplied by 1.3333 if this move is super effective against the target.",
-		shortDesc: "Deals 1.3333x damage with supereffective hits.",
+		desc: "Damage is multiplied by 1.3333 if this move is super effective against the target. AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "1.3333x on supereffective hits. AIRBORNE. CRASH 1/12 HP.",
 	},
 	combattorque: {
 		name: "Combat Torque",
-		desc: "Has a 30% chance to paralyze the target.",
-		shortDesc: "30% chance to paralyze the target.",
+		desc: "CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "CRASH: 1/12 HP recoil on miss/block.",
 	},
 	cometpunch: {
 		name: "Comet Punch",
@@ -1252,16 +1254,16 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	crushgrip: {
 		name: "Crush Grip",
-		desc: "Power is equal to 120 * (target's current HP / target's maximum HP), rounded half down, but not less than 1.",
-		shortDesc: "More power the more HP the target has left.",
+		desc: "Power is equal to 180 * (target's current HP / target's maximum HP), rounded half down, but not less than 1.",
+		shortDesc: "More power the more HP the target has left. Up to 180 BP.",
 		gen4: {
 			desc: "Power is equal to 120 * (target's current HP / target's maximum HP) + 1, rounded down.",
 		},
 	},
 	curse: {
 		name: "Curse",
-		desc: "If the user is not a Ghost type, lowers the user's Speed by 1 stage and raises the user's Attack and Defense by 1 stage. If the user is a Ghost type, the user loses 1/2 of its maximum HP, rounded down and even if it would cause fainting, in exchange for the target losing 1/4 of its maximum HP, rounded down, at the end of each turn while it is active. If the target uses Baton Pass, the replacement will continue to be affected. Fails if there is no target or if the target is already affected.",
-		shortDesc: "Curses if Ghost, else -1 Spe, +1 Atk, +1 Def.",
+		desc: "If the user is not a Ghost type, lowers the user's Speed by 1 stage and raises the user's Attack and Defense by 1 stage each. If the user is a Ghost type, the user loses 1/4 of its maximum HP, rounded down, in exchange for the target losing 1/4 of its maximum HP, rounded down, at the end of each turn while it is active. MAGIC: ignores Tera on both sides, has a reduced 1.2x STAB modifier, and turns the target's type-based immunities into resistances (or fully neutral if Magic Dust is also active on their side).",
+		shortDesc: "Curses if Ghost (user loses 1/4 HP), else -1 Spe, +1 Atk/Def.",
 		gen4: {
 			desc: "If the user is not a Ghost type, lowers the user's Speed by 1 stage and raises the user's Attack and Defense by 1 stage. If the user is a Ghost type, the user loses 1/2 of its maximum HP, rounded down and even if it would cause fainting, in exchange for the target losing 1/4 of its maximum HP, rounded down, at the end of each turn while it is active. If the target uses Baton Pass, the replacement will continue to be affected. Fails if there is no target or if the target is already affected or has a substitute.",
 		},
@@ -1288,8 +1290,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	darkvoid: {
 		name: "Dark Void",
-		desc: "Causes the target to fall asleep. This move cannot be used successfully unless the user's current form, while considering Transform, is Darkrai.",
-		shortDesc: "Darkrai: Causes the foe(s) to fall asleep.",
+		desc: "Makes the target(s) drowsy; they fall asleep after a few turns.",
+		shortDesc: "Makes the foe(s) drowsy; they fall asleep after a few turns.",
 		gen6: {
 			desc: "Causes the target to fall asleep.",
 			shortDesc: "Causes the foe(s) to fall asleep.",
@@ -1414,8 +1416,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	direclaw: {
 		name: "Dire Claw",
-		desc: "Has a 50% chance to cause the target to either fall asleep, become poisoned, or become paralyzed.",
-		shortDesc: "50% chance to sleep, poison, or paralyze target.",
+		desc: "Has a 39% chance to either poison, paralyze, or make the target drowsy (it falls asleep after a few turns).",
+		shortDesc: "39% chance to poison, paralyze, or make target drowsy.",
 	},
 	disable: {
 		name: "Disable",
@@ -1505,8 +1507,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	doubleedge: {
 		name: "Double-Edge",
-		desc: "If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 33% recoil.",
+		desc: "If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/8 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "33% recoil. CRASH: 1/8 HP recoil on miss/block.",
 		gen4: {
 			desc: "If the target lost HP, the user takes recoil damage equal to 1/3 the HP lost by the target, rounded down, but not less than 1 HP.",
 			shortDesc: "Has 1/3 recoil.",
@@ -1569,8 +1571,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	doubleteam: {
 		name: "Double Team",
-		desc: "Raises the user's evasiveness by 1 stage.",
-		shortDesc: "Raises the user's evasiveness by 1.",
+		desc: "Halves the accuracy of moves used against the user this turn. Raises the user's Speed by 1 stage at the end of the turn. Grants the user's next move a Parental Bond-style second hit.",
+		shortDesc: "Halves incoming accuracy. +1 Speed. Next move hits twice.",
 	},
 	dracometeor: {
 		name: "Draco Meteor",
@@ -1586,19 +1588,19 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	dragonbreath: {
 		name: "Dragon Breath",
-		desc: "Has a 30% chance to paralyze the target.",
-		shortDesc: "30% chance to paralyze the target.",
+		desc: "Has an 80% chance to inflict Dragonblight on the target and a 10% chance to self-inflict Dragonblight.",
+		shortDesc: "80% Dragonblight target, 10% self-inflict.",
 	},
 	dragoncheer: {
 		name: "Dragon Cheer",
-		desc: "Raises the target's chance for a critical hit by 1 stage, or by 2 stages if the target is Dragon type. Fails if there is no ally adjacent to the user, or if the target already has this effect or the Focus Energy effect. Baton Pass can be used to transfer this effect to an ally.",
-		shortDesc: "Ally: Crit ratio +1, or +2 if ally is Dragon type.",
+		desc: "Raises the target's chance for a critical hit by 2 stages, or by 5 stages if the target is Dragon-type. Stacks up to 3 times, and persists through switches. The Dragon-type check is dynamic and updates if the target's typing changes. MAGIC: ignores Tera on both sides, has a reduced 1.2x STAB modifier, and turns the target's type-based immunities into resistances (or fully neutral if Magic Dust is also active on their side). SOUND: this move bypasses substitutes.",
+		shortDesc: "+2 Crit, or +5 if Dragon-type. Stacks to 3, persistent.",
 
 		start: "#focusenergy",
 	},
 	dragonclaw: {
 		name: "Dragon Claw",
-		shortDesc: "No additional effect.",
+		shortDesc: "20% chance to inflict Dragonblight, 5% self-inflict.",
 	},
 	dragondance: {
 		name: "Dragon Dance",
@@ -1617,28 +1619,29 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	dragonhammer: {
 		name: "Dragon Hammer",
-		shortDesc: "No additional effect.",
+		shortDesc: "40% chance to inflict Dragonblight, 10% self-inflict.",
 	},
 	dragonpulse: {
 		name: "Dragon Pulse",
-		shortDesc: "No additional effect.",
+		shortDesc: "20% chance to inflict Dragonblight, 5% self-inflict.",
 	},
 	dragonrage: {
 		name: "Dragon Rage",
-		shortDesc: "Deals 40 HP of damage to the target.",
+		desc: "Always deals 40 HP of damage to the target. Grants the user 'Dragon's Fury' Aura for 4 turns.",
+		shortDesc: "Always 40 HP damage. Grants user 'Dragon's Fury' Aura (4 turns).",
 	},
 	dragonrush: {
 		name: "Dragon Rush",
-		desc: "Has a 20% chance to make the target flinch. Damage doubles and no accuracy check is done if the target has used Minimize while active.",
-		shortDesc: "20% chance to make the target flinch.",
+		desc: "Has a 30% chance to make the target flinch and a 20% chance to inflict Dragonblight on the user. AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "30% flinch. 20% self-Dragonblight. AIRBORNE. CRASH 1/12 HP.",
 		gen5: {
 			desc: "Has a 20% chance to make the target flinch.",
 		},
 	},
 	dragontail: {
 		name: "Dragon Tail",
-		desc: "If both the user and the target have not fainted, the target is forced to switch out and be replaced with a random unfainted ally. This effect fails if the target used Ingrain previously, has the Suction Cups Ability, or this move hit a substitute.",
-		shortDesc: "Forces the target to switch to a random ally.",
+		desc: "-6 priority. If both the user and the target have not fainted, the target is forced to switch out and be replaced with a random unfainted ally. This effect fails if the target used Ingrain previously, has the Suction Cups Ability, or this move hit a substitute. SWEEP: if the target's selected move has lower priority than this move, trips it.",
+		shortDesc: "-6 priority. Phases target out. SWEEP.",
 	},
 	drainingkiss: {
 		name: "Draining Kiss",
@@ -1655,8 +1658,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	dreameater: {
 		name: "Dream Eater",
-		desc: "The target is unaffected by this move unless it is asleep. The user recovers 1/2 the HP lost by the target, rounded half up. If Big Root is held by the user, the HP recovered is 1.3x normal, rounded half down.",
-		shortDesc: "User gains 1/2 HP inflicted. Sleeping target only.",
+		desc: "The target is unaffected by this move unless it is asleep. The user recovers 3/4 the HP lost by the target, rounded half up. If Big Root is held by the user, the HP recovered is 1.3x normal, rounded half down.",
+		shortDesc: "User gains 3/4 HP inflicted. Sleeping target only.",
 		gen4: {
 			desc: "The target is unaffected by this move unless it is asleep and does not have a substitute. The user recovers 1/2 the HP lost by the target, rounded down, but not less than 1 HP. If Big Root is held by the user, the HP recovered is 1.3x normal, rounded down.",
 		},
@@ -1669,7 +1672,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	drillpeck: {
 		name: "Drill Peck",
-		shortDesc: "No additional effect.",
+		shortDesc: "PIERCE: breaks through protection for half damage.",
 	},
 	drillrun: {
 		name: "Drill Run",
@@ -1693,7 +1696,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	dynamaxcannon: {
 		name: "Dynamax Cannon",
-		shortDesc: "No additional effect.",
+		desc: "Has a 10% chance to inflict Dragonblight on the target. Power is 1.5x if the target's height is 2.5m or more. On hit, the target's height and weight increase by 10%.",
+		shortDesc: "10% Dragonblight. 1.5x power vs tall targets. Target grows.",
 		gen8: {
 			shortDesc: "Damage doubles if the target is Dynamaxed.",
 		},
@@ -1710,8 +1714,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	earthquake: {
 		name: "Earthquake",
-		desc: "Damage doubles if the target is using Dig.",
-		shortDesc: "Hits adjacent Pokemon. Double damage on Dig.",
+		desc: "SWEEP: if the target's selected move has lower priority than this move, trips it.",
+		shortDesc: "Hits adjacent Pokemon. SWEEP: trips lower-priority targets.",
 		gen4: {
 			desc: "Power doubles if the target is using Dig.",
 			shortDesc: "Hits adjacent Pokemon. Power doubles on Dig.",
@@ -1770,8 +1774,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	electrodrift: {
 		name: "Electro Drift",
-		desc: "Damage is multiplied by 1.3333 if this move is super effective against the target.",
-		shortDesc: "Deals 1.3333x damage with supereffective hits.",
+		desc: "Damage is multiplied by 1.3333 if this move is super effective against the target. AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "1.3333x on supereffective hits. AIRBORNE. CRASH 1/12 HP.",
 	},
 	electroshot: {
 		name: "Electro Shot",
@@ -1862,8 +1866,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	energyball: {
 		name: "Energy Ball",
-		desc: "Has a 10% chance to lower the target's Special Defense by 1 stage.",
-		shortDesc: "10% chance to lower the target's Sp. Def by 1.",
+		desc: "Has a 20% chance to lower the target's Special Defense by 1 stage.",
+		shortDesc: "20% chance to lower the target's Sp. Def by 1.",
 	},
 	entrainment: {
 		name: "Entrainment",
@@ -1889,8 +1893,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	esperwing: {
 		name: "Esper Wing",
-		desc: "Has a 100% chance to raise the user's Speed by 1 stage and a higher chance for a critical hit.",
-		shortDesc: "100% chance to raise user Speed by 1. High crit.",
+		desc: "Has a higher chance for a critical hit. Raises the user's Speed by 1 stage if this move crits.",
+		shortDesc: "High crit ratio. +1 Speed on a critical hit.",
 	},
 	eternabeam: {
 		name: "Eternabeam",
@@ -1922,8 +1926,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	extrasensory: {
 		name: "Extrasensory",
-		desc: "Has a 10% chance to make the target flinch.",
-		shortDesc: "10% chance to make the target flinch.",
+		desc: "Has a 70% chance to inflict a status based on the target's type, ignoring immunities: Dragon-Dragonblight, Electric-Paralysis, Fighting-'Migraine' Aura, Fire-Burn, Ghost-Curse, Ice-Frostbite, Normal-Drowsy, Poison-Poison, Psychic-Confusion.",
+		shortDesc: "70% chance to inflict a status based on the target's type.",
 		gen3: {
 			desc: "Has a 10% chance to make the target flinch. Damage doubles if the target has used Minimize while active.",
 		},
@@ -1935,33 +1939,35 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	extremespeed: {
 		name: "Extreme Speed",
-		desc: "No additional effect.",
-		shortDesc: "Nearly always goes first.",
+		desc: "+3 priority. CRASH: user takes 1/8 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "+3 priority. CRASH: 1/8 HP recoil on miss/block.",
 		gen4: {
-			shortDesc: "Usually goes first.",
+			shortDesc: "+1 priority.",
 		},
 	},
 	facade: {
 		name: "Facade",
-		desc: "Power doubles if the user is burned, paralyzed, or poisoned. The physical damage halving effect from the user's burn is ignored.",
-		shortDesc: "Power doubles if user is burn/poison/paralyzed.",
+		desc: "Power doubles if the user has any status condition other than Sleep or Aura.",
+		shortDesc: "2x power if user has a status (not Sleep/Aura).",
 		gen5: {
 			desc: "Power doubles if the user is burned, paralyzed, or poisoned.",
 		},
 	},
 	fairylock: {
 		name: "Fairy Lock",
-		desc: "Prevents all active Pokemon from switching next turn. A Pokemon can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. Fails if the effect is already active.",
-		shortDesc: "Prevents all Pokemon from switching next turn.",
+		desc: "For 3 turns, traps all foes and blocks their Airborne-, Dance-, Magic-, and Wing-flagged moves. Dark, Dragon, and Ghost-type Pokemon take 1/12 of their max HP as damage each turn, and take extra damage if hit by a Fire-type move while trapped.",
+		shortDesc: "3-turn trap; blocks Airborne/Dance/Magic/Wing moves.",
 		gen7: {
 			desc: "Prevents all active Pokemon from switching next turn. A Pokemon can still switch out if it is holding Shed Shell or uses Baton Pass, Parting Shot, U-turn, or Volt Switch. Fails if the effect is already active.",
 		},
 
 		activate: "  No one will be able to run away during the next turn!",
+		block: "  [POKEMON] is bound by magic chains and can't use that move!",
 	},
 	fairywind: {
 		name: "Fairy Wind",
-		shortDesc: "No additional effect.",
+		desc: "Applies Magic Dust to the target, removing its type immunities for 3 turns. Also extends the duration of Misty Terrain by 2 turns. MAGIC: ignores Tera on both sides, has a reduced 1.2x STAB modifier, and turns the target's type-based immunities into resistances (or fully neutral if Magic Dust is also active on their side).",
+		shortDesc: "Applies Magic Dust to the target.",
 	},
 	fakeout: {
 		name: "Fake Out",
@@ -2010,8 +2016,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	fellstinger: {
 		name: "Fell Stinger",
-		desc: "Raises the user's Attack by 3 stages if this move knocks out the target.",
-		shortDesc: "Raises user's Attack by 3 if this KOes the target.",
+		desc: "If this move knocks out the target, grants the user the 'Fell Stinger' aura for 3 turns. PIERCE: breaks through protection effects, dealing 1/4 the usual damage.",
+		shortDesc: "KO grants 'Fell Stinger' aura (3 turns). PIERCE 1/4 dmg.",
 		gen6: {
 			desc: "Raises the user's Attack by 2 stages if this move knocks out the target.",
 			shortDesc: "Raises user's Attack by 2 if this KOes the target.",
@@ -2019,7 +2025,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	ficklebeam: {
 		name: "Fickle Beam",
-		shortDesc: "Has a 30% chance this move's power is doubled.",
+		shortDesc: "Hits 1-7 times. 10% Dragonblight, 1% self-inflict.",
 
 		activate: "  [POKEMON] is going all out for this attack!",
 	},
@@ -2035,8 +2041,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	filletaway: {
 		name: "Fillet Away",
-		desc: "Raises the user's Attack, Special Attack, and Speed by 2 stages in exchange for the user losing 1/2 of its maximum HP, rounded down. Fails if the user would faint or if its Attack, Special Attack, and Speed stat stages would not change.",
-		shortDesc: "+2 Attack, Sp. Atk, Speed for 1/2 user's max HP.",
+		desc: "Raises the user's Attack, Special Attack, and Speed by 2 stages in exchange for the user losing 1/4 of its maximum HP, rounded down. Fails if the user would faint or if its Attack, Special Attack, and Speed stat stages would not change.",
+		shortDesc: "+2 Attack, Sp. Atk, Speed for 1/4 user's max HP.",
 	},
 	finalgambit: {
 		name: "Final Gambit",
@@ -2062,8 +2068,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	firelash: {
 		name: "Fire Lash",
-		desc: "Has a 100% chance to lower the target's Defense by 1 stage.",
-		shortDesc: "100% chance to lower the target's Defense by 1.",
+		desc: "Uses the user's Special Attack in damage calculations. Has a 50% chance to lower the target's Defense by 1 stage and a 10% chance to burn it.",
+		shortDesc: "Uses Sp. Atk. 50% -1 Def, 10% burn.",
 	},
 	firepledge: {
 		name: "Fire Pledge",
@@ -2082,8 +2088,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	firespin: {
 		name: "Fire Spin",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "Has a 10% chance to burn the target, plus a further 10% chance to burn it at the end of each turn it deals Bind damage. BINDING: For 5-7 turns (8 with Grip Claw), traps the target and deals 1/8 of its max HP (1/6 with Binding Band) at the end of each turn.",
+		shortDesc: "10% burn. 10% burn/turn. Inflicts Bind for 5-7 turns.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -2110,8 +2116,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	firstimpression: {
 		name: "First Impression",
-		desc: "Fails unless it is the user's first turn on the field.",
-		shortDesc: "Nearly always goes first. First turn out only.",
+		desc: "+4 priority. Fails unless it is the user's first turn on the field. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "+4 priority. First turn only. CRASH: 1/16 HP on miss/block.",
 	},
 	fishiousrend: {
 		name: "Fishious Rend",
@@ -2146,8 +2152,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	flameburst: {
 		name: "Flame Burst",
-		desc: "If this move is successful, the target's ally loses 1/16 of its maximum HP, rounded down, unless it has the Magic Guard Ability.",
-		shortDesc: "Damages Pokemon next to the target as well.",
+		desc: "If this move is successful, the target's ally loses HP based on this move's Fire-type effectiveness against it, from 1/3 of its max HP if 2x weak down to 1/16 if resistant, unless it has the Magic Guard Ability.",
+		shortDesc: "Damages Pokemon next to target; more if Fire-weak.",
 		gen6: {
 			desc: "If this move is successful, each ally adjacent to the target loses 1/16 of its maximum HP, rounded down, unless it has the Magic Guard Ability.",
 		},
@@ -2156,13 +2162,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	flamecharge: {
 		name: "Flame Charge",
-		desc: "Has a 100% chance to raise the user's Speed by 1 stage.",
-		shortDesc: "100% chance to raise the user's Speed by 1.",
+		desc: "Has a 100% chance to raise the user's Speed by 1 stage. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "100% +1 Speed. CRASH: 1/24 HP recoil on miss/block.",
 	},
 	flamewheel: {
 		name: "Flame Wheel",
-		desc: "Has a 10% chance to burn the target.",
-		shortDesc: "10% chance to burn the target. Thaws user.",
+		desc: "Has a 20% chance to burn the target and a 75% chance to raise the user's Speed by 1 stage.",
+		shortDesc: "20% burn. 75% chance to raise user's Speed by 1.",
 	},
 	flamethrower: {
 		name: "Flamethrower",
@@ -2171,8 +2177,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	flareblitz: {
 		name: "Flare Blitz",
-		desc: "Has a 10% chance to burn the target. If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 33% recoil. 10% chance to burn. Thaws user.",
+		desc: "Has a 10% chance to burn the target. If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/10 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "33% recoil. 10% burn. CRASH: 1/10 HP recoil on miss/block.",
 		gen4: {
 			desc: "Has a 10% chance to burn the target. If the target lost HP, the user takes recoil damage equal to 1/3 the HP lost by the target, rounded down, but not less than 1 HP.",
 			shortDesc: "Has 1/3 recoil. 10% chance to burn. Thaws user.",
@@ -2180,8 +2186,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	flash: {
 		name: "Flash",
-		desc: "Lowers the target's accuracy by 1 stage.",
-		shortDesc: "Lowers the target's accuracy by 1.",
+		desc: "Makes the target flinch, unless it resists Light-flagged moves.",
+		shortDesc: "Makes the target flinch, unless it resists Light moves.",
 	},
 	flashcannon: {
 		name: "Flash Cannon",
@@ -2227,8 +2233,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	flowershield: {
 		name: "Flower Shield",
-		desc: "Raises the Defense of all active Grass-type Pokemon by 1 stage. Fails if there are no active Grass-type Pokemon.",
-		shortDesc: "Raises Defense by 1 of all active Grass types.",
+		desc: "Raises the Defense of all active allies by 1 stage, or 2 stages for Grass-type allies.",
+		shortDesc: "+1 Def to all allies; Grass-type allies get +2.",
 	},
 	flowertrick: {
 		name: "Flower Trick",
@@ -2273,8 +2279,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	focusblast: {
 		name: "Focus Blast",
-		desc: "Has a 10% chance to lower the target's Special Defense by 1 stage.",
-		shortDesc: "10% chance to lower the target's Sp. Def by 1.",
+		desc: "Has a 30% chance to lower the target's Special Defense by 1 stage.",
+		shortDesc: "30% chance to lower the target's Sp. Def by 1.",
 	},
 	focusenergy: {
 		name: "Focus Energy",
@@ -2408,8 +2414,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	furycutter: {
 		name: "Fury Cutter",
-		desc: "Power doubles with each successful hit, up to a maximum of 160 power. The power is reset if this move misses or another move is used.",
-		shortDesc: "Power doubles with each hit, up to 160.",
+		desc: "Hits 2-5 times (4-5 times with Loaded Dice). Power increases by 8 each time the user is hit by a damaging move, up to a maximum of 100.",
+		shortDesc: "Hits 2-5 times. Power ramps +8 (max 100) when user is hit.",
 	},
 	furyswipes: {
 		name: "Fury Swipes",
@@ -2503,12 +2509,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	gigaimpact: {
 		name: "Giga Impact",
-		desc: "If this move is successful, the user must recharge on the following turn and cannot select a move.",
-		shortDesc: "User cannot move next turn.",
+		desc: "This move cannot be selected again on the turn immediately after it's used. CRASH: user takes 1/8 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "Can't be used twice in a row. CRASH: 1/8 HP on miss/block.",
 	},
 	gigatonhammer: {
 		name: "Gigaton Hammer",
-		shortDesc: "Cannot be selected the turn after it's used.",
+		desc: "Cannot be selected the turn after it's used. Always super effective against Steel-type targets.",
+		shortDesc: "Can't be used twice in a row. Super effective vs Steel.",
 	},
 	gigavolthavoc: {
 		name: "Gigavolt Havoc",
@@ -2526,8 +2533,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	glaiverush: {
 		name: "Glaive Rush",
-		desc: "If this move is successful, moves targeted at the user deal double damage and do not check accuracy until the user's next turn.",
-		shortDesc: "User takes sure-hit 2x damage until its next turn.",
+		desc: "Has a 10% chance to inflict Dragonblight on the target and a 10% chance to self-inflict Dragonblight. Until the user's next action, it is Spent: it takes 2x incoming damage, and moves that target it are perfectly accurate. CRASH: user takes 1/10 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "10% Dragonblight target, 10% self. Spent until next action. CRASH 1/10 HP.",
 	},
 	glare: {
 		name: "Glare",
@@ -2746,12 +2753,12 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	grasswhistle: {
 		name: "Grass Whistle",
-		shortDesc: "Causes the target to fall asleep.",
+		shortDesc: "Makes adjacent Pokemon drowsy (Grass types immune).",
 	},
 	grassyglide: {
 		name: "Grassy Glide",
-		desc: "If the current terrain is Grassy Terrain and the user is grounded, this move has its priority increased by 1.",
-		shortDesc: "User on Grassy Terrain: +1 priority.",
+		desc: "If the current terrain is Grassy Terrain and the user is grounded, this move has its priority increased by 1. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "Grassy Terrain: +1 priority. CRASH: 1/24 HP on miss/block.",
 	},
 	grassyterrain: {
 		name: "Grassy Terrain",
@@ -2812,8 +2819,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	grudge: {
 		name: "Grudge",
-		desc: "Until the user's next turn, if an opposing Pokemon's attack knocks the user out, that move loses all its remaining PP.",
-		shortDesc: "If the user faints, the attack used loses all its PP.",
+		desc: "Reduces the PP of the target's last move used by 4. Has a 30% chance to inflict Curse on the target. Power doubles if the target is already Cursed.",
+		shortDesc: "Cuts target's last move's PP by 4. 30% Curse target; 2x power if Cursed.",
 
 		activate: "  [POKEMON]'s [MOVE] lost all of its PP due to the grudge!",
 		start: "[POKEMON] wants its target to bear a grudge!",
@@ -2917,8 +2924,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	harden: {
 		name: "Harden",
-		desc: "Raises the user's Defense by 1 stage.",
-		shortDesc: "Raises the user's Defense by 1.",
+		desc: "Raises the user's Defense by 1 stage. Grants the user resistance to Claw-, Crush-, Explosive-, Kick-, Punch-, Slicing-, Throw-, and Weapon-flagged moves, weakness to Sweep-flagged moves, and immunity to Pierce moves and protection-breaking effects.",
+		shortDesc: "+1 Def. Resists Claw/Crush/Kick/Punch/etc; weak to Sweep; immune to Pierce.",
 	},
 	hardpress: {
 		name: "Hard Press",
@@ -2939,23 +2946,23 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	headbutt: {
 		name: "Headbutt",
-		desc: "Has a 30% chance to make the target flinch.",
-		shortDesc: "30% chance to make the target flinch.",
+		desc: "Has a 30% chance to make the target flinch. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "30% flinch. CRASH: 1/24 HP recoil on miss/block.",
 	},
 	headcharge: {
 		name: "Head Charge",
-		desc: "If the target lost HP, the user takes recoil damage equal to 1/4 the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 1/4 recoil.",
+		desc: "If the target lost HP, the user takes recoil damage equal to 1/4 the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/8 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "1/4 recoil. CRASH: 1/8 HP recoil on miss/block.",
 	},
 	headlongrush: {
 		name: "Headlong Rush",
-		desc: "Lowers the user's Defense and Special Defense by 1 stage.",
-		shortDesc: "Lowers the user's Defense and Sp. Def by 1.",
+		desc: "Lowers the user's Defense and Special Defense by 1 stage. CRASH: user takes 1/6 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "-1 Def, -1 Sp. Def: user. CRASH: 1/6 HP on miss/block.",
 	},
 	headsmash: {
 		name: "Head Smash",
-		desc: "If the target lost HP, the user takes recoil damage equal to 1/2 the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 1/2 recoil.",
+		desc: "If the target lost HP, the user takes recoil damage equal to 1/2 the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "1/2 recoil. CRASH: 1/12 HP recoil on miss/block.",
 		gen4: {
 			desc: "If the target lost HP, the user takes recoil damage equal to 1/2 the HP lost by the target, rounded down, but not less than 1 HP.",
 		},
@@ -3044,8 +3051,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	heatcrash: {
 		name: "Heat Crash",
-		desc: "The power of this move depends on (user's weight / target's weight), rounded down. Power is equal to 120 if the result is 5 or more, 100 if 4, 80 if 3, 60 if 2, and 40 if 1 or less. Damage doubles and no accuracy check is done if the target has used Minimize while active.",
-		shortDesc: "More power the heavier the user than the target.",
+		desc: "Power boosts the heavier the user is compared to the target, up to 120. AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "More power the heavier the user. AIRBORNE. CRASH 1/16 HP.",
 		gen5: {
 			desc: "The power of this move depends on (user's weight / target's weight), rounded down. Power is equal to 120 if the result is 5 or more, 100 if 4, 80 if 3, 60 if 2, and 40 if 1 or less.",
 		},
@@ -3138,8 +3145,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	highjumpkick: {
 		name: "High Jump Kick",
-		desc: "If this attack is not successful, the user loses half of its maximum HP, rounded down, as crash damage. Pokemon with the Magic Guard Ability are unaffected by crash damage.",
-		shortDesc: "User is hurt by 50% of its max HP if it misses.",
+		desc: "AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/3 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "AIRBORNE. CRASH: user takes 1/3 max HP on miss/block.",
 		gen4: {
 			desc: "If this attack is not successful, the user loses HP equal to half the target's maximum HP if the target was immune, rounded down, otherwise half of the damage the target would have taken, rounded down, but no less than 1 HP and no more than half of the target's maximum HP, as crash damage. Pokemon with the Magic Guard Ability are unaffected by crash damage.",
 			shortDesc: "If miss, user takes 1/2 damage it would've dealt.",
@@ -3249,8 +3256,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	hyperbeam: {
 		name: "Hyper Beam",
-		desc: "If this move is successful, the user must recharge on the following turn and cannot select a move.",
-		shortDesc: "User cannot move next turn.",
+		desc: "This move cannot be selected again on the turn immediately after it's used.",
+		shortDesc: "This move cannot be selected on the turn after it's used.",
 		gen1: {
 			desc: "If this move is successful, the user must recharge on the following turn and cannot select a move, unless the target or its substitute was knocked out by this move.",
 			shortDesc: "Can't move next turn if target or sub is not KOed.",
@@ -3258,7 +3265,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	hyperdrill: {
 		name: "Hyper Drill",
-		shortDesc: "Bypasses protection without breaking it.",
+		shortDesc: "Breaks through the target's protection.",
 	},
 	hyperfang: {
 		name: "Hyper Fang",
@@ -3301,7 +3308,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	hypnosis: {
 		name: "Hypnosis",
-		shortDesc: "Causes the target to fall asleep.",
+		shortDesc: "Makes the target drowsy; it falls asleep after a few turns.",
 	},
 	iceball: {
 		name: "Ice Ball",
@@ -3316,8 +3323,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	icebeam: {
 		name: "Ice Beam",
-		desc: "Has a 10% chance to freeze the target.",
-		shortDesc: "10% chance to freeze the target.",
+		desc: "Has a 20% chance to give the target Frostbite.",
+		shortDesc: "20% chance to give the target Frostbite.",
 	},
 	iceburn: {
 		name: "Ice Burn",
@@ -3328,23 +3335,23 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	icefang: {
 		name: "Ice Fang",
-		desc: "Has a 10% chance to freeze the target and a 10% chance to make it flinch.",
-		shortDesc: "10% chance to freeze. 10% chance to flinch.",
+		desc: "Has a 20% chance to give the target Frostbite and a 10% chance to make it flinch.",
+		shortDesc: "20% chance to give Frostbite. 10% chance to flinch.",
 	},
 	icehammer: {
 		name: "Ice Hammer",
-		desc: "Lowers the user's Speed by 1 stage.",
-		shortDesc: "Lowers the user's Speed by 1.",
+		desc: "Lowers the user's Speed by 1 stage. Has a 10% chance to give the target Frostbite.",
+		shortDesc: "Lowers the user's Speed by 1. 10% Frostbite.",
 	},
 	icepunch: {
 		name: "Ice Punch",
-		desc: "Has a 10% chance to freeze the target.",
-		shortDesc: "10% chance to freeze the target.",
+		desc: "Has a 20% chance to give the target Frostbite.",
+		shortDesc: "20% chance to give the target Frostbite.",
 	},
 	iceshard: {
 		name: "Ice Shard",
 		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		shortDesc: "+1 priority.",
 	},
 	icespinner: {
 		name: "Ice Spinner",
@@ -3408,13 +3415,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	infernalparade: {
 		name: "Infernal Parade",
-		desc: "Has a 30% chance to burn the target. Power doubles if the target has a non-volatile status condition.",
-		shortDesc: "30% burn. 2x power if target is already statused.",
+		desc: "Has a 50% chance to burn the target. Power doubles if the target has a non-volatile status condition.",
+		shortDesc: "50% burn. 2x power if target is already statused.",
 	},
 	inferno: {
 		name: "Inferno",
-		desc: "Has a 100% chance to burn the target.",
-		shortDesc: "100% chance to burn the target.",
+		desc: "Has a 100% chance to burn the target. Lowers the user's Special Attack by 1 stage.",
+		shortDesc: "100% burn. Lowers the user's Sp. Atk by 1.",
 	},
 	infernooverdrive: {
 		name: "Inferno Overdrive",
@@ -3422,8 +3429,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	infestation: {
 		name: "Infestation",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -3487,8 +3494,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	irontail: {
 		name: "Iron Tail",
-		desc: "Has a 30% chance to lower the target's Defense by 1 stage.",
-		shortDesc: "30% chance to lower the target's Defense by 1.",
+		desc: "Has a 100% chance to lower the target's Defense by 1 stage.",
+		shortDesc: "100% chance to lower the target's Defense by 1.",
 	},
 	ivycudgel: {
 		name: "Ivy Cudgel",
@@ -3503,7 +3510,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	jetpunch: {
 		name: "Jet Punch",
 		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		shortDesc: "+1 priority.",
 	},
 	judgment: {
 		name: "Judgment",
@@ -3512,8 +3519,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	jumpkick: {
 		name: "Jump Kick",
-		desc: "If this attack is not successful, the user loses half of its maximum HP, rounded down, as crash damage. Pokemon with the Magic Guard Ability are unaffected by crash damage.",
-		shortDesc: "User is hurt by 50% of its max HP if it misses.",
+		desc: "AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/8 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "AIRBORNE. CRASH: 1/8 HP recoil on miss/block.",
 		gen4: {
 			desc: "If this attack is not successful, the user loses HP equal to half the target's maximum HP if the target was immune, rounded down, otherwise half of the damage the target would have taken, rounded down, but no less than 1 HP and no more than half of the target's maximum HP, as crash damage. Pokemon with the Magic Guard Ability are unaffected by crash damage.",
 			shortDesc: "If miss, user takes 1/2 damage it would've dealt.",
@@ -3545,8 +3552,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	kinesis: {
 		name: "Kinesis",
-		desc: "Lowers the target's accuracy by 1 stage.",
-		shortDesc: "Lowers the target's accuracy by 1.",
+		desc: "Super effective against Steel-type Pokemon.",
+		shortDesc: "Super effective vs Steel.",
 	},
 	kingsshield: {
 		name: "King's Shield",
@@ -3589,7 +3596,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	kowtowcleave: {
 		name: "Kowtow Cleave",
-		shortDesc: "This move does not check accuracy.",
+		shortDesc: "No additional effect.",
 	},
 	landswrath: {
 		name: "Land's Wrath",
@@ -3615,8 +3622,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	lastrespects: {
 		name: "Last Respects",
-		desc: "Power is equal to 50+(X*50), where X is the total number of times any Pokemon has fainted on the user's side, and X cannot be greater than 100.",
-		shortDesc: "+50 power for each time a party member fainted.",
+		desc: "Power is equal to 50+(X*30), where X is the total number of times any Pokemon has fainted on the user's side. There is no cap on X.",
+		shortDesc: "+30 power for each time a party member fainted.",
 	},
 	lavaplume: {
 		name: "Lava Plume",
@@ -3625,7 +3632,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	leafage: {
 		name: "Leafage",
-		shortDesc: "No additional effect.",
+		shortDesc: "Extends active Grassy Terrain by 2 turns.",
 	},
 	leafblade: {
 		name: "Leaf Blade",
@@ -3639,8 +3646,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	leaftornado: {
 		name: "Leaf Tornado",
-		desc: "Has a 50% chance to lower the target's accuracy by 1 stage.",
-		shortDesc: "50% chance to lower the target's accuracy by 1.",
+		desc: "Lowers the user's Special Attack by 1 stage.",
+		shortDesc: "Lowers the user's Sp. Atk by 1.",
 	},
 	leap: {
 		name: "Leap",
@@ -3698,8 +3705,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	lifedew: {
 		name: "Life Dew",
-		desc: "Each Pokemon on the user's side restores 1/4 of its maximum HP, rounded half up.",
-		shortDesc: "Heals the user and its allies by 1/4 their max HP.",
+		desc: "Each Pokemon on the user's side restores 1/4 of its maximum HP, rounded half up. Cures the target's burn.",
+		shortDesc: "Heals user and allies 1/4 max HP. Cures target's burn.",
 	},
 	lightofruin: {
 		name: "Light of Ruin",
@@ -3739,13 +3746,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	liquidation: {
 		name: "Liquidation",
-		desc: "Has a 20% chance to lower the target's Defense by 1 stage.",
-		shortDesc: "20% chance to lower the target's Defense by 1.",
+		desc: "Has a 20% chance to give the target Bubbleblight.",
+		shortDesc: "20% chance to give the target Bubbleblight.",
 	},
 	lockon: {
 		name: "Lock-On",
-		desc: "Until the end of the next turn, the target cannot avoid the user's moves, even if the target is in the middle of a two-turn move. The effect ends if either the user or the target leaves the field. Fails if this effect is active for the user.",
-		shortDesc: "User's next move will not miss the target.",
+		desc: "For 5 turns, the target cannot avoid the user's moves, even if the target is in the middle of a two-turn move. The effect ends if either the user or the target leaves the field. Fails if this effect is active for the user.",
+		shortDesc: "For 5 turns, the user's moves will not miss the target.",
 		gen4: {
 			desc: "Until the end of the next turn, the target cannot avoid the user's moves, even if the target is in the middle of a two-turn move. When this effect is started against the target, this and Mind Reader's effects end for every other Pokemon against that target. If the target leaves the field using Baton Pass, the replacement remains under this effect. If the user leaves the field using Baton Pass, this effect is restarted against the same target for the replacement. The effect ends if either the user or the target leaves the field.",
 		},
@@ -3758,7 +3765,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	lovelykiss: {
 		name: "Lovely Kiss",
-		shortDesc: "Causes the target to fall asleep.",
+		shortDesc: "Makes the target drowsy; it falls asleep after a few turns.",
 	},
 	lowkick: {
 		name: "Low Kick",
@@ -3771,8 +3778,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	lowsweep: {
 		name: "Low Sweep",
-		desc: "Has a 100% chance to lower the target's Speed by 1 stage.",
-		shortDesc: "100% chance to lower the target's Speed by 1.",
+		desc: "Has a 100% chance to lower the target's Speed by 1 stage. SWEEP: if the target's selected move has lower priority than this move, trips it.",
+		shortDesc: "100% -1 Speed. SWEEP: trips lower-priority targets.",
 	},
 	luckychant: {
 		name: "Lucky Chant",
@@ -3784,8 +3791,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	luminacrash: {
 		name: "Lumina Crash",
-		desc: "Has a 100% chance to lower the target's Special Defense by 2 stages.",
-		shortDesc: "100% chance to lower the target's Sp. Def by 2.",
+		desc: "Has a 100% chance to lower the target's Special Defense by 2 stages. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "100% -2 Sp. Def. CRASH: 1/16 HP recoil on miss/block.",
 	},
 	lunaralignment: {
 		name: "Lunar Alignment",
@@ -3826,7 +3833,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	machpunch: {
 		name: "Mach Punch",
 		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		shortDesc: "+1 priority.",
 	},
 	magicalleaf: {
 		name: "Magical Leaf",
@@ -3834,8 +3841,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	magicaltorque: {
 		name: "Magical Torque",
-		desc: "Has a 30% chance to confuse the target.",
-		shortDesc: "30% chance to confuse the target.",
+		desc: "Inflicts Allure and Magic Dust on the target. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "Inflicts Allure and Magic Dust. CRASH: 1/16 HP on miss/block.",
 	},
 	magiccoat: {
 		name: "Magic Coat",
@@ -3856,8 +3863,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	magicpowder: {
 		name: "Magic Powder",
-		desc: "Causes the target to become a Psychic type. Fails if the target is an Arceus or a Silvally, if the target is already purely Psychic type, or if the target is Terastallized.",
-		shortDesc: "Changes the target's type to Psychic.",
+		desc: "For 3 turns, removes the target's type-based immunities (Magic Dust).",
+		shortDesc: "For 3 turns, removes the target's type immunities.",
 		gen8: {
 			desc: "Causes the target to become a Psychic type. Fails if the target is an Arceus or a Silvally, or if the target is already purely Psychic type.",
 		},
@@ -3869,8 +3876,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	magmastorm: {
 		name: "Magma Storm",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -4102,15 +4109,15 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	megahorn: {
 		name: "Megahorn",
-		shortDesc: "No additional effect.",
+		shortDesc: "CRASH: 1/16 HP recoil on miss/block.",
 	},
 	megakick: {
 		name: "Mega Kick",
-		shortDesc: "No additional effect.",
+		shortDesc: "30% chance to make the target flinch.",
 	},
 	megapunch: {
 		name: "Mega Punch",
-		shortDesc: "No additional effect.",
+		shortDesc: "If the target is charging a move, cancels the charge and confuses it.",
 	},
 	memento: {
 		name: "Memento",
@@ -4143,8 +4150,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	metalclaw: {
 		name: "Metal Claw",
-		desc: "Has a 10% chance to raise the user's Attack by 1 stage.",
-		shortDesc: "10% chance to raise the user's Attack by 1.",
+		desc: "Has a 20% chance to raise the user's Attack by 1 stage.",
+		shortDesc: "20% chance to raise the user's Attack by 1.",
 	},
 	metalsound: {
 		name: "Metal Sound",
@@ -4158,8 +4165,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	meteorbeam: {
 		name: "Meteor Beam",
-		desc: "This attack charges on the first turn and executes on the second. Raises the user's Special Attack by 1 stage on the first turn. If the user is holding a Power Herb, the move completes in one turn.",
-		shortDesc: "Raises user's Sp. Atk by 1 on turn 1. Hits turn 2.",
+		desc: "This attack charges on the first turn and executes on the second. Raises the user's Special Attack by 1 stage on the first turn. If the user is holding a Power Herb, or the weather is Eclipse, the move completes in one turn.",
+		shortDesc: "+1 Sp. Atk turn 1, hits turn 2. Instant w/ Power Herb or Eclipse.",
 
 		prepare: "[POKEMON] is overflowing with space power!",
 	},
@@ -4249,8 +4256,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	mindreader: {
 		name: "Mind Reader",
-		desc: "Until the end of the next turn, the target cannot avoid the user's moves, even if the target is in the middle of a two-turn move. The effect ends if either the user or the target leaves the field. Fails if this effect is active for the user.",
-		shortDesc: "User's next move will not miss the target.",
+		desc: "For 5 turns, the target cannot avoid the user's moves, even if the target is in the middle of a two-turn move. The effect ends if either the user or the target leaves the field. Fails if this effect is active for the user.",
+		shortDesc: "For 5 turns, the user's moves will not miss the target.",
 		gen4: {
 			desc: "Until the end of the next turn, the target cannot avoid the user's moves, even if the target is in the middle of a two-turn move. When this effect is started against the target, this and Lock-On's effects end for every other Pokemon against that target. If the target leaves the field using Baton Pass, the replacement remains under this effect. If the user leaves the field using Baton Pass, this effect is restarted against the same target for the replacement. The effect ends if either the user or the target leaves the field.",
 		},
@@ -4367,8 +4374,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	mistball: {
 		name: "Mist Ball",
-		desc: "Has a 50% chance to lower the target's Special Attack by 1 stage.",
-		shortDesc: "50% chance to lower the target's Sp. Atk by 1.",
+		desc: "Has a 50% chance to lower the target's Special Attack by 1 stage. Power is set to 120 during Misty Terrain.",
+		shortDesc: "50% -1 Sp. Atk. 120 power in Misty Terrain.",
 	},
 	mistyexplosion: {
 		name: "Misty Explosion",
@@ -4385,8 +4392,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	moonblast: {
 		name: "Moonblast",
-		desc: "Has a 30% chance to lower the target's Special Attack by 1 stage.",
-		shortDesc: "30% chance to lower the target's Sp. Atk by 1.",
+		desc: "Has a 10% chance to lower the target's Special Attack by 1 stage.",
+		shortDesc: "10% chance to lower the target's Sp. Atk by 1.",
 	},
 	moongeistbeam: {
 		name: "Moongeist Beam",
@@ -4445,8 +4452,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	mudbomb: {
 		name: "Mud Bomb",
-		desc: "Has a 30% chance to lower the target's accuracy by 1 stage.",
-		shortDesc: "30% chance to lower the target's accuracy by 1.",
+		desc: "Has a 30% chance to lower the target's Speed by 1 stage.",
+		shortDesc: "30% chance to lower the target's Speed by 1.",
 	},
 	mudshot: {
 		name: "Mud Shot",
@@ -4533,8 +4540,11 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	needlearm: {
 		name: "Needle Arm",
-		desc: "Has a 30% chance to make the target flinch.",
-		shortDesc: "30% chance to make the target flinch.",
+		desc: "Leaves stacking needles in the target, dealing residual damage each turn.",
+		shortDesc: "Leaves stacking needles in the target for residual damage.",
+
+		start: "  Needles were left in [POKEMON]!",
+		end: "  The needles fell out of [POKEMON].",
 		gen3: {
 			desc: "Has a 30% chance to make the target flinch. Damage doubles if the target has used Minimize while active.",
 		},
@@ -4545,13 +4555,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	nightdaze: {
 		name: "Night Daze",
-		desc: "Has a 40% chance to lower the target's accuracy by 1 stage.",
-		shortDesc: "40% chance to lower the target's accuracy by 1.",
+		desc: "Has a 20% chance to inflict Fear on the target. Also disables the target's Light- and Solar-flagged moves for 2 turns.",
+		shortDesc: "20% Fear. Disables target's Light/Solar moves for 2 turns.",
 	},
 	nightmare: {
 		name: "Nightmare",
-		desc: "Causes the target to lose 1/4 of its maximum HP, rounded down, at the end of each turn as long as it is asleep. This move does not affect the target unless it is asleep. The effect ends when the target wakes up, even if it falls asleep again in the same turn.",
-		shortDesc: "A sleeping target is hurt by 1/4 max HP per turn.",
+		desc: "If the target is Drowsy, it immediately falls asleep. Causes the target to lose 1/4 of its maximum HP, rounded down, at the end of each turn as long as it is asleep. This move does not affect the target unless it is asleep or Drowsy. Inflicts Fear on the target when it wakes up.",
+		shortDesc: "Sleeping target hurt 1/4 max HP/turn. Fear when it wakes.",
 
 		start: "  [POKEMON] began having a nightmare!",
 		damage: "  [POKEMON] is locked in a nightmare!",
@@ -4567,8 +4577,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	nightslash: {
 		name: "Night Slash",
-		desc: "Has a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio.",
+		desc: "Has a higher chance for a critical hit. Has a 10% chance to inflict Fear on the target.",
+		shortDesc: "High crit ratio. 10% chance to inflict Fear.",
 	},
 	nobleroar: {
 		name: "Noble Roar",
@@ -4584,8 +4594,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	noxioustorque: {
 		name: "Noxious Torque",
-		desc: "Has a 30% chance to poison the target.",
-		shortDesc: "30% chance to poison the target.",
+		desc: "Sets Toxic Terrain. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "Sets Toxic Terrain. CRASH: 1/16 HP recoil on miss/block.",
 	},
 	nuzzle: {
 		name: "Nuzzle",
@@ -4634,8 +4644,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	ominouswind: {
 		name: "Ominous Wind",
-		desc: "Has a 10% chance to raise the user's Attack, Defense, Special Attack, Special Defense, and Speed by 1 stage.",
-		shortDesc: "10% chance to raise all stats by 1 (not acc/eva).",
+		desc: "Has a 10% chance to inflict Fear on the target. Dispels the target's Magic Dust and cuts 2 turns off active Misty Terrain on hit. This move does not check accuracy under Eclipse weather, and has 65% accuracy under Misty Terrain.",
+		shortDesc: "10% Fear. Dispels Magic Dust, weakens Misty Terrain.",
 	},
 	orderup: {
 		name: "Order Up",
@@ -4715,14 +4725,14 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	payday: {
 		name: "Pay Day",
-		desc: "No additional effect.",
-		shortDesc: "Scatters coins.",
+		desc: "Lowers the user's Attack by 1 stage.",
+		shortDesc: "Scatters coins. Lowers the user's Attack by 1.",
 
 		activate: "  Coins were scattered everywhere!",
 	},
 	peck: {
 		name: "Peck",
-		shortDesc: "No additional effect.",
+		shortDesc: "20% chance to lower the target's Defense by 1.",
 	},
 	perishsong: {
 		name: "Perish Song",
@@ -4808,8 +4818,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	playrough: {
 		name: "Play Rough",
-		desc: "Has a 10% chance to lower the target's Attack by 1 stage.",
-		shortDesc: "10% chance to lower the target's Attack by 1.",
+		desc: "Has a 20% chance to lower the target's Attack by 1 stage.",
+		shortDesc: "20% chance to lower the target's Attack by 1.",
 	},
 	pluck: {
 		name: "Pluck",
@@ -4840,8 +4850,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	poisonjab: {
 		name: "Poison Jab",
-		desc: "Has a 30% chance to poison the target.",
-		shortDesc: "30% chance to poison the target.",
+		desc: "Has a 20% chance to poison the target. PIERCE: breaks through protection effects, dealing 1/6 the usual damage.",
+		shortDesc: "20% poison. PIERCE: 1/6 damage through protection.",
 	},
 	poisonpowder: {
 		name: "Poison Powder",
@@ -4850,8 +4860,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	poisonsting: {
 		name: "Poison Sting",
-		desc: "Has a 30% chance to poison the target.",
-		shortDesc: "30% chance to poison the target.",
+		desc: "Has a 50% chance to poison the target.",
+		shortDesc: "50% chance to poison the target.",
 		gen1: {
 			desc: "Has a 20% chance to poison the target.",
 			shortDesc: "20% chance to poison the target.",
@@ -4859,8 +4869,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	poisontail: {
 		name: "Poison Tail",
-		desc: "Has a 10% chance to poison the target and a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio. 10% chance to poison.",
+		desc: "-1 priority. Has a 10% chance to poison the target and a higher chance for a critical hit. On a critical hit, inflicts Toxic poison instead. SWEEP: if the target's selected move has lower priority than this move, trips it.",
+		shortDesc: "-1 priority. High crit (Toxic on crit). 10% poison. SWEEP.",
 	},
 	polarflare: {
 		name: "Polar Flare",
@@ -4874,7 +4884,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	poltergeist: {
 		name: "Poltergeist",
-		shortDesc: "Fails if the target has no held item.",
+		desc: "Fails if the target has no item, unless it's Steel-type. Ignores the target's Ghost-type immunity, hitting Normal-type users normally. Destroys the target's item on hit if it's a Fragile item. Only 35 power if used on an ally.",
+		shortDesc: "Fails w/o item (not vs Steel). Hits through Ghost immunity.",
 
 		activate: "  [POKEMON] is about to be attacked by its [ITEM]!",
 	},
@@ -4905,15 +4916,15 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	powdersnow: {
 		name: "Powder Snow",
-		desc: "Has a 10% chance to freeze the target.",
-		shortDesc: "10% chance to freeze the foe(s).",
+		desc: "Has a 50% chance to give the target Frostbite.",
+		shortDesc: "50% chance to give the foe(s) Frostbite.",
 		gen2: {
 			shortDesc: "10% chance to freeze the target.",
 		},
 	},
 	powergem: {
 		name: "Power Gem",
-		shortDesc: "No additional effect.",
+		shortDesc: "10% chance to raise the user's Sp. Atk by 1.",
 	},
 	powersplit: {
 		name: "Power Split",
@@ -4964,16 +4975,16 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	present: {
 		name: "Present",
-		desc: "If this move is successful, it deals damage or heals the target. 40% chance for 40 power, 30% chance for 80 power, 10% chance for 120 power, and 20% chance to heal the target by 1/4 of its maximum HP, rounded down.",
-		shortDesc: "40, 80, 120 power, or heals target 1/4 max HP.",
+		desc: "Against an ally, heals it by 1/3 of its max HP. Against a foe, randomly triggers one of: a hazard (Stealth Rock, Spikes, Caltrops, or Sticky Web) on the foe's side, burn, Frostbite, healing the foe 1/3 max HP, Windburst, Magic Dust, Silver Dust, or no effect.",
+		shortDesc: "Ally: heals 1/3 HP. Foe: random hazard/status/heal/effect.",
 		gen2: {
 			desc: "If this move is successful, it deals damage or heals the target. 102/256 chance for 40 power, 76/256 chance for 80 power, 26/256 chance for 120 power, or 52/256 chance to heal the target by 1/4 of its maximum HP, rounded down. If this move deals damage, it uses an abnormal version of the damage formula by substituting certain values. The user's Attack stat is replaced with 10 times the effectiveness of this move against the target, the target's Defense stat is replaced with the index number of the user's secondary type, and the user's level is replaced with the index number of the target's secondary type. If a Pokemon does not have a secondary type, its primary type is used. The index numbers for each type are Normal: 0, Fighting: 1, Flying: 2, Poison: 3, Ground: 4, Rock: 5, Bug: 7, Ghost: 8, Steel: 9, Fire: 20, Water: 21, Grass: 22, Electric: 23, Psychic: 24, Ice: 25, Dragon: 26, Dark: 27. If at any point a division by 0 would happen in the damage formula, it divides by 1 instead.",
 		},
 	},
 	prismaticlaser: {
 		name: "Prismatic Laser",
-		desc: "If this move is successful, the user must recharge on the following turn and cannot select a move.",
-		shortDesc: "User cannot move next turn.",
+		desc: "This move cannot be selected again on the turn immediately after it's used.",
+		shortDesc: "This move cannot be selected on the turn after it's used.",
 	},
 	protect: {
 		name: "Protect",
@@ -5006,13 +5017,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	psybeam: {
 		name: "Psybeam",
-		desc: "Has a 10% chance to confuse the target.",
-		shortDesc: "10% chance to confuse the target.",
+		desc: "Has a 20% chance to confuse the target.",
+		shortDesc: "20% chance to confuse the target.",
 	},
 	psyblade: {
 		name: "Psyblade",
-		desc: "If the current terrain is Electric Terrain, this move's power is multiplied by 1.5.",
-		shortDesc: "During Electric Terrain: 1.5x power.",
+		desc: "Power is set to 120 under Electric, Grassy, or Psychic Terrain.",
+		shortDesc: "120 power under Electric/Grassy/Psychic Terrain.",
 	},
 	psychup: {
 		name: "Psych Up",
@@ -5056,8 +5067,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	psychocut: {
 		name: "Psycho Cut",
-		desc: "Has a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio.",
+		desc: "Has a higher chance for a critical hit. Halves the duration of the target's active Aura status, if any.",
+		shortDesc: "High crit ratio. Halves target's active Aura duration.",
 	},
 	psychoshift: {
 		name: "Psycho Shift",
@@ -5066,8 +5077,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	psyshieldbash: {
 		name: "Psyshield Bash",
-		desc: "Has a 100% chance to raise the user's Defense by 1 stage.",
-		shortDesc: "100% chance to raise the user's Defense by 1.",
+		desc: "Has a 100% chance to raise the user's Defense and Special Defense by 1 stage each. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "100% +1 Def, +1 Sp. Def. CRASH: 1/24 HP on miss/block.",
 	},
 	psyshock: {
 		name: "Psyshock",
@@ -5076,13 +5087,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	psystrike: {
 		name: "Psystrike",
-		desc: "Deals damage to the target based on its Defense instead of Special Defense.",
-		shortDesc: "Damages target based on Defense, not Sp. Def.",
+		desc: "Deals damage to the target based on its Defense instead of Special Defense. Has a 20% chance to lower the target's Defense by 1 stage.",
+		shortDesc: "Damages target based on Defense, not Sp. Def. 20% -1 Def.",
 	},
 	psywave: {
 		name: "Psywave",
-		desc: "Deals damage to the target equal to (user's level) * (X + 50) / 100, where X is a random number from 0 to 100, rounded down, but not less than 1 HP.",
-		shortDesc: "Random damage equal to 0.5x-1.5x user's level.",
+		desc: "Power is based on this move's type effectiveness against the target: 60 if resisted, up to 180 if the target is weak to Psychic.",
+		shortDesc: "Power scales with the target's weakness to Psychic.",
 		gen4: {
 			desc: "Deals damage to the target equal to (user's level) * (X * 10 + 50) / 100, where X is a random number from 0 to 10, rounded down, but not less than 1 HP.",
 		},
@@ -5144,7 +5155,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	quickattack: {
 		name: "Quick Attack",
 		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		shortDesc: "+1 priority.",
 	},
 	quickguard: {
 		name: "Quick Guard",
@@ -5189,8 +5200,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	ragefist: {
 		name: "Rage Fist",
-		desc: "Power is equal to 50+(X*50), where X is the total number of times the user has been hit by a damaging attack during the battle, even if the user did not lose HP from the attack. X cannot be greater than 6 and does not reset upon switching out or fainting. Each hit of a multi-hit attack is counted, but confusion damage is not counted.",
-		shortDesc: "+50 power for each time user was hit. Max 6 hits.",
+		desc: "Power is equal to 50+(X*25), where X is the total number of times the user has been hit by a damaging attack during the battle, even if the user did not lose HP from the attack, up to a maximum power of 350. Does not reset upon switching out or fainting. Each hit of a multi-hit attack is counted, but confusion damage is not counted.",
+		shortDesc: "+25 power for each time user was hit. Max 350 power.",
 	},
 	ragepowder: {
 		name: "Rage Powder",
@@ -5205,15 +5216,15 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	ragingbull: {
 		name: "Raging Bull",
-		desc: "If this attack does not miss, the effects of Reflect, Light Screen, and Aurora Veil end for the target's side of the field before damage is calculated. If the user's current form is a Paldean Tauros, this move's type changes to match. Fighting type for Combat Breed, Fire type for Blaze Breed, and Water type for Aqua Breed.",
-		shortDesc: "Destroys screens. Type depends on user's form.",
+		desc: "Destroys screens (Reflect, Light Screen, Aurora Veil) before attacking. Grants the user 'Raging Bull' Aura for 2 turns. If the user's current form is a Paldean Tauros, this move's type changes to match: Fighting for Combat Breed, Fire for Blaze Breed, Water for Aqua Breed. CRASH: user takes 1/10 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "Breaks screens. Grants Raging Bull Aura (2 turns). CRASH 1/10 HP.",
 
 		activate: "  [POKEMON] shattered [TEAM]'s protections!",
 	},
 	ragingfury: {
 		name: "Raging Fury",
-		desc: "The user spends two or three turns locked into this move and becomes confused immediately after its move on the last turn of the effect if it is not already. This move targets an opposing Pokemon at random on each turn. If the user is prevented from moving, is asleep at the beginning of a turn, or the attack is not successful against the target on the first turn of the effect or the second turn of a three-turn effect, the effect ends without causing confusion. If this move is called by Sleep Talk and the user is asleep, the move is used for one turn and does not confuse the user.",
-		shortDesc: "Lasts 2-3 turns. Confuses the user afterwards.",
+		desc: "The user spends two or three turns locked into this move and becomes confused immediately after its move on the last turn of the effect if it is not already. This move targets an opposing Pokemon at random on each turn. If the user is prevented from moving, is asleep at the beginning of a turn, or the attack is not successful against the target on the first turn of the effect or the second turn of a three-turn effect, the effect ends without causing confusion. If this move is called by Sleep Talk and the user is asleep, the move is used for one turn and does not confuse the user. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "Lasts 2-3 turns. Confuses the user afterwards. CRASH: 1/16 HP.",
 	},
 	raindance: {
 		name: "Rain Dance",
@@ -5243,8 +5254,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	razorleaf: {
 		name: "Razor Leaf",
-		desc: "Has a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio. Hits adjacent foes.",
+		desc: "Has a higher chance for a critical hit. Uses the user's Special Attack in damage calculations despite being a Physical move.",
+		shortDesc: "High crit ratio. Uses Sp. Atk. Hits adjacent foes.",
 		gen2: {
 			shortDesc: "High critical hit ratio.",
 		},
@@ -5346,8 +5357,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	relicsong: {
 		name: "Relic Song",
-		desc: "Has a 10% chance to cause the target to fall asleep. If this move is successful on at least one target and the user is a Meloetta, it changes to Pirouette Forme if it is currently in Aria Forme, or changes to Aria Forme if it is currently in Pirouette Forme. This forme change does not happen if the Meloetta has the Sheer Force Ability. The Pirouette Forme reverts to Aria Forme when Meloetta is not active.",
-		shortDesc: "10% chance to sleep foe(s). Meloetta transforms.",
+		desc: "Has a 100% chance to make the target Drowsy. If this move is successful on at least one target and the user is a Meloetta, it changes to Pirouette Forme if it is currently in Aria Forme, or changes to Aria Forme if it is currently in Pirouette Forme. SOUND: this move bypasses substitutes.",
+		shortDesc: "100% Drowsy. Meloetta transforms.",
 	},
 	rest: {
 		name: "Rest",
@@ -5362,8 +5373,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	retaliate: {
 		name: "Retaliate",
-		desc: "Power doubles if one of the user's party members fainted last turn.",
-		shortDesc: "Power doubles if an ally fainted last turn.",
+		desc: "Power doubles if one of the user's party members fainted last turn or the user's stats were lowered this turn. Power doubles again (stacking) if the user is Afraid.",
+		shortDesc: "2x power if ally fainted or user's stats dropped. 2x if Afraid.",
 	},
 	return: {
 		name: "Return",
@@ -5430,8 +5441,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	roaroftime: {
 		name: "Roar of Time",
-		desc: "If this move is successful, the user must recharge on the following turn and cannot select a move.",
-		shortDesc: "User cannot move next turn.",
+		desc: "Sets Trick Room for 2 turns. This move cannot be selected again on the turn immediately after it's used.",
+		shortDesc: "Sets Trick Room (2 turns). Can't be used twice in a row.",
 	},
 	rockblast: {
 		name: "Rock Blast",
@@ -5454,8 +5465,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	rockpolish: {
 		name: "Rock Polish",
-		desc: "Raises the user's Speed by 2 stages.",
-		shortDesc: "Raises the user's Speed by 2.",
+		desc: "Raises the user's Speed by 2 stages and its Accuracy by 1 stage.",
+		shortDesc: "+2 Speed, +1 Accuracy.",
 	},
 	rockslide: {
 		name: "Rock Slide",
@@ -5471,22 +5482,22 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	rocksmash: {
 		name: "Rock Smash",
-		desc: "Has a 50% chance to lower the target's Defense by 1 stage.",
-		shortDesc: "50% chance to lower the target's Defense by 1.",
+		desc: "Has a 75% chance to lower the target's Defense by 1 stage.",
+		shortDesc: "75% chance to lower the target's Defense by 1.",
 	},
 	rockthrow: {
 		name: "Rock Throw",
-		shortDesc: "No additional effect.",
+		shortDesc: "Power doubles and hits all foes if they're all airborne.",
 	},
 	rocktomb: {
 		name: "Rock Tomb",
-		desc: "Has a 100% chance to lower the target's Speed by 1 stage.",
-		shortDesc: "100% chance to lower the target's Speed by 1.",
+		desc: "Has a 100% chance to lower the target's Speed by 1 stage and to trap it.",
+		shortDesc: "100% -1 Speed and traps the target.",
 	},
 	rockwrecker: {
 		name: "Rock Wrecker",
-		desc: "If this move is successful, the user must recharge on the following turn and cannot select a move.",
-		shortDesc: "User cannot move next turn.",
+		desc: "This move cannot be selected again on the turn immediately after it's used.",
+		shortDesc: "This move cannot be selected on the turn after it's used.",
 	},
 	roleplay: {
 		name: "Role Play",
@@ -5572,8 +5583,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	sacredsword: {
 		name: "Sacred Sword",
-		desc: "Ignores the target's stat stage changes, including evasiveness.",
-		shortDesc: "Ignores the target's stat stage changes.",
+		desc: "Ignores the target's stat stage changes, including evasiveness. Cures the target's Fear status.",
+		shortDesc: "Ignores target's stat changes. Cures target's Fear.",
 	},
 	safeguard: {
 		name: "Safeguard",
@@ -5592,8 +5603,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	saltcure: {
 		name: "Salt Cure",
-		desc: "Causes damage to the target equal to 1/8 of its maximum HP (1/4 if the target is Steel or Water type), rounded down, at the end of each turn during effect. This effect ends when the target is no longer active.",
-		shortDesc: "Deals 1/8 max HP each turn; 1/4 on Steel, Water.",
+		desc: "Super effective against Ghost-type targets. Causes damage to the target equal to 1/8 of its maximum HP (1/4 if the target is Steel or Water type), rounded down, at the end of each turn during effect. Forces Ghost-type targets to switch out. This effect ends when the target is no longer active.",
+		shortDesc: "Super effective vs Ghost (forces switch). 1/8 HP/turn; 1/4 on Steel/Water.",
 
 		start: "  [POKEMON] is being salt cured!",
 		damage: "  [POKEMON] is hurt by Salt Cure!",
@@ -5605,8 +5616,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	sandsearstorm: {
 		name: "Sandsear Storm",
-		desc: "Has a 20% chance to burn the target. If the weather is Primordial Sea or Rain Dance, this move does not check accuracy. If this move is used against a Pokemon holding Utility Umbrella, this move's accuracy remains at 80%.",
-		shortDesc: "20% chance to burn foe(s). Can't miss in rain.",
+		desc: "Has a 20% chance to burn the target. If the weather is Primordial Sea, Rain Dance, or Sandstorm, this move does not check accuracy. If this move is used against a Pokemon holding Utility Umbrella, this move's accuracy remains at 80%.",
+		shortDesc: "20% chance to burn foe(s). Can't miss in rain or sand.",
 	},
 	sandstorm: {
 		name: "Sandstorm",
@@ -5625,8 +5636,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	sandtomb: {
 		name: "Sand Tomb",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -5657,8 +5668,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	scald: {
 		name: "Scald",
-		desc: "Has a 30% chance to burn the target. The target thaws out if it is frozen.",
-		shortDesc: "30% chance to burn the target. Thaws target.",
+		desc: "Super effective against Ice-type targets. Has a 30% chance to burn the target. The target thaws out if it is frozen.",
+		shortDesc: "Super effective vs Ice. 30% burn. Thaws target.",
 		gen5: {
 			desc: "Has a 30% chance to burn the target.",
 			shortDesc: "30% chance to burn the target.",
@@ -5671,8 +5682,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	scaryface: {
 		name: "Scary Face",
-		desc: "Lowers the target's Speed by 2 stages.",
-		shortDesc: "Lowers the target's Speed by 2.",
+		desc: "Inflicts Fear on the target.",
+		shortDesc: "Inflicts Fear on the target.",
 	},
 	scorchingsands: {
 		name: "Scorching Sands",
@@ -5762,13 +5773,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	shadowbone: {
 		name: "Shadow Bone",
-		desc: "Has a 20% chance to lower the target's Defense by 1 stage.",
-		shortDesc: "20% chance to lower the target's Defense by 1.",
+		desc: "Has a 20% chance to lower the target's Defense by 1 stage and a 30% chance to inflict Curse on the target.",
+		shortDesc: "20% -1 Def. 30% Curse.",
 	},
 	shadowclaw: {
 		name: "Shadow Claw",
-		desc: "Has a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio.",
+		desc: "Has a higher chance for a critical hit. Has a 10% chance to inflict Fear on the target.",
+		shortDesc: "High crit ratio. 10% chance to inflict Fear.",
 	},
 	shadowclone: {
 		name: "Shadow Clone",
@@ -5780,8 +5791,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	shadowforce: {
 		name: "Shadow Force",
-		desc: "If this move is successful, it breaks through the target's Baneful Bunker, Detect, King's Shield, Protect, or Spiky Shield for this turn, allowing other Pokemon to attack the target normally. If the target's side is protected by Crafty Shield, Mat Block, Quick Guard, or Wide Guard, that protection is also broken for this turn and other Pokemon may attack the target's side normally. This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks. If the user is holding a Power Herb, the move completes in one turn.",
-		shortDesc: "Disappears turn 1. Hits turn 2. Breaks protection.",
+		desc: "If this move is successful, it breaks through the target's Baneful Bunker, Detect, King's Shield, Protect, or Spiky Shield for this turn, allowing other Pokemon to attack the target normally. If the target's side is protected by Crafty Shield, Mat Block, Quick Guard, or Wide Guard, that protection is also broken for this turn and other Pokemon may attack the target's side normally. This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks. If the user is holding a Power Herb, the move completes in one turn. Has a 10% chance to inflict Curse on the target.",
+		shortDesc: "Disappears turn 1. Hits turn 2. Breaks protection. 10% Curse.",
 		gen6: {
 			desc: "If this move is successful, it breaks through the target's Detect, King's Shield, Protect, or Spiky Shield for this turn, allowing other Pokemon to attack the target normally. If the target's side is protected by Crafty Shield, Mat Block, Quick Guard, or Wide Guard, that protection is also broken for this turn and other Pokemon may attack the target's side normally. This attack charges on the first turn and executes on the second. On the first turn, the user avoids all attacks. If the user is holding a Power Herb, the move completes in one turn. Damage doubles and no accuracy check is done if the target has used Minimize while active.",
 		},
@@ -5794,12 +5805,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	shadowpunch: {
 		name: "Shadow Punch",
-		shortDesc: "This move does not check accuracy.",
+		desc: "This move does not check accuracy. Has a 20% chance to inflict Curse on the target.",
+		shortDesc: "Never misses. 20% chance to inflict Curse.",
 	},
 	shadowsneak: {
 		name: "Shadow Sneak",
-		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		desc: "Has a 20% chance to inflict Fear on the target.",
+		shortDesc: "+1 priority. 20% chance to inflict Fear.",
 	},
 	shadowstrike: {
 		name: "Shadow Strike",
@@ -5808,12 +5820,12 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	sharpen: {
 		name: "Sharpen",
-		desc: "Raises the user's Attack by 1 stage.",
-		shortDesc: "Raises the user's Attack by 1.",
+		desc: "Raises the user's Attack, Accuracy, and Crit Ratio by 1 stage each. Also grants a persistent boost of roughly 1.2x power to the user's Slicing- and Weapon-flagged moves.",
+		shortDesc: "+1 Atk/Accuracy/Crit. Boosts Slicing/Weapon move power.",
 	},
 	shatteredpsyche: {
 		name: "Shattered Psyche",
-		shortDesc: "Power is equal to the base move's Z-Power.",
+		shortDesc: "Inflicts the target with 'Migraine' Aura for 5 turns.",
 	},
 	shedtail: {
 		name: "Shed Tail",
@@ -5840,8 +5852,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	shellsmash: {
 		name: "Shell Smash",
-		desc: "Lowers the user's Defense and Special Defense by 1 stage. Raises the user's Attack, Special Attack, and Speed by 2 stages.",
-		shortDesc: "Lowers Def, SpD by 1; raises Atk, SpA, Spe by 2.",
+		desc: "Lowers the user's Defense and Special Defense by 2 stages. Raises the user's Attack, Special Attack, and Speed by 2 stages.",
+		shortDesc: "Lowers Def, SpD by 2; raises Atk, SpA, Spe by 2.",
 	},
 	shelltrap: {
 		name: "Shell Trap",
@@ -5854,8 +5866,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	shelter: {
 		name: "Shelter",
-		desc: "Raises the user's Defense by 2 stages.",
-		shortDesc: "Raises the user's Defense by 2.",
+		desc: "Raises the user's Defense by 2 stages. The user becomes immune to critical hits, Pierce moves, and protection-breaking effects.",
+		shortDesc: "+2 Def. Immune to crits, Pierce, and protection-breaking.",
 	},
 	shiftgear: {
 		name: "Shift Gear",
@@ -5864,7 +5876,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	shockwave: {
 		name: "Shock Wave",
-		shortDesc: "This move does not check accuracy.",
+		desc: "This move does not check accuracy. Power is 1.77x while the user has the Charge volatile.",
+		shortDesc: "Never misses. 1.77x power while Charged.",
 	},
 	shoreup: {
 		name: "Shore Up",
@@ -5873,18 +5886,18 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	signalbeam: {
 		name: "Signal Beam",
-		desc: "Has a 10% chance to confuse the target.",
-		shortDesc: "10% chance to confuse the target.",
+		desc: "Has a 10% chance to confuse the target. Halves the duration of the target's active Aura status, if any.",
+		shortDesc: "10% confuse. Halves target's active Aura duration.",
 	},
 	silktrap: {
 		name: "Silk Trap",
-		desc: "The user is protected from most attacks made by other Pokemon during this turn, and Pokemon trying to make contact with the user have their Speed lowered by 1 stage. Non-damaging moves go through this protection. This move has a 1/X chance of being successful, where X starts at 1 and triples each time this move is successfully used. X resets to 1 if this move fails, if the user's last move used is not Baneful Bunker, Burning Bulwark, Detect, Endure, King's Shield, Max Guard, Obstruct, Protect, Quick Guard, Silk Trap, Spiky Shield, or Wide Guard, or if it was one of those moves and the user's protection was broken. Fails if the user moves last this turn.",
-		shortDesc: "Protects from damaging attacks. Contact: -1 Spe.",
+		desc: "The user is protected from most attacks made by other Pokemon during this turn, and Pokemon trying to make contact with the user have their Speed lowered by 2 stages. Non-damaging moves go through this protection. This move has a 1/X chance of being successful, where X starts at 1 and triples each time this move is successfully used. X resets to 1 if this move fails, if the user's last move used is not Baneful Bunker, Burning Bulwark, Detect, Endure, King's Shield, Max Guard, Obstruct, Protect, Quick Guard, Silk Trap, Spiky Shield, or Wide Guard, or if it was one of those moves and the user's protection was broken. Fails if the user moves last this turn.",
+		shortDesc: "Protects from damaging attacks. Contact: -2 Spe.",
 	},
 	silverwind: {
 		name: "Silver Wind",
-		desc: "Has a 10% chance to raise the user's Attack, Defense, Special Attack, Special Defense, and Speed by 1 stage.",
-		shortDesc: "10% chance to raise all stats by 1 (not acc/eva).",
+		desc: "Sets Silver Dust on the target's side of the field.",
+		shortDesc: "Sets Silver Dust on the target's side.",
 	},
 	simplebeam: {
 		name: "Simple Beam",
@@ -5979,8 +5992,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	skyattack: {
 		name: "Sky Attack",
-		desc: "Has a 30% chance to make the target flinch and a higher chance for a critical hit. This attack charges on the first turn and executes on the second. If the user is holding a Power Herb, the move completes in one turn.",
-		shortDesc: "Charges, then hits turn 2. 30% flinch. High crit.",
+		desc: "Has a 20% chance to make the target flinch and a higher chance for a critical hit. The user glows on the charging turn; the attack is interrupted (without using a turn's charge) if the user is hit by a Dark-type, Draining, or Shadow-flagged move, or is afflicted with Curse, while charging.",
+		shortDesc: "Charges (glowing), hits next turn. 20% flinch. High crit. Interrupted by Dark/Drain/Shadow moves or Curse.",
 		gen3: {
 			desc: "Has a 30% chance to make the target flinch and a higher chance for a critical hit. This attack charges on the first turn and executes on the second.",
 		},
@@ -5989,6 +6002,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 			shortDesc: "Charges turn 1. Hits turn 2.",
 		},
 
+		start: "  [POKEMON] is glowing!",
 		prepare: "[POKEMON] became cloaked in a harsh light!",
 	},
 	skydrop: {
@@ -6006,8 +6020,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	skyuppercut: {
 		name: "Sky Uppercut",
-		desc: "This move can hit a target using Bounce, Fly, or Sky Drop, or is under the effect of Sky Drop.",
-		shortDesc: "Can hit Pokemon using Bounce, Fly, or Sky Drop.",
+		desc: "This move can hit a target using Bounce, Fly, or Sky Drop, or is under the effect of Sky Drop. Ignores Flying-type resistance, hitting Flying-type targets neutrally.",
+		shortDesc: "Hits Bounce/Fly/Sky Drop users. Neutral vs Flying types.",
 		gen4: {
 			desc: "This move can hit a target using Bounce or Fly.",
 			shortDesc: "Can hit Pokemon using Bounce or Fly.",
@@ -6114,8 +6128,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	snaptrap: {
 		name: "Snap Trap",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -6140,8 +6154,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	snipeshot: {
 		name: "Snipe Shot",
-		desc: "Has a higher chance for a critical hit. This move cannot be redirected to a different target by any effect.",
-		shortDesc: "High critical hit ratio. Cannot be redirected.",
+		desc: "Has a higher chance for a critical hit. This move cannot be redirected to a different target by any effect. PIERCE: breaks through protection effects, dealing 1/4 the usual damage.",
+		shortDesc: "High crit, can't be redirected. PIERCE: 1/4 dmg through protection.",
 	},
 	snore: {
 		name: "Snore",
@@ -6150,8 +6164,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	snowscape: {
 		name: "Snowscape",
-		desc: "For 5 turns, the weather becomes Snow. During the effect, the Defense of Ice-type Pokemon is multiplied by 1.5 when taking damage from a physical attack. Lasts for 8 turns if the user is holding Icy Rock. Fails if the current weather is Snow.",
-		shortDesc: "For 5 turns, snow falls. Ice: 1.5x Def.",
+		desc: "For 7 turns, the weather becomes Snow. During the effect, the Defense of Ice-type Pokemon is multiplied by 1.5 when taking damage from a physical attack. Lasts for 11 turns if the user is holding Icy Rock. Fails if the current weather is Snow.",
+		shortDesc: "For 7 turns, snow falls (11 with Icy Rock). Ice: 1.5x Def.",
 	},
 	soak: {
 		name: "Soak",
@@ -6234,13 +6248,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	spacialrend: {
 		name: "Spacial Rend",
-		desc: "Has a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio.",
+		desc: "Has a higher chance for a critical hit. In a double battle, swaps the field positions of the two foes.",
+		shortDesc: "High crit ratio. Swaps the two foes' positions.",
 	},
 	spark: {
 		name: "Spark",
-		desc: "Has a 30% chance to paralyze the target.",
-		shortDesc: "30% chance to paralyze the target.",
+		desc: "Has a 30% chance to paralyze the target. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "30% paralyze. CRASH: 1/24 HP recoil on miss/block.",
 	},
 	sparklingaria: {
 		name: "Sparkling Aria",
@@ -6275,8 +6289,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	spicyextract: {
 		name: "Spicy Extract",
-		desc: "Raises the target's Attack by 2 stages and lowers its Defense by 2 stages.",
-		shortDesc: "Raises target's Atk by 2 and lowers its Def by 2.",
+		desc: "Raises the target's Attack by 1 stage and lowers its Special Defense by 2 stages. Has a 20% chance to burn the target.",
+		shortDesc: "+1 Atk, -2 Sp. Def: target. 20% burn.",
 	},
 	spiderweb: {
 		name: "Spider Web",
@@ -6297,8 +6311,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	spikecannon: {
 		name: "Spike Cannon",
-		desc: "Hits two to five times. Has a 35% chance to hit two or three times and a 15% chance to hit four or five times. If one of the hits breaks the target's substitute, it will take damage for the remaining hits. If the user has the Skill Link Ability, this move will always hit five times.",
-		shortDesc: "Hits 2-5 times in one turn.",
+		desc: "Sets Spikes on both sides of the field on hit. PIERCE: breaks through protection effects, dealing 1/4 the usual damage.",
+		shortDesc: "Sets Spikes on both sides. PIERCE 1/4 damage.",
 		gen4: {
 			desc: "Hits two to five times. Has a 3/8 chance to hit two or three times, and a 1/8 chance to hit four or five times. If one of the hits breaks the target's substitute, it will take damage for the remaining hits. If the user has the Skill Link Ability, this move will always hit five times. If the target has a Focus Sash and had full HP when this move started, it will not be knocked out regardless of the number of hits.",
 		},
@@ -6349,8 +6363,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	spinout: {
 		name: "Spin Out",
-		desc: "Lowers the user's Speed by 2 stages.",
-		shortDesc: "Lowers the user's Speed by 2.",
+		desc: "Lowers the user's Speed by 1 stage.",
+		shortDesc: "Lowers the user's Speed by 1.",
 	},
 	spiritbreak: {
 		name: "Spirit Break",
@@ -6359,8 +6373,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	spiritshackle: {
 		name: "Spirit Shackle",
-		desc: "Prevents the target from switching out. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field.",
-		shortDesc: "Prevents the target from switching out.",
+		desc: "Prevents the target from switching out. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field. Has a 10% chance to inflict Curse on the target. PIERCE: breaks through protection effects, dealing 1/6 the usual damage.",
+		shortDesc: "Traps the target. 10% Curse. PIERCE 1/6 damage.",
 		gen7: {
 			desc: "Prevents the target from switching out. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Parting Shot, U-turn, or Volt Switch. If the target leaves the field using Baton Pass, the replacement will remain trapped. The effect ends if the user leaves the field.",
 		},
@@ -6420,8 +6434,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	springtidestorm: {
 		name: "Springtide Storm",
-		desc: "Has a 30% chance to lower the target's Attack by 1 stage.",
-		shortDesc: "30% chance to lower the foe(s) Attack by 1.",
+		desc: "Has a 30% chance to lower the target's Attack by 1 stage. This move does not check accuracy under Misty Terrain, Turbulent Winds, Delta Stream, or Eclipse.",
+		shortDesc: "30% -1 Atk. Never misses in Misty Terrain/Turbulent Winds/Delta Stream/Eclipse.",
 	},
 	stealthrock: {
 		name: "Stealth Rock",
@@ -6445,8 +6459,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	steamroller: {
 		name: "Steamroller",
-		desc: "Has a 30% chance to make the target flinch. Damage doubles and no accuracy check is done if the target has used Minimize while active.",
-		shortDesc: "30% chance to make the target flinch.",
+		desc: "Has a 20% chance to make the target flinch. Power is 120 under any active terrain. Clears the terrain on hit.",
+		shortDesc: "20% flinch. 120 power under any terrain (clears it on hit).",
 		gen5: {
 			desc: "Has a 30% chance to make the target flinch. Damage doubles if the target has used Minimize while active.",
 		},
@@ -6460,13 +6474,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	steelroller: {
 		name: "Steel Roller",
-		desc: "Fails if there is no terrain active. Ends the effects of Electric Terrain, Grassy Terrain, Misty Terrain, and Psychic Terrain.",
-		shortDesc: "Fails if there is no terrain active. Ends the terrain.",
+		desc: "Power boosts under any active terrain, and ends the terrain on hit. Does not fail if there is no terrain active; it simply doesn't get the power boost.",
+		shortDesc: "Power boosts under terrain (ends it on hit); no fail otherwise.",
 	},
 	steelwing: {
 		name: "Steel Wing",
-		desc: "Has a 10% chance to raise the user's Defense by 1 stage.",
-		shortDesc: "10% chance to raise the user's Defense by 1.",
+		desc: "Has a 20% chance to raise the user's Defense by 1 stage.",
+		shortDesc: "20% chance to raise the user's Defense by 1.",
 	},
 	stickyweb: {
 		name: "Sticky Web",
@@ -6482,8 +6496,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	stockpile: {
 		name: "Stockpile",
-		desc: "Raises the user's Defense and Special Defense by 1 stage. The user's Stockpile count increases by 1. Fails if the user's Stockpile count is 3. The user's Stockpile count is reset to 0 when it is no longer active.",
-		shortDesc: "Raises user's Defense, Sp. Def by 1. Max 3 uses.",
+		desc: "The user's Stockpile count increases by 1, up to a maximum of 6. Instead of stat stages, each layer applies a multiplicative Defense and Special Defense boost of roughly 1.3x per layer. The user's Stockpile count is reset to 0 when it is no longer active.",
+		shortDesc: "Stacks up to 6 layers; each gives ~1.3x Def/Sp. Def.",
 		gen3: {
 			desc: "The user's Stockpile count increases by 1. Fails if the user's Stockpile count is 3. The user's Stockpile count is reset to 0 when it is no longer active.",
 			shortDesc: "Raises user's Stockpile count by 1. Max 3 uses.",
@@ -6499,8 +6513,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	stomp: {
 		name: "Stomp",
-		desc: "Has a 30% chance to make the target flinch. Damage doubles and no accuracy check is done if the target has used Minimize while active.",
-		shortDesc: "30% chance to make the target flinch.",
+		desc: "Has a 30% chance to make the target flinch. Power doubles if the user's height is at least 5x the target's height.",
+		shortDesc: "30% flinch. 2x power if user is 5x+ target's height.",
 		gen5: {
 			desc: "Has a 30% chance to make the target flinch. Damage doubles if the target has used Minimize while active.",
 		},
@@ -6520,7 +6534,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	stompingtantrum: {
 		name: "Stomping Tantrum",
 		desc: "Power doubles if the user's last move on the previous turn, including moves called by other moves or those used through Instruct, Magic Coat, Snatch, or the Dancer or Magic Bounce Abilities, failed to do any of its normal effects, not including damage from an unsuccessful High Jump Kick, Jump Kick, or Mind Blown, or if the user was prevented from moving by any effect other than recharging or Sky Drop. A move that was blocked by Baneful Bunker, Detect, King's Shield, Protect, Spiky Shield, Crafty Shield, Mat Block, Quick Guard, or Wide Guard will not double this move's power, nor will Bounce or Fly ending early due to the effect of Gravity, Smack Down, or Thousand Arrows.",
-		shortDesc: "Power doubles if the user's last move failed.",
+		shortDesc: "Power doubles if the user's last move failed, and if user is 5x+ target's height. Stacks.",
 	},
 	stoneaxe: {
 		name: "Stone Axe",
@@ -6529,8 +6543,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	stoneedge: {
 		name: "Stone Edge",
-		desc: "Has a higher chance for a critical hit.",
-		shortDesc: "High critical hit ratio.",
+		desc: "Has a higher chance for a critical hit. PIERCE: breaks through protection effects, dealing 1/4 the usual damage.",
+		shortDesc: "High crit ratio. PIERCE: 1/4 damage through protection.",
 	},
 	storedpower: {
 		name: "Stored Power",
@@ -6544,12 +6558,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	strangesteam: {
 		name: "Strange Steam",
-		desc: "Has a 20% chance to confuse the target.",
-		shortDesc: "20% chance to confuse the target.",
+		desc: "Has a 20% chance to confuse the target. Applies Magic Dust to the target, removing its type immunities for 3 turns and extending Misty Terrain by 2 turns.",
+		shortDesc: "20% confuse. Applies Magic Dust to the target.",
 	},
 	strength: {
 		name: "Strength",
-		shortDesc: "No additional effect.",
+		desc: "Breaks screens (Reflect, Light Screen, Aurora Veil) before attacking. If a screen is broken, raises the user's Attack by 1 stage.",
+		shortDesc: "Breaks screens. +1 Atk if a screen was broken.",
 	},
 	strengthsap: {
 		name: "Strength Sap",
@@ -6653,7 +6668,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	suckerpunch: {
 		name: "Sucker Punch",
 		desc: "Fails if the target did not select a physical attack, special attack, or Me First for use this turn, or if the target moves before the user.",
-		shortDesc: "Usually goes first. Fails if target is not attacking.",
+		shortDesc: "+1 priority. Fails if target is not attacking.",
 		gen4: {
 			desc: "Fails if the target did not select a physical or special attack for use this turn, or if the target moves before the user.",
 		},
@@ -6676,8 +6691,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	supercellslam: {
 		name: "Supercell Slam",
-		desc: "If this attack is not successful, the user loses half of its maximum HP, rounded down, as crash damage. Pokemon with the Magic Guard Ability are unaffected by crash damage. Damage doubles and no accuracy check is done if the target has used Minimize while active.",
-		shortDesc: "User is hurt by 50% of its max HP if it misses.",
+		desc: "AIRBORNE: this move fails under the effects of Gravity or Smackdown, or if the user is holding an Iron Ball. CRASH: user takes 1/6 of its max HP as damage, and loses its Electric type, if this move misses or is blocked.",
+		shortDesc: "AIRBORNE. CRASH: 1/6 HP + loses Electric type on miss/block.",
 
 		damage: "#crash",
 	},
@@ -6705,8 +6720,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	surf: {
 		name: "Surf",
-		desc: "Damage doubles if the target is using Dive.",
-		shortDesc: "Hits adjacent Pokemon. Double damage on Dive.",
+		desc: "Becomes Water/Poison type under Toxic Terrain. SWEEP: if the target's selected move has lower priority than this move, trips it.",
+		shortDesc: "Hits adjacent Pokemon. SWEEP. Poison-type under Toxic Terrain.",
 		gen4: {
 			desc: "Power doubles if the target is using Dive.",
 			shortDesc: "Hits adjacent Pokemon. Power doubles on Dive.",
@@ -6734,8 +6749,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	swallow: {
 		name: "Swallow",
-		desc: "The user restores its HP based on its Stockpile count. Restores 1/4 of its maximum HP if it's 1, 1/2 of its maximum HP if it's 2, both rounded half down, and all of its HP if it's 3. Fails if the user's Stockpile count is 0. The user's Defense and Special Defense decrease by as many stages as Stockpile had increased them, and the user's Stockpile count resets to 0.",
-		shortDesc: "Heals the user based on uses of Stockpile.",
+		desc: "The user restores its HP based on its Stockpile layer count: 1/8 for 1 layer, 1/4 for 2, 3/8 for 3, 1/2 for 4, 3/4 for 5, and all of its HP for 6. Fails if the user's Stockpile count is 0. Removes 1 layer of Stockpile.",
+		shortDesc: "Heals more HP per Stockpile layer (up to 6). Removes 1 layer.",
 		gen4: {
 			desc: "The user restores its HP based on its Stockpile count. Restores 1/4 of its maximum HP if it's 1, 1/2 of its maximum HP if it's 2, both rounded down, and all of its HP if it's 3. Fails if the user's Stockpile count is 0. The user's Defense and Special Defense decrease by as many stages as Stockpile had increased them, and the user's Stockpile count resets to 0.",
 		},
@@ -6770,8 +6785,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	swift: {
 		name: "Swift",
-		desc: "This move does not check accuracy.",
-		shortDesc: "This move does not check accuracy. Hits foes.",
+		desc: "+3 priority. This move does not check accuracy.",
+		shortDesc: "+3 priority. Never misses. Hits foes.",
 		gen1: {
 			desc: "This move does not check accuracy and hits even if the target is using Dig or Fly.",
 			shortDesc: "Never misses, even against Dig and Fly.",
@@ -6803,8 +6818,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	synchronoise: {
 		name: "Synchronoise",
-		desc: "The target is immune if it does not share a type with the user.",
-		shortDesc: "Hits adjacent Pokemon sharing the user's type.",
+		desc: "Power doubles if the target shares a type with the user. Heals an adjacent ally by 1/8 of its max HP, or 1/4 if it shares a type with the target. SOUND: this move bypasses substitutes.",
+		shortDesc: "2x power if target shares user's type. Heals ally 1/8-1/4 HP.",
 	},
 	synthesis: {
 		name: "Synthesis",
@@ -6835,7 +6850,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	tackle: {
 		name: "Tackle",
-		shortDesc: "No additional effect.",
+		shortDesc: "CRASH: 1/24 HP recoil on miss/block.",
 	},
 	tachyoncutter: {
 		name: "Tachyon Cutter",
@@ -6881,8 +6896,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	takedown: {
 		name: "Take Down",
-		desc: "If the target lost HP, the user takes recoil damage equal to 1/4 the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 1/4 recoil.",
+		desc: "If the target lost HP, the user takes recoil damage equal to 1/4 the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "1/4 recoil. CRASH: 1/12 HP recoil on miss/block.",
 		gen4: {
 			desc: "If the target lost HP, the user takes recoil damage equal to 1/4 the HP lost by the target, rounded down, but not less than 1 HP.",
 		},
@@ -6900,8 +6915,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	tarshot: {
 		name: "Tar Shot",
-		desc: "Lowers the target's Speed by 1 stage. Until the target switches out, the effectiveness of Fire-type moves is doubled against it.",
-		shortDesc: "Target gets -1 Spe and becomes weaker to Fire.",
+		desc: "For 3 turns, traps the target, lowers its priority by 0.1, deals 1/10 of its max HP as damage at the end of each turn, and makes it more vulnerable to Fire-type moves. If the target is hit by a Fire-type move while affected, it takes an additional 1/10 of its max HP as damage.",
+		shortDesc: "3-turn trap; residual dmg, weaker to Fire, priority penalty.",
 
 		start: "  [POKEMON] became weaker to fire!",
 	},
@@ -6938,16 +6953,16 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	teatime: {
 		name: "Teatime",
-		desc: "All active Pokemon consume their held Berries. This effect is not prevented by substitutes, the Klutz or Unnerve Abilities, or the effects of Embargo or Magic Room. Fails if no active Pokemon is holding a Berry.",
-		shortDesc: "All active Pokemon consume held Berries.",
+		desc: "Has a 20% chance to burn the target. Forces all Pokemon on the field to eat their held Berries.",
+		shortDesc: "20% burn. Forces all Pokemon on the field to eat their Berries.",
 
 		activate: "  It's teatime! Everyone dug in to their Berries!",
 		fail: "  But nothing happened!",
 	},
 	technoblast: {
 		name: "Techno Blast",
-		desc: "This move's type depends on the user's held Drive.",
-		shortDesc: "Type varies based on the held Drive.",
+		desc: "This move's type depends on the user's held Drive. Power is 1.5x while holding a Drive.",
+		shortDesc: "Type varies based on the held Drive; 1.5x power while held.",
 	},
 	tectonicrage: {
 		name: "Tectonic Rage",
@@ -6960,8 +6975,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	telekinesis: {
 		name: "Telekinesis",
-		desc: "For 3 turns, the target cannot avoid any attacks made against it, other than OHKO moves, as long as it remains active. During the effect, the target is immune to Ground-type attacks and the effects of Spikes, Toxic Spikes, Sticky Web, and the Arena Trap Ability as long as it remains active. If the target uses Baton Pass, the replacement will gain the effect. Ingrain, Smack Down, Thousand Arrows, and Iron Ball override this move if the target is under any of their effects. Fails if the target is already under this effect or the effects of Ingrain, Smack Down, or Thousand Arrows. The target is immune to this move on use if its species is Diglett, Dugtrio, Alolan Diglett, Alolan Dugtrio, Sandygast, Palossand, or Gengar while Mega-Evolved. Mega Gengar cannot be under this effect by any means.",
-		shortDesc: "For 3 turns, target floats but moves can't miss it.",
+		desc: "Targets the user's whole side if used on an ally, or the whole foe side if used on a foe. For 4 turns, affected Pokemon cannot avoid any attacks made against them, other than OHKO moves. During the effect, they are immune to Ground-type attacks and the effects of Spikes, Toxic Spikes, Sticky Web, and the Arena Trap Ability. Ingrain, Smack Down, Thousand Arrows, and Iron Ball override this move if the target is under any of their effects. The target is immune to this move on use if its species is Diglett, Dugtrio, Alolan Diglett, Alolan Dugtrio, Sandygast, Palossand, or Gengar while Mega-Evolved.",
+		shortDesc: "Whole side, 4 turns: floats, but moves can't miss them.",
 		gen6: {
 			desc: "For 3 turns, the target cannot avoid any attacks made against it, other than OHKO moves, as long as it remains active. During the effect, the target is immune to Ground-type attacks and the effects of Spikes, Toxic Spikes, Sticky Web, and the Arena Trap Ability as long as it remains active. If the target uses Baton Pass, the replacement will gain the effect. Ingrain, Smack Down, Thousand Arrows, and Iron Ball override this move if the target is under any of their effects. Fails if the target is already under this effect or the effects of Ingrain, Smack Down, or Thousand Arrows. The target is immune to this move on use if its species is Diglett, Dugtrio, or Gengar while Mega-Evolved. Mega Gengar cannot be under this effect by any means.",
 		},
@@ -6969,8 +6984,6 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 			desc: "For 3 turns, the target cannot avoid any attacks made against it, other than OHKO moves, as long as it remains active. During the effect, the target is immune to Ground-type attacks and the effects of Spikes, Toxic Spikes, and the Arena Trap Ability as long as it remains active. If the target uses Baton Pass, the replacement will gain the effect. Ingrain, Smack Down, and Iron Ball override this move if the target is under any of their effects. Fails if the target is already under this effect or the effects of Ingrain or Smack Down. The target is immune to this move on use if its species is Diglett or Dugtrio.",
 		},
 
-		start: "  [POKEMON] was hurled into the air!",
-		end: "  [POKEMON] was freed from the telekinesis!",
 	},
 	teleport: {
 		name: "Teleport",
@@ -6983,13 +6996,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	temperflare: {
 		name: "Temper Flare",
-		desc: "Power doubles if the user's last move on the previous turn, including moves called by other moves or those used through Instruct, Magic Coat, Snatch, or the Dancer or Magic Bounce Abilities, failed to do any of its normal effects, not including damage from an unsuccessful High Jump Kick, Jump Kick, or Mind Blown, or if the user was prevented from moving by any effect other than recharging or Sky Drop. A move that was blocked by Baneful Bunker, Detect, King's Shield, Protect, Spiky Shield, Crafty Shield, Mat Block, Quick Guard, or Wide Guard will not double this move's power, nor will Bounce or Fly ending early due to the effect of Gravity, Smack Down, or Thousand Arrows.",
-		shortDesc: "Power doubles if the user's last move failed.",
+		desc: "Power doubles if the user's last move on the previous turn, including moves called by other moves or those used through Instruct, Magic Coat, Snatch, or the Dancer or Magic Bounce Abilities, failed to do any of its normal effects, not including damage from an unsuccessful High Jump Kick, Jump Kick, or Mind Blown, or if the user was prevented from moving by any effect other than recharging or Sky Drop. A move that was blocked by Baneful Bunker, Detect, King's Shield, Protect, Spiky Shield, Crafty Shield, Mat Block, Quick Guard, or Wide Guard will not double this move's power, nor will Bounce or Fly ending early due to the effect of Gravity, Smack Down, or Thousand Arrows. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "Power doubles if the user's last move failed. CRASH: 1/16 HP recoil on miss/block.",
 	},
 	terablast: {
 		name: "Tera Blast",
-		desc: "If the user is Terastallized, this move becomes a physical attack if the user's Attack is greater than its Special Attack, including stat stage changes, and this move's type becomes the same as the user's Tera Type. In addition, if the user's Tera Type is Stellar, this move has 100 power, is super effective against Terastallized targets and neutral against other targets, and lowers the user's Attack and Special Attack by 1 stage.",
-		shortDesc: "If Terastallized: Phys. if Atk > SpA, type = Tera.",
+		desc: "If the user is Terastallized, this move becomes a physical attack if the user's Attack is greater than its Special Attack, including stat stage changes, and this move's type becomes the same as the user's Tera Type. In addition, if the user's Tera Type is Stellar, this move has 80 power.",
+		shortDesc: "If Terastallized: Phys. if Atk > SpA, type = Tera. 80 BP if Stellar.",
 	},
 	terastarstorm: {
 		name: "Tera Starstorm",
@@ -6998,8 +7011,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	terrainpulse: {
 		name: "Terrain Pulse",
-		desc: "Power doubles if the user is grounded and a terrain is active, and this move's type changes to match. Electric type during Electric Terrain, Grass type during Grassy Terrain, Fairy type during Misty Terrain, and Psychic type during Psychic Terrain.",
-		shortDesc: "User on terrain: power doubles, type varies.",
+		desc: "Power doubles if the user is grounded and a terrain is active, and this move's type changes to match. Electric type during Electric Terrain, Grass type during Grassy Terrain, Fairy type during Misty Terrain, Psychic type during Psychic Terrain, and Poison type during Toxic Terrain.",
+		shortDesc: "User on terrain: power doubles, type varies (incl. Toxic Terrain).",
 	},
 	thief: {
 		name: "Thief",
@@ -7074,8 +7087,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	thunder: {
 		name: "Thunder",
-		desc: "Has a 30% chance to paralyze the target. This move can hit a target using Bounce, Fly, or Sky Drop, or is under the effect of Sky Drop. If the weather is Primordial Sea or Rain Dance, this move does not check accuracy. If the weather is Desolate Land or Sunny Day, this move's accuracy is 50%. If this move is used against a Pokemon holding Utility Umbrella, this move's accuracy remains at 70%.",
-		shortDesc: "30% chance to paralyze. Can't miss in rain.",
+		desc: "Has a 30% chance to paralyze the target. This move can hit a target using Bounce, Fly, or Sky Drop, or is under the effect of Sky Drop. If the weather is Primordial Sea, Rain Dance, or Hail, this move does not check accuracy. If the weather is Desolate Land, Sunny Day, Sandstorm, or Eclipse, this move's accuracy is 50%. If this move is used against a Pokemon holding Utility Umbrella, this move's accuracy remains at 70%.",
+		shortDesc: "30% paralyze. Can't miss in rain/hail. 50% acc in sun/sand/eclipse.",
 		gen7: {
 			desc: "Has a 30% chance to paralyze the target. This move can hit a target using Bounce, Fly, or Sky Drop, or is under the effect of Sky Drop. If the weather is Primordial Sea or Rain Dance, this move does not check accuracy. If the weather is Desolate Land or Sunny Day, this move's accuracy is 50%.",
 		},
@@ -7100,8 +7113,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	thundercage: {
 		name: "Thunder Cage",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "Has a 100% chance to lower the target's Speed by 1 stage. BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "100% -1 Speed. Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -7110,13 +7123,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	thunderclap: {
 		name: "Thunderclap",
-		desc: "Fails if the target did not select a physical attack, special attack, or Me First for use this turn, or if the target moves before the user.",
-		shortDesc: "Usually goes first. Fails if target is not attacking.",
+		desc: "+2 priority. Fails if the target did not select a physical attack, special attack, or Me First for use this turn, or if the target moves before the user.",
+		shortDesc: "+2 priority. Fails if target is not attacking.",
 	},
 	thunderfang: {
 		name: "Thunder Fang",
-		desc: "Has a 10% chance to paralyze the target and a 10% chance to make it flinch.",
-		shortDesc: "10% chance to paralyze. 10% chance to flinch.",
+		desc: "Has a 20% chance to paralyze the target and a 10% chance to make it flinch.",
+		shortDesc: "20% chance to paralyze. 10% chance to flinch.",
 	},
 	thunderouskick: {
 		name: "Thunderous Kick",
@@ -7203,8 +7216,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	toxicthread: {
 		name: "Toxic Thread",
-		desc: "Lowers the target's Speed by 1 stage and poisons it.",
-		shortDesc: "Lowers the target's Speed by 1 and poisons it.",
+		desc: "Sets a hazard on the target's side. Grounded Pokemon that switch in have their Speed lowered by 1 stage and are poisoned (badly poisoned under Toxic Terrain), unless they're Poison- or Steel-type.",
+		shortDesc: "Hazard: grounded switch-ins get -1 Speed and poisoned.",
 	},
 	trailblaze: {
 		name: "Trailblaze",
@@ -7230,8 +7243,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	triattack: {
 		name: "Tri Attack",
-		desc: "Has a 20% chance to either burn, freeze, or paralyze the target.",
-		shortDesc: "20% chance to paralyze or burn or freeze target.",
+		desc: "Hits 3 times: Ice-type, then Fire-type, then Electric-type. Each hit has a separate 10% chance to inflict Frostbite, Burn, or Paralysis respectively, in that order. MAGIC: ignores Tera on both sides, has a reduced 1.2x STAB modifier, and turns the target's type-based immunities into resistances (or fully neutral if Magic Dust is also active on their side).",
+		shortDesc: "Hits 3x (Ice/Fire/Electric). 10% Frostbite/Burn/Par per hit.",
 		gen2: {
 			desc: "This move selects burn, freeze, or paralysis at random, and has a 20% chance to inflict the target with that status. If the target is frozen and burn was selected, it thaws out.",
 		},
@@ -7274,8 +7287,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	triplearrows: {
 		name: "Triple Arrows",
-		desc: "Has a 50% chance to lower the target's Defense by 1 stage, a 30% chance to make it flinch, and a higher chance for a critical hit.",
-		shortDesc: "High crit. Target: 50% -1 Defense, 30% flinch.",
+		desc: "Has a 50% chance to lower the target's Defense by 1 stage and a higher chance for a critical hit. PIERCE: breaks through protection effects, dealing half the usual damage.",
+		shortDesc: "High crit. 50% -1 Defense. PIERCE: half damage.",
 	},
 	tripleaxel: {
 		name: "Triple Axel",
@@ -7319,8 +7332,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	twineedle: {
 		name: "Twineedle",
-		desc: "Hits twice, with each hit having a 20% chance to poison the target. If the first hit breaks the target's substitute, it will take damage for the second hit.",
-		shortDesc: "Hits 2 times. Each hit has 20% chance to poison.",
+		desc: "Hits twice, with each hit having a 20% chance to poison the target. If the first hit breaks the target's substitute, it will take damage for the second hit. PIERCE: breaks through protection effects, dealing half the usual damage.",
+		shortDesc: "Hits 2 times. Each hit 20% poison. PIERCE: half damage.",
 		gen4: {
 			desc: "Hits twice, with each hit having a 20% chance to poison the target. If the first hit breaks the target's substitute, it will take damage for the second hit. If the target has a Focus Sash and had full HP when this move started, it will not be knocked out regardless of the number of hits.",
 		},
@@ -7341,8 +7354,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	twister: {
 		name: "Twister",
-		desc: "Has a 20% chance to make the target flinch. Power doubles if the target is using Bounce, Fly, or Sky Drop, or is under the effect of Sky Drop.",
-		shortDesc: "20% chance to make the foe(s) flinch.",
+		desc: "Has a 20% chance to make the target flinch. Power doubles if the target is using Bounce, Fly, or Sky Drop, or is under the effect of Sky Drop. This move does not check accuracy under Rain, Primordial Sea, Turbulent Winds, Delta Stream, or Misty Terrain. Accuracy is 50% under Hail, Eclipse, Sunny Day, or Desolate Land.",
+		shortDesc: "20% flinch. Never misses in rain/wind. 50% acc in hail/sun/eclipse.",
 		gen4: {
 			desc: "Has a 20% chance to make the target flinch. Power doubles if the target is using Bounce or Fly.",
 		},
@@ -7372,7 +7385,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	uproar: {
 		name: "Uproar",
 		desc: "The user spends three turns locked into this move. This move targets an opponent at random on each turn. On the first of the three turns, all sleeping active Pokemon wake up. During the three turns, no active Pokemon can fall asleep by any means, and Pokemon switched in during the effect do not wake up. If the user is prevented from moving or the attack is not successful against the target during one of the turns, the effect ends.",
-		shortDesc: "Lasts 3 turns. Active Pokemon cannot fall asleep.",
+		shortDesc: "Lasts 3 turns. Active Pokemon cannot fall asleep. 2nd hit 1.5x, 3rd hit 2x power.",
 		gen6: {
 			desc: "The user spends three turns locked into this move. This move targets an adjacent opponent at random on each turn. On the first of the three turns, all sleeping active Pokemon wake up. During the three turns, no active Pokemon can fall asleep by any means, and Pokemon switched in during the effect do not wake up. If the user is prevented from moving or the attack is not successful against the target during one of the turns, the effect ends.",
 		},
@@ -7393,13 +7406,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	vacuumwave: {
 		name: "Vacuum Wave",
-		desc: "No additional effect.",
-		shortDesc: "Usually goes first.",
+		desc: "+1 priority. Grounds Flying-type targets.",
+		shortDesc: "+1 priority. Grounds Flying-type targets.",
 	},
 	vcreate: {
 		name: "V-create",
-		desc: "Lowers the user's Speed, Defense, and Special Defense by 1 stage.",
-		shortDesc: "Lowers the user's Defense, Sp. Def, Speed by 1.",
+		desc: "Lowers the user's Defense, Special Defense, and Speed by 1 stage, even if it hit through a protection move. Cannot be used twice in a row. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "-1 Def/Sp. Def/Speed. Can't be used twice in a row. CRASH 1/12 HP.",
 	},
 	veeveevolley: {
 		name: "Veevee Volley",
@@ -7431,8 +7444,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	vitalthrow: {
 		name: "Vital Throw",
-		desc: "This move does not check accuracy.",
-		shortDesc: "This move does not check accuracy. Goes last.",
+		desc: "This move does not check accuracy. Power scales with the target's weight, from 35 up to 150.",
+		shortDesc: "Never misses. Goes last. Power scales with target's weight.",
 	},
 	voltswitch: {
 		name: "Volt Switch",
@@ -7446,8 +7459,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	volttackle: {
 		name: "Volt Tackle",
-		desc: "Has a 10% chance to paralyze the target. If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 33% recoil. 10% chance to paralyze target.",
+		desc: "Has a 20% chance to paralyze the target. If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "33% recoil. 20% paralyze. CRASH: 1/12 HP recoil on miss/block.",
 		gen4: {
 			desc: "Has a 10% chance to paralyze the target. If the target lost HP, the user takes recoil damage equal to 1/3 the HP lost by the target, rounded down, but not less than 1 HP.",
 			shortDesc: "Has 1/3 recoil. 10% chance to paralyze target.",
@@ -7467,8 +7480,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	waterfall: {
 		name: "Waterfall",
-		desc: "Has a 20% chance to make the target flinch.",
-		shortDesc: "20% chance to make the target flinch.",
+		desc: "Has a 30% chance to make the target flinch. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "30% flinch. CRASH: 1/16 HP recoil on miss/block.",
 		gen3: {
 			desc: "No additional effect.",
 			shortDesc: "No additional effect.",
@@ -7494,8 +7507,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	watershuriken: {
 		name: "Water Shuriken",
-		desc: "Hits two to five times. Has a 35% chance to hit two or three times and a 15% chance to hit four or five times. If one of the hits breaks the target's substitute, it will take damage for the remaining hits. If the user has the Skill Link Ability, this move will always hit five times. If the user is an Ash-Greninja with the Battle Bond Ability, this move has a power of 20 and always hits three times. If the user is holding Loaded Dice, this move will hit 4-5 times.",
-		shortDesc: "Usually goes first. Hits 2-5 times in one turn.",
+		desc: "Hits 3-4 times. If the user is an Ash-Greninja with the Battle Bond Ability, this move has a power of 20 and always hits three times.",
+		shortDesc: "+1 priority. Hits 3-4 times in one turn.",
 		gen8: {
 			desc: "Hits two to five times. Has a 35% chance to hit two or three times and a 15% chance to hit four or five times. If one of the hits breaks the target's substitute, it will take damage for the remaining hits. If the user has the Skill Link Ability, this move will always hit five times.",
 		},
@@ -7523,13 +7536,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	wavecrash: {
 		name: "Wave Crash",
-		desc: "If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 33% recoil.",
+		desc: "If the target lost HP, the user takes recoil damage equal to 33% the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "33% recoil. CRASH: 1/12 HP recoil on miss/block.",
 	},
 	weatherball: {
 		name: "Weather Ball",
-		desc: "Power doubles if a weather condition other than Delta Stream is active, and this move's type changes to match. Ice type during Snow, Water type during Primordial Sea or Rain Dance, Rock type during Sandstorm, and Fire type during Desolate Land or Sunny Day. If the user is holding Utility Umbrella and uses Weather Ball during Primordial Sea, Rain Dance, Desolate Land, or Sunny Day, this move remains Normal type and does not double in power.",
-		shortDesc: "Power doubles and type varies in each weather.",
+		desc: "Power doubles if a weather condition other than Turbulent Winds, Delta Stream, or Eclipse is active, and this move's type changes to match. Ice type during Snow, Water type during Primordial Sea or Rain Dance, Rock type during Sandstorm, Fire type during Desolate Land or Sunny Day, Dark type during Eclipse, and Flying type during Turbulent Winds or Delta Stream. If the user is holding Utility Umbrella and uses Weather Ball during Primordial Sea, Rain Dance, Desolate Land, or Sunny Day, this move remains Normal type and does not double in power.",
+		shortDesc: "Power doubles (except Wind/Delta Stream/Eclipse); type varies.",
 		gen8: {
 			desc: "Power doubles if a weather condition other than Delta Stream is active, and this move's type changes to match. Ice type during Hail, Water type during Primordial Sea or Rain Dance, Rock type during Sandstorm, and Fire type during Desolate Land or Sunny Day. If the user is holding Utility Umbrella and uses Weather Ball during Primordial Sea, Rain Dance, Desolate Land, or Sunny Day, this move remains Normal type and does not double in power.",
 		},
@@ -7545,8 +7558,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	whirlpool: {
 		name: "Whirlpool",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "Binds both foes. When this move trips a target (its selected move has lower priority), the target is swept up and unable to move until Bind ends, unless it's Water-type or has Swift Swim. BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Binds both foes. Trips lower-priority targets, locking them out of moving.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -7588,8 +7601,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	wickedtorque: {
 		name: "Wicked Torque",
-		desc: "Has a 10% chance to cause the target to fall asleep.",
-		shortDesc: "10% chance to cause the target to fall asleep.",
+		desc: "Has a 30% chance to inflict Fear on the target. CRASH: user takes 1/16 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "30% Fear. CRASH: 1/16 HP recoil on miss/block.",
 	},
 	wideguard: {
 		name: "Wide Guard",
@@ -7614,13 +7627,13 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	wildboltstorm: {
 		name: "Wildbolt Storm",
-		desc: "Has a 20% chance to paralyze the target. If the weather is Primordial Sea or Rain Dance, this move does not check accuracy. If this move is used against a Pokemon holding Utility Umbrella, this move's accuracy remains at 80%.",
-		shortDesc: "20% chance to paralyze foe(s). Rain: can't miss.",
+		desc: "Has a 20% chance to paralyze the target. If the weather is Primordial Sea or Rain Dance, or the terrain is Electric Terrain, this move does not check accuracy. If this move is used against a Pokemon holding Utility Umbrella, this move's accuracy remains at 80%.",
+		shortDesc: "20% paralyze foe(s). Can't miss in rain or Electric Terrain.",
 	},
 	wildcharge: {
 		name: "Wild Charge",
-		desc: "If the target lost HP, the user takes recoil damage equal to 1/4 the HP lost by the target, rounded half up, but not less than 1 HP.",
-		shortDesc: "Has 1/4 recoil.",
+		desc: "If the target lost HP, the user takes recoil damage equal to 1/4 the HP lost by the target, rounded half up, but not less than 1 HP. CRASH: user takes 1/12 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "1/4 recoil. CRASH: 1/12 HP recoil on miss/block.",
 	},
 	willowisp: {
 		name: "Will-O-Wisp",
@@ -7644,8 +7657,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	withdraw: {
 		name: "Withdraw",
-		desc: "Raises the user's Defense by 1 stage.",
-		shortDesc: "Raises the user's Defense by 1.",
+		desc: "Raises the user's Defense by 1 stage. Halves all damage the user takes until the end of the turn.",
+		shortDesc: "+1 Defense. Halves damage taken until end of turn.",
 	},
 	wonderroom: {
 		name: "Wonder Room",
@@ -7688,8 +7701,8 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	wrap: {
 		name: "Wrap",
-		desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Shed Tail, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Mortal Spin, Rapid Spin, or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
-		shortDesc: "Traps and damages the target for 4-5 turns.",
+		desc: "BINDING: For 5 turns, traps the target, grounds fliers, and deals 1/8 of its max HP (1/6 with Grip Claw, 1/5 with Binding Band) at the end of each turn.",
+		shortDesc: "Inflicts Bind.",
 		gen8: {
 			desc: "Prevents the target from switching for four or five turns (seven turns if the user is holding Grip Claw). Causes damage to the target equal to 1/8 of its maximum HP (1/6 if the user is holding Binding Band), rounded down, at the end of each turn during effect. The target can still switch out if it is holding Shed Shell or uses Baton Pass, Flip Turn, Parting Shot, Teleport, U-turn, or Volt Switch. The effect ends if either the user or the target leaves the field, or if the target uses Rapid Spin or Substitute successfully. This effect is not stackable or reset by using this or another binding move.",
 		},
@@ -7735,18 +7748,18 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 	},
 	zapcannon: {
 		name: "Zap Cannon",
-		desc: "Has a 100% chance to paralyze the target.",
-		shortDesc: "100% chance to paralyze the target.",
+		desc: "Has a 50% chance to paralyze the target.",
+		shortDesc: "50% chance to paralyze the target.",
 	},
 	zenheadbutt: {
 		name: "Zen Headbutt",
-		desc: "Has a 20% chance to make the target flinch.",
-		shortDesc: "20% chance to make the target flinch.",
+		desc: "Has a 20% chance to make the target flinch. CRASH: user takes 1/24 of its max HP as damage if this move misses or is blocked.",
+		shortDesc: "20% flinch. CRASH: 1/24 HP recoil on miss/block.",
 	},
 	zingzap: {
 		name: "Zing Zap",
-		desc: "Has a 30% chance to make the target flinch.",
-		shortDesc: "30% chance to make the target flinch.",
+		desc: "Has a 70% chance to make the target flinch.",
+		shortDesc: "70% chance to make the target flinch.",
 	},
 	zippyzap: {
 		name: "Zippy Zap",

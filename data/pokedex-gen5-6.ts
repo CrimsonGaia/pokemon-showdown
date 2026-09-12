@@ -1530,6 +1530,8 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		prevo: "Golett",
 		evoLevel: 43,
 		eggGroups: ["Mineral"],
+		otherFormes: ["Golurk-Mega"],
+		formeOrder: ["Golurk", "Golurk-Mega"],
 		tags: ["2nd Stage", "Fully Evolved"],
 	},
 	pawniard: {
@@ -1539,7 +1541,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		gender: "M",
 		baseStats: { hp: 45, atk: 85, def: 70, spa: 40, spd: 40, spe: 60 },
 		abilities: { // ABILITY SET 1
-            0: "Sharpness",
+            0: "No Quarter",
             1: "Inner Focus",
                     // ABILITY SET 2
             H: "Defiant",
@@ -1560,7 +1562,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		gender: "M",
 		baseStats: { hp: 65, atk: 125, def: 100, spa: 60, spd: 70, spe: 70 },
 		abilities: { // ABILITY SET 1
-            0: "Sharpness",
+            0: "No Quarter",
             1: "Inner Focus",
                     // ABILITY SET 2
             H: "Defiant",
@@ -3448,6 +3450,9 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		abilities: { // ABILITY SET 1
             0: "Prankster",
             1: "Magician",
+                    // ABILITY SET 2
+            H: "Infiltrator",
+            S: "Magician",
         },
 		guardAction: ["hyperspacebarrier"],
 		heightm: 0.5,
@@ -3467,7 +3472,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		gender: "N",
 		baseStats: { hp: 80, atk: 160, def: 60, spa: 150, spd: 80, spe: 80 },
 		abilities: { // ABILITY SET 1
-            0: "Infiltrator",
+            0: "Unbound Domain",
             1: "Magician",
         },
 		guardAction: ["hyperspacebarrier"],
