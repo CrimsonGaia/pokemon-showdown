@@ -291,8 +291,8 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		evoType: "useItem",
 		evoItem: "Thunder Stone",
 		eggGroups: ["Field", "Fairy"],
-		otherFormes: ["Raichu-Alola"],
-		formeOrder: ["Raichu", "Raichu-Alola"],
+		otherFormes: ["Raichu-Alola", "Raichu-Mega-X", "Raichu-Mega-Y"],
+		formeOrder: ["Raichu", "Raichu-Alola", "Raichu-Mega-X", "Raichu-Mega-Y"],
 		tags: ["3rd Stage", "Fully Evolved"],
 	},
 	raichualola: {
@@ -4589,7 +4589,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		types: ["Rock", "Dark"],
 		baseStats: { hp: 110, atk: 134, def: 110, spa: 85, spd: 100, spe: 61 },
 		abilities: { // ABILITY SET 1
-            0: "Unnerve",
+            0: "Pressure",
             1: "Sand Stream",
                     // ABILITY SET 2
             H: "Shell Armor",

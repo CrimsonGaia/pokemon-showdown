@@ -111,6 +111,27 @@
 		var bb = b.toString(16).padStart(2, '0');
 		return '#' + rr + gg + bb;
 	}
+	// Dark-mode counterpart: blends toward the dark card background (#282c30, matching
+	// .dark .move-grid-card/.item-grid-card in client.css) instead of white, so grid cards stay a
+	// muted dark tint instead of the light-mode pastel.
+	function blendHexWithDark(hex, amount) {
+		hex = (hex || '#e6e6e6').replace('#', '');
+		if (hex.length !== 6) return '#282c30';
+		var r = parseInt(hex.substr(0, 2), 16);
+		var g = parseInt(hex.substr(2, 2), 16);
+		var b = parseInt(hex.substr(4, 2), 16);
+		var dr = 0x28, dg = 0x2c, db = 0x30;
+		r = Math.round(r + (dr - r) * amount);
+		g = Math.round(g + (dg - g) * amount);
+		b = Math.round(b + (db - b) * amount);
+		var rr = r.toString(16).padStart(2, '0');
+		var gg = g.toString(16).padStart(2, '0');
+		var bb = b.toString(16).padStart(2, '0');
+		return '#' + rr + gg + bb;
+	}
+	function isDarkTheme() {
+		return !!(document.documentElement && document.documentElement.classList.contains('dark'));
+	}
 	// Deterministic color per label (e.g. "CRASH", "PIERCE") so the same label always gets the same
 	// color across every move card, without needing to hardcode a palette for every possible label.
 	// Kept low-saturation/high-lightness (pastel) so the bar reads as a faint tint, not a bold banner.
@@ -225,9 +246,12 @@
 			if (this.filters[i][0] === 'move') text = Dex.moves.get(text).name;
 			if (this.filters[i][0] === 'pokemon') text = Dex.species.get(text).name;
 			if (this.filters[i][0] === 'itemclass') text = ITEM_CLASS_LABELS[this.filters[i][1]] || this.filters[i][1];
+			if (this.filters[i][0] === 'typecount') text = (text === '1' ? 'Mono-type' : 'Dual-type');
+			if (DexSearch.matchupKinds.indexOf(this.filters[i][0]) >= 0) text = this.getMatchupSubject(this.filters[i][1]).name + ' ' + this.filters[i][0];
 			buf += '<button class="filter" value="' + BattleLog.escapeHTML(this.filters[i].join(':')) + '">' + text + ' <i class="fa fa-times-circle"></i></button> ';
 		}
 		if (!q) buf += '<small style="color: #888">(backspace = delete filter)</small>';
+		if (this.extraFilterRowHTML) buf += '<span style="float:right">' + this.extraFilterRowHTML + '</span>';
 		return buf + '</p>';
 	};
 	Search.prototype.updateScroll = function (forceAdd) {
@@ -475,6 +499,8 @@
 			var type = { name: id[0].toUpperCase() + id.substr(1) };
 			return this.renderTypeRow(type, matchStart, matchLength, errorMessage);
 			//RETURN TO THIS
+		case 'typecount':
+			return this.renderTypeCountRow(id);
 		case 'egggroup':
 			// very hardcode
 			var egName;
@@ -506,9 +532,17 @@
 		case 'category':
 			var category = { name: id[0].toUpperCase() + id.substr(1), id: id };
 			return this.renderCategoryRow(category, matchStart, matchLength, errorMessage);
+		case 'weak':
+		case 'resist':
+		case 'immune':
+			return this.renderMatchupRow(type, id, matchStart, matchLength, errorMessage);
 		case 'flag':
 			var flag = { name: id[0].toUpperCase() + id.substr(1), id: id };
 			return this.renderFlagRow(flag, matchStart, matchLength, errorMessage);
+		case 'tag':
+			var tagName = (window.BattleTags && BattleTags[id] && BattleTags[id].name) || (id[0].toUpperCase() + id.substr(1));
+			var tag = { name: tagName, id: id };
+			return this.renderTagRow(tag, matchStart, matchLength, errorMessage);
 		case 'guardaction':
 			var gaMove = this.engine.dex.moves.get(id);
 			return this.renderGuardActionRow(gaMove, matchStart, matchLength, errorMessage);
@@ -674,12 +708,13 @@
 		var baseColor2 = type2 ? (POKEMON_GRID_TYPE_COLORS[type2] || '#e6e6e6') : '';
 		var color1 = baseColor1;
 		var color2 = baseColor2;
+		var dexGridDark = isDarkTheme();
 		if (bgMode === 'faint') {
-			color1 = blendHexWithWhite(baseColor1, 0.82);
-			if (type2) color2 = blendHexWithWhite(baseColor2, 0.82);
+			color1 = dexGridDark ? blendHexWithDark(baseColor1, 0.80) : blendHexWithWhite(baseColor1, 0.82);
+			if (type2) color2 = dexGridDark ? blendHexWithDark(baseColor2, 0.80) : blendHexWithWhite(baseColor2, 0.82);
 		} else if (bgMode === 'bright') {
-			color1 = blendHexWithWhite(baseColor1, 0.70);
-			if (type2) color2 = blendHexWithWhite(baseColor2, 0.70);
+			color1 = dexGridDark ? blendHexWithDark(baseColor1, 0.65) : blendHexWithWhite(baseColor1, 0.70);
+			if (type2) color2 = dexGridDark ? blendHexWithDark(baseColor2, 0.65) : blendHexWithWhite(baseColor2, 0.70);
 		}
 		var cardStyle = '';
 		if (bgMode !== 'none') {
@@ -1105,12 +1140,20 @@
 		clauses.sort(function (a, b) { return a.label < b.label ? -1 : a.label > b.label ? 1 : 0; });
 		return { mainDesc: mainParts.join('; '), clauses: clauses };
 	};
-	Search.prototype.renderMoveRow = function (move, matchStart, matchLength, errorMessage, attrs) {
+	Search.prototype.renderRareLearnersTag = function (move) {
+			var info = this.engine && this.engine.getRareLearners ? this.engine.getRareLearners(move.id) : null;
+			if (!info) return '';
+			var maxTier = {extreme: 1, rare: 2, uncommon: 3}[Dex.prefs('rareusers')] || 2;
+			if (info.tier > maxTier) return '';
+			return '<span class="rare-learners" title="Users: ' + BattleLog.escapeHTML(info.label) + '">Users: ' + BattleLog.escapeHTML(info.label) + '</span>';
+		};
+		Search.prototype.renderMoveRow = function (move, matchStart, matchLength, errorMessage, attrs) {
 		if (!attrs) attrs = '';
 		if (!move) return '<li class="result">Unrecognized move</li>';
 		var id = toID(move.name);
 		if (Search.urlRoot) attrs += ' href="' + Search.urlRoot + 'moves/' + id + '" data-target="push"';
-		var buf = '<li class="result"><a' + attrs + ' data-entry="move|' + BattleLog.escapeHTML(move.name) + '">';
+		var rareTag = this.renderRareLearnersTag ? this.renderRareLearnersTag(move) : '';
+		var buf = '<li class="result' + (rareTag ? ' rare-learners-card' : '') + '">' + rareTag + '<a' + attrs + ' data-entry="move|' + BattleLog.escapeHTML(move.name) + '">';
 		buf += '<span class="col movenamecol">' + this.getMoveGridName(move, matchStart, matchLength) + '</span> ';
 		if (errorMessage) {
 			buf += errorMessage + '</a></li>';
@@ -1134,7 +1177,8 @@
 		if (!move) return '<' + tag + ' class="result move-grid-card">Unrecognized move</' + tag + '>';
 		var id = toID(move.name);
 		if (Search.urlRoot) attrs += ' href="' + Search.urlRoot + 'moves/' + id + '" data-target="push"';
-		var buf = '<' + tag + ' class="result move-grid-card' + (errorMessage ? ' move-grid-illegal' : '') + '">';
+		var rareTag = this.renderRareLearnersTag ? this.renderRareLearnersTag(move) : '';
+		var buf = '<' + tag + ' class="result move-grid-card' + (errorMessage ? ' move-grid-illegal' : '') + (rareTag ? ' rare-learners-card' : '') + '">' + rareTag;
 		// Type-based background, same system as the dex grid's pokemon-grid-link (POKEMON_GRID_TYPE_COLORS/
 		// blendHexWithWhite), including the diagonal split for dual-type moves.
 		var fullMoveForBg = Dex.moves.get(move.id);
@@ -1145,12 +1189,13 @@
 		var moveBaseColor2 = moveType2 ? (POKEMON_GRID_TYPE_COLORS[moveType2] || '#e6e6e6') : '';
 		var moveColor1 = moveBaseColor1;
 		var moveColor2 = moveBaseColor2;
+		var moveGridDark = isDarkTheme();
 		if (moveBgMode === 'faint') {
-			moveColor1 = blendHexWithWhite(moveBaseColor1, 0.82);
-			if (moveType2) moveColor2 = blendHexWithWhite(moveBaseColor2, 0.82);
+			moveColor1 = moveGridDark ? blendHexWithDark(moveBaseColor1, 0.80) : blendHexWithWhite(moveBaseColor1, 0.82);
+			if (moveType2) moveColor2 = moveGridDark ? blendHexWithDark(moveBaseColor2, 0.80) : blendHexWithWhite(moveBaseColor2, 0.82);
 		} else if (moveBgMode === 'bright') {
-			moveColor1 = blendHexWithWhite(moveBaseColor1, 0.70);
-			if (moveType2) moveColor2 = blendHexWithWhite(moveBaseColor2, 0.70);
+			moveColor1 = moveGridDark ? blendHexWithDark(moveBaseColor1, 0.65) : blendHexWithWhite(moveBaseColor1, 0.70);
+			if (moveType2) moveColor2 = moveGridDark ? blendHexWithDark(moveBaseColor2, 0.65) : blendHexWithWhite(moveBaseColor2, 0.70);
 		}
 		var moveCardStyle = '';
 		if (moveBgMode !== 'none') {
@@ -1334,6 +1379,13 @@
 		buf += '</a></li>';
 		return buf;
 	};
+	Search.prototype.renderTypeCountRow = function (value) {
+		var name = value === '1' ? 'Mono-type' : 'Dual-type';
+		var buf = '<li class="result"><a data-entry="typecount|' + value + '">';
+		buf += '<span class="col namecol">' + name + '</span> ';
+		buf += '</a></li>';
+		return buf;
+	};
 	Search.prototype.renderCategoryRow = function (category, matchStart, matchLength, errorMessage) {
 		var attrs = '';
 		if (Search.urlRoot) attrs = ' href="' + Search.urlRoot + 'categories/' + category.id + '" data-target="push"';
@@ -1375,6 +1427,21 @@
 		}
 		buf += '</a></li>';
 		return buf;
+	};
+	Search.prototype.getMatchupSubject = function (id) {
+		var subjects = DexSearch.getMatchupSubjects();
+		for (var i = 0; i < subjects.length; i++) { if (subjects[i].id === id) return subjects[i]; }
+		return { id: id, name: id.charAt(0).toUpperCase() + id.slice(1), isType: false };
+	};
+	Search.prototype.renderMatchupRow = function (kind, id, matchStart, matchLength, errorMessage) {
+		var subject = this.getMatchupSubject(id);
+		var buf = '<li class="result"><a data-entry="' + kind + '|' + BattleLog.escapeHTML(id) + '">';
+		var name = subject.name;
+		if (matchLength) { name = name.substr(0, matchStart) + '<b>' + name.substr(matchStart, matchLength) + '</b>' + name.substr(matchStart + matchLength); }
+		buf += '<span class="col namecol">' + name + ' ' + kind + '</span> ';
+		buf += '<span class="col ' + (subject.isType ? 'typecol' : 'flagcol') + '" style="margin-left: 6px;">' + (subject.isType ? Dex.getTypeIcon(subject.name) : Dex.getFlagIcon(subject.id)) + '</span> ';
+		if (errorMessage) { buf += errorMessage; }
+		return buf + '</a></li>';
 	};
 	Search.prototype.renderFlagRow = function (flag, matchStart, matchLength, errorMessage) {
 		var attrs = '';
@@ -1431,6 +1498,22 @@
 		buf += '</a></li>';
 		return buf;
 	};
+	Search.prototype.renderTagRow = function (tag, matchStart, matchLength, errorMessage) {
+		var attrs = '';
+		if (Search.urlRoot) attrs = ' href="' + Search.urlRoot + 'tags/' + tag.id + '" data-target="push"';
+		var buf = '<li class="result"><a' + attrs + ' data-entry="tag|' + BattleLog.escapeHTML(tag.name) + '">';
+		// name
+		var name = tag.name;
+		if (matchLength) { name = name.substr(0, matchStart) + '<b>' + name.substr(matchStart, matchLength) + '</b>' + name.substr(matchStart + matchLength); }
+		buf += '<span class="col namecol">' + name + '</span> ';
+		// error
+		if (errorMessage) {
+			buf += errorMessage + '</a></li>';
+			return buf;
+		}
+		buf += '</a></li>';
+		return buf;
+	};
 	Search.prototype.renderTierRow = function (tier, matchStart, matchLength, errorMessage) {
 		var attrs = '';
 		if (Search.urlRoot) attrs = ' href="' + Search.urlRoot + 'tiers/' + toID(tier.name) + '" data-target="push"';
@@ -1474,6 +1557,7 @@
 	Search.renderTypeRow = Search.prototype.renderTypeRow;
 	Search.renderCategoryRow = Search.prototype.renderCategoryRow;
 	Search.renderFlagRow = Search.prototype.renderFlagRow;
+	Search.renderTagRow = Search.prototype.renderTagRow;
 	Search.renderEggGroupRow = Search.prototype.renderEggGroupRow;
 	Search.renderTierRow = Search.prototype.renderTierRow;
 		Search.renderItemClassRow = Search.prototype.renderItemClassRow;
@@ -1513,6 +1597,7 @@
 			var categoryDisplay = Dex.prefs('categorydisplay') || 'icons';
 			var flagIconsChecked = Dex.prefs('flagicons') !== false;
 			var flagTint = Dex.prefs('flagtint') || 'both';
+			var rareUsers = Dex.prefs('rareusers') || 'rare';
 			var buf = '';
 			buf += '<p><label class="optlabel">View:</label> <select name="movedisplay">';
 			buf += '<option value="list"' + (moveDisplay === 'list' ? ' selected' : '') + '>List</option>';
@@ -1538,6 +1623,11 @@
 			buf += '<option value="text"' + (flagTint === 'text' ? ' selected' : '') + '>Text</option>';
 			buf += '<option value="both"' + (flagTint === 'both' ? ' selected' : '') + '>Both</option>';
 			buf += '</select></p>';
+			buf += '<p><label class="optlabel">Rare Move Users:</label> <select name="rareusers">';
+			buf += '<option value="extreme"' + (rareUsers === 'extreme' ? ' selected' : '') + '>Extremely Rare only</option>';
+			buf += '<option value="rare"' + (rareUsers === 'rare' ? ' selected' : '') + '>Rare + Extremely Rare</option>';
+			buf += '<option value="uncommon"' + (rareUsers === 'uncommon' ? ' selected' : '') + '>Uncommon + Rare + Extremely Rare</option>';
+			buf += '</select></p>';
 			this.$el.html(buf).css('min-width', 160);
 		},
 		events: {
@@ -1546,7 +1636,8 @@
 			'change select[name=movegridbg]': 'setMoveGridBg',
 			'change select[name=categorydisplay]': 'setCategoryDisplay',
 			'change input[name=flagicons]': 'setFlagIcons',
-			'change select[name=flagtint]': 'setFlagTint'
+			'change select[name=flagtint]': 'setFlagTint',
+			'change select[name=rareusers]': 'setRareUsers'
 		},
 		setMoveDisplay: function (e) {
 			Storage.prefs('movedisplay', e.currentTarget.value);
@@ -1570,6 +1661,10 @@
 		},
 		setFlagTint: function (e) {
 			Storage.prefs('flagtint', e.currentTarget.value);
+			if (this.search) this.search.refreshDisplay();
+		},
+		setRareUsers: function (e) {
+			Storage.prefs('rareusers', e.currentTarget.value);
 			if (this.search) this.search.refreshDisplay();
 		}
 	});

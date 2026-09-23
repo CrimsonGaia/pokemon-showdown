@@ -1,3 +1,79 @@
+type ResistBerryOptions = { requireSuper?: boolean, charge?: boolean, negateFirst?: boolean };
+// Resist berries: onEffectiveness applies the -1 step (so tooltips see it), onSourceModifyDamage does the charge/eat state changes and messages.
+function resistBerry(attackType: string, chargeMessage: string, options: ResistBerryOptions = {}): Pick<import('../sim/dex-items').ItemData, 'onEffectiveness' | 'onSourceModifyDamage' | 'chargeState'> {
+	const { requireSuper = true, charge = true, negateFirst = false } = options;
+	return {
+		chargeState: charge ? 'chargeditem' : undefined,
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status' || type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType !== attackType) return;
+			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
+			const applies = !hitSub && (!requireSuper || this.dex.getEffectiveness(attackType, target) > 0);
+			target.getMoveHitData(move).itemResisted = applies;
+			if (!applies) return;
+			if (negateFirst && !target.itemState?.chargeditem) return -1000;
+			return typeMod - 1;
+		},
+		onSourceModifyDamage(damage, source, target, move) {
+			if (!target.getMoveHitData(move).itemResisted) return;
+			if (charge && !target.itemState?.chargeditem) {
+				if (!target.itemState) target.itemState = {} as any;
+				target.itemState.chargeditem = true;
+				this.add('-item', target, this.effect, '[silent]');
+				this.add('-message', chargeMessage.replace(/\[POKEMON\]/g, target.name));
+				return;
+			}
+			if (target.eatItem()) {
+				if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
+				this.debug('-50% reduction');
+				this.add('-enditem', target, this.effect, '[weaken]');
+			}
+		},
+	};
+}
+// Stone dulling: `charge` stays the 0 = active flag the stone effects check; envDull (live conditions) and hitDull (counts down once per turn) feed it.
+function dullStone(stone: string, envCause?: string, isEnvDull?: (this: Battle) => boolean): Pick<import('../sim/dex-items').ItemData, 'chargeState' | 'onStart' | 'onUpdate'> {
+	return {
+		chargeState: 'dulled',
+		onStart(pokemon) {
+			if (!pokemon.itemState) pokemon.itemState = { id: '', effectOrder: 0 } as any;
+			if (pokemon.itemState.charge === undefined) Object.assign(pokemon.itemState, { charge: 0, hitDull: 0, hitDullTurn: 0, envDull: false });
+		},
+		onUpdate(pokemon) {
+			const state = pokemon.itemState as AnyObject | undefined;
+			if (!state) return;
+			const envDull = !!isEnvDull && isEnvDull.call(this);
+			state.envCause = envDull ? envCause : '';
+			if (envDull !== !!state.envDull) {
+				state.envDull = envDull;
+				if (envDull) {
+					this.add('-item', pokemon, stone, '[silent]');
+					this.add('-message', `${pokemon.name}'s ${stone} was dulled by ${envCause}!`);
+				}
+			}
+			if (state.hitDull > 0 && state.hitDullTurn !== this.turn) { state.hitDullTurn = this.turn; state.hitDull--; }
+			const wasDulled = state.charge > 0;
+			state.charge = state.hitDull > 0 || envDull ? Math.max(state.hitDull, 1) : 0;
+			if (wasDulled && !state.charge) {
+				this.add('-item', pokemon, stone, '[silent]');
+				this.add('-message', `${pokemon.name}'s ${stone} returned to normal.`);
+			}
+		},
+	};
+}
+function dullStoneByHit(battle: Battle, pokemon: Pokemon, stone: string, cause?: string) {
+	const state = pokemon.itemState as AnyObject | undefined;
+	if (!state) return;
+	state.hitDull = 2;
+	state.hitDullTurn = battle.turn;
+	state.charge = 2;
+	battle.add('-item', pokemon, stone, '[silent]');
+	battle.add('-message', `${pokemon.name}'s ${stone} was dulled${cause ? ` by ${cause}` : ''}!`);
+}
+// An ability effect coming from the enemy Pokemon that owns that ability (not the target's own ability).
+function fromEnemyAbility(target: Pokemon, source: Pokemon | null, effect: { effectType?: string, id?: string } | null): boolean {
+	return effect?.effectType === 'Ability' && !!source && source.side !== target.side && source.hasAbility(effect.id!);
+}
 export const Items: import('../sim/dex-items').ItemDataTable = {
 	// #region Berries
 	jabocaberry: {
@@ -5,13 +81,13 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['fragile', 'berry', 'consumable', 'utility'],
 		shortDesc: "If holder is hit by a physical move, and survives, attacker loses HP equal to the damage dealt. Fragile; if broken, holder loses 1/10HP. Belch Effect: 20% chance to Dragonblight target. 1 time use.",
 		isBerry: true,
-		isFragile: true,
-		onFragileBreak(pokemon) { this.damage(pokemon.maxhp / 10, pokemon); },
 		belch: {
 			status: 'dragonblight',
 			chance: 20,
 		},
-		onDamagingHit(damage, target, source, move) {if (move.category === 'Physical' && source.hp && source.isActive && !(source.ability1 === 'magicguard' || source.ability2 === 'magicguard')) { if (target.eatItem()) { this.damage(damage, source, target, null); } }},
+		isFragile: true,
+		onFragileBreak(pokemon) { this.damage(pokemon.maxhp / 10, pokemon, pokemon); },
+		onDamagingHit(damage, target, source, move) {if (move.category === 'Physical' && source.hp && source.isActive && !source.hasAbility('magicguard')) { if (target.eatItem()) { this.damage(damage, source, target, null); } }},
 		onEat() { },
 		num: 211,
 		gen: 4,
@@ -19,23 +95,24 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	lansatberry: {
 		name: "Lansat Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'statboost'],
-		shortDesc: "While held, grants Luck Effect. If HP≤2/3 (or 100% with Gluttony), grants Focus Energy and Rainbow Effect. Fragile; if broken, grants holder Focus Energy. Belch Effect: grants Focus Energy to target. 1 time use.",
+		shortDesc: "When holder is at 2/3 HP or below (or 100% with Gluttony), gives the user +2 Crit Ratio and Rainbow. While held, gives the Luck volatile, increasing the chance of secondary effects by 20%. Belch Effect: +2 Crit Ratio to the target. Fragile Effect: +2 Crit Ratio to the holder.",
 		isBerry: true,
 		isFragile: true,
-		onFragileBreak(pokemon) {
-			this.boost({crit: 2}, pokemon);
-			pokemon.addVolatile('focusenergy');
+		onFragileBreak(pokemon) { this.boost({ crit: 2 }, pokemon); },
+		belch: { effect(target, source, move) { this.boost({ crit: 2 }, target, source, move); }, },
+		onUpdate(pokemon) {
+			if (!pokemon.volatiles['luckeffect'] && pokemon.addVolatile('luckeffect')) { delete (pokemon.volatiles as AnyObject)['luckeffect'].duration; }
+			const gluttony = pokemon.hasAbility('gluttony') && (pokemon.abilityState1.gluttony || pokemon.abilityState2.gluttony);
+			if (pokemon.hp <= pokemon.maxhp * 2 / 3 || gluttony) pokemon.eatItem();
 		},
-		belch: {
-			effect(target, source, move) {
-				this.boost({crit: 2}, target, source, move);
-				target.addVolatile('focusenergy', source, move);
-			},
+		onEnd(pokemon) {
+			const luck = pokemon.volatiles['luckeffect'];
+			if (luck && !luck.duration) pokemon.removeVolatile('luckeffect');
 		},
-				onEat(pokemon) {
-			this.boost({crit: 2}, pokemon);
-			pokemon.addVolatile('focusenergy');
+		onEat(pokemon) {
+			this.boost({ crit: 2 }, pokemon);
 			pokemon.addVolatile('rainboweffect');
+			if (!pokemon.volatiles['luckeffect']?.duration) pokemon.removeVolatile('luckeffect');
 		},
 		   num: 206,
 		   gen: 3,
@@ -107,7 +184,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		belch: {
 			status: 'psn',
 			chance: 75,
-			effect(target, source, move) { if (target && target.hp > 0) target.heal(10); }, 
+			effect(target) { if (target && target.hp > 0) this.heal(10, target); },
 		},
 		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 2) { pokemon.eatItem(); } },
 		onTryEatItem(item, pokemon) { if (!this.runEvent('TryHeal', pokemon, null, this.effect, 50)) return false; },
@@ -121,13 +198,17 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "If holder is hit by a special move, and survives, attacker loses HP equal to the damage dealt. Fragile; if broken, clears grounded hazards. Belch Effect: remove target's active aura. 1 time use.",
 		isBerry: true,
 		isFragile: true,
-		onFragileBreak(pokemon) { // Remove GROUNDED hazards from the user's side
-		   const hazards = ['spikes', 'toxicspikes', 'stickyweb', 'steelspikes'];
-		   for (const hazard of hazards) { if (pokemon.side.removeSideCondition(hazard)) { this.add('-message', `Rowap pods broke loose and spun the ${this.dex.conditions.get(hazard).name} away!`); } }
-	   },
-		belch: { effect(target) { if (target && target.status === 'aura') { target.cureStatus(); } }, },
+		onFragileBreak(pokemon) {
+			for (const hazard of ['spikes', 'toxicspikes', 'toxicthread', 'stickyweb', 'caltrops']) {
+				const cond = this.dex.conditions.get(hazard);
+				if (!pokemon.side.removeSideCondition(hazard)) continue;
+				if (!(cond as any).onSideEnd) this.add('-sideend', pokemon.side, 'move: ' + cond.name, '[from] item: Rowap Berry');
+				this.add('-message', `Rowap pods broke loose and spun the ${cond.name} away!`);
+			}
+		},
+		belch: { effect(target) { if (target && target.status === 'aura') { target.cureStatus(false, true); } }, },
 		onDamagingHit(damage, target, source, move) {
-			if (move.category === 'Special' && source.hp && source.isActive && !(source.ability1 === 'magicguard' || source.ability2 === 'magicguard')) {
+			if (move.category === 'Special' && source.hp && source.isActive && !source.hasAbility('magicguard')) {
 				if (target.eatItem()) {  // Reflect the damage dealt back to the attacker
 					this.damage(damage, source, target, null);
 					this.boost({spd: 1}, target);
@@ -144,7 +225,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "If HP≤1/2, Heals 1/4HP. Fragile; if broken, heals 1/8HP. Belch Effect: target heals 1/24HP. 1 time use.",
 		isBerry: true,
 		isFragile: true,
-		belch: { effect: function(target) { target.heal(target.maxhp / 24); }, },
+		belch: { effect: function(target) { this.heal(target.maxhp / 24, target); }, },
         onFragileBreak(pokemon) { this.heal(pokemon.maxhp / 8, pokemon); },
 		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 2) { pokemon.eatItem(); } },
 		onTryEatItem(item, pokemon) { if (!this.runEvent('TryHeal', pokemon, null, this.effect, pokemon.baseMaxhp / 4)) return false; },
@@ -159,8 +240,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isBerry: true,
 		onUpdate(pokemon) {
 			if (pokemon.hp <= pokemon.maxhp / 4 || (pokemon.hp <= pokemon.maxhp / 2 &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) {
+				((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) ||
+				(pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) {
 				pokemon.eatItem();
 			}
 		},
@@ -188,8 +269,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onFragileBreak(pokemon) { this.boost({ spd: 1 }, pokemon);  },
 		onUpdate(pokemon) {
 			if (pokemon.hp <= pokemon.maxhp * 2 / 3 || (pokemon.hp <= pokemon.maxhp &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); }
+				((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) ||
+				(pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); }
 		},
 		onEat(pokemon) { this.boost({ spd: 1 }); },
 		num: 205,
@@ -198,7 +279,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	custapberry: {
 		name: "Custap Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'utility', 'healing'],
-		shortDesc: "If HP≤1/3(or 2/3 with Gluttony), Holder moves 1st in its priority bracket, and heals 30HP. Fragile; if broken, heals 20HP and grants Pepped. Belch Effect: inflicts Lagging status. 1 time use.",
+		shortDesc: "If HP≤1/3 (or 2/3 with Gluttony), holder moves 1st in its priority bracket, and heals 30HP. Fragile; if broken, heals 20HP and grants Pepped for 2 turns. Belch Effect: inflicts Lagging for 2 turns. 1 time use.",
 		isBerry: true,
 		belch: { effect: function(target) { target.addVolatile('lagging'); }, },
         isFragile: true,
@@ -208,12 +289,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onFractionalPriorityPriority: -2,
 		onFractionalPriority(priority, pokemon) {
-			if (
-				priority <= 0 &&
-				(pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 &&
-					((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-					(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony))))
-			) {
+			if (priority <= 0 && (pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 && ((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) || (pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony))))) {
 				if (pokemon.eatItem()) {
 					this.add('-activate', pokemon, 'item: Custap Berry', '[consumed]');
 					pokemon.heal(30);
@@ -232,8 +308,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isBerry: true,
 		onUpdate(pokemon) {
 			if (pokemon.hp <= pokemon.maxhp * 2 / 3 || (pokemon.hp <= pokemon.maxhp &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); }
+				((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) ||
+				(pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); }
 		},
 		onEat(pokemon) { this.boost({ def: 1 }); },
 		num: 202,
@@ -246,13 +322,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) { this.boost({ atk: 1 }, pokemon); },
-		onUpdate(pokemon) {
-			if (pokemon.hp <= pokemon.maxhp * 2 / 3 || (pokemon.hp <= pokemon.maxhp &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) {
-				pokemon.eatItem();
-			}
-		},
+		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 && ((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) || (pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); } },
 		onEat(pokemon) { this.boost({ atk: 1 }); },
 		num: 201,
 		gen: 3,
@@ -264,15 +334,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isBerry: true,
 		isFragile: true,
 		belch: {},
-		onResidual(pokemon) {
-			if (
-				pokemon.hp <= pokemon.maxhp / 2 ||
-				(
-					pokemon.hp <= pokemon.maxhp &&
-					( (pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) || (pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony) )
-				)
-			) { pokemon.eatItem(); }
-		},
+		onResidual(pokemon) { if (pokemon.hp <= pokemon.maxhp / 2 || (pokemon.hp <= pokemon.maxhp && ( (pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) || (pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony) ))) { pokemon.eatItem(); } },
 		onEat(pokemon) {
 			this.heal(75, pokemon);
 			this.boost({accuracy: 3, crit: 3}, pokemon);
@@ -291,13 +353,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) { this.boost({ spa: 1 }, pokemon); },
-		onUpdate(pokemon) {
-			if (pokemon.hp <= pokemon.maxhp * 2 / 3 || (pokemon.hp <= pokemon.maxhp &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) {
-				pokemon.eatItem();
-			}
-		},
+		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 && ((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) || (pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); } },
 		onEat(pokemon) { this.boost({ spa: 1 }); },
 		num: 204,
 		gen: 3,
@@ -309,8 +365,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isBerry: true,
 		onUpdate(pokemon) {
 			if (pokemon.hp <= pokemon.maxhp / 4 || (pokemon.hp <= pokemon.maxhp / 2 &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) {
+				((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) ||
+				(pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) {
 				pokemon.eatItem();
 			}
 		},
@@ -322,13 +378,12 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	babiriberry: {
 		name: "Babiri Berry",
 		itemClass: ['volatile', 'berry', 'consumable', 'resist', 'healing' ],
-		shortDesc: "1st supereffective Steel hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, sets Caltrops on both sides and loses charge. Belch Effect: 20% chance to Burn target.",
 		isBerry: true,
-		isMildlyFragile: true,
-		onMildlyFragileBreak(pokemon) {
+		isVolatile: true,
+		onVolatileBreak(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
-				pokemon.side.addSideCondition('steelspikes', pokemon);
-				pokemon.side.foe.addSideCondition('steelspikes', pokemon);
+				pokemon.side.addSideCondition('caltrops', pokemon);
+				pokemon.side.foe.addSideCondition('caltrops', pokemon);
 				delete pokemon.itemState.chargeditem;
 				this.add('-message', `${pokemon.name}'s Babiri Berry returned to normal.`);
 			}
@@ -337,35 +392,17 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			status: 'brn',
 			chance: 20,
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-				if (move.type === 'Steel' && target.getMoveHitData(move).typeMod > 0) {
-					const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-					if (hitSub) return;
-					if (!target.itemState?.chargeditem) {
-						if (!target.itemState) target.itemState = {} as any;
-						target.itemState.chargeditem = true;
-						this.add('-message', `${target.name}'s Babiri Berry absorbed the blow! ${target.name}'s Babiri Berry is surging with metallic energy!`);
-						return this.chainModify(0.5);
-					}
-					if (target.eatItem()) {
-						if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-						this.debug('-50% reduction');
-						this.add('-enditem', target, this.effect, '[weaken]');
-						return this.chainModify(0.5);
-					}
-				}
-			},
-			onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Steel', "[POKEMON]'s Babiri Berry absorbed the blow! [POKEMON]'s Babiri Berry is surging with metallic energy!"),
+			onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 199,
 		gen: 4,
 	},
 	chartiberry: {
 		name: "Charti Berry",
 		itemClass: ['volatile', 'berry', 'consumable', 'resist', 'healing' ],
-		shortDesc: "1st supereffective Rock hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, sets Stealth Rock on both sides and loses charge. Belch Effect: 130 BP, 20% flinch chance.",
 		isBerry: true,
-		isMildlyFragile: true,
-		onMildlyFragileBreak(pokemon) {
+		isVolatile: true,
+		onVolatileBreak(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				pokemon.side.addSideCondition('stealthrock', pokemon);
 				pokemon.side.foe.addSideCondition('stealthrock', pokemon);
@@ -378,45 +415,19 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			volatileStatus: 'flinch',
 			chance: 20,
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Rock' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `The force was absorbed by the core of ${target.name}'s Charti Berry! ${target.name}'s Charti Berry is surging with crystalline energy!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Rock', "The force was absorbed by the core of [POKEMON]'s Charti Berry! [POKEMON]'s Charti Berry is surging with crystalline energy!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 195,
 		gen: 4,
 	},
 	chilanberry: {
 		name: "Chilan Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist'],
-		shortDesc: "Halves damage from a Normal-type attack. Fragile Belch Effect: 140 BP. 1 time use.",
+		shortDesc: "Halves damage from a Normal-type attack. Fragile. Belch Effect: 140 BP, removes target's active aura. 1 time use.",
 		isBerry: true,
 		isFragile: true,
-		belch: { basePower: 140, effect: function(target) { if (target.status === 'aura') { target.cureStatus(); } }, },
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Normal' && (!target.volatiles['substitute'] || move.flags['bypasssub'] || move.infiltrates))
-			{ if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
+		belch: { basePower: 140, effect: function(target) { if (target.status === 'aura') { target.cureStatus(false, true); } }, },
+		...resistBerry('Normal', "", { requireSuper: false, charge: false }),
 		onEat() { },
 		num: 200,
 		gen: 4,
@@ -424,7 +435,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	chopleberry: {
 		name: "Chople Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Fighting hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, Burns holder. If broken while charged, also grants Focus Energy. Belch Effect: 10% chance to Burn target.",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
@@ -438,64 +448,28 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			status: 'brn',
 			chance: 10,
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Fighting' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Chople Berry absorbed the blow! ${target.name}'s Chople Berry is surging with fighting spirit!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Fighting', "[POKEMON]'s Chople Berry absorbed the blow! [POKEMON]'s Chople Berry is surging with fighting spirit!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 189,
 		gen: 4,
 	},
 	cobaberry: {
 		name: "Coba Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Flying hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken while charged, applies Wind Burst.",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { pokemon.addVolatile('windburst'); } },
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Flying' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `You can feel the winds surging around ${target.name}'s Coba Berry!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Flying', "You can feel the winds surging around [POKEMON]'s Coba Berry!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 192,
 		gen: 4,
 	},
 	colburberry: {
 		name: "Colbur Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "If hit by contact move while holding, transfers to attacker. 1st supereffective Dark hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, sets Spikes on both sides and loses charge. Belch Effect: 20% chance to lower target's Attack 1 stage.",
 		isBerry: true,
-		isMildlyFragile: true,
-		onMildlyFragileBreak(pokemon) {
+		isVolatile: true,
+		onVolatileBreak(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				pokemon.side.addSideCondition('spikes', pokemon);
 				pokemon.side.foe.addSideCondition('spikes', pokemon);
@@ -503,46 +477,26 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 				this.add('-message', `${pokemon.name}'s Colbur Berry returned to normal.`);
 			}
 		},
-		belch: {
-			chance: 20,
-			effect: function(target) { this.boost({atk: -1}, target); }, 
-		},
+		belch: { effect: function(target) { if (this.randomChance(20, 100)) { this.boost({atk: -1}, target); } }, },
 		onHit(target, source, move) {
 			if (source && source !== target && !source.item && move && this.checkMoveMakesContact(move, source, target)) {
 				const berry = target.takeItem();
 				if (!berry) return;
 				source.setItem(berry);
+				this.add('-item', source, berry, '[from] item: Colbur Berry');
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-				if (move.type === 'Dark' && target.getMoveHitData(move).typeMod > 0) {
-					const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-					if (hitSub) return;
-					if (!target.itemState?.chargeditem) {
-						if (!target.itemState) target.itemState = {} as any;
-						target.itemState.chargeditem = true;
-						this.add('-message', `${target.name}'s Colbur Berry absorbed the blow! ${target.name}'s Colbur Berry is surging with malicious intent!`);
-						return this.chainModify(0.5);
-					}
-					if (target.eatItem()) {
-						if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-						this.debug('-50% reduction');
-						this.add('-enditem', target, this.effect, '[weaken]');
-						return this.chainModify(0.5);
-					}
-				}
-			},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Dark', "[POKEMON]'s Colbur Berry absorbed the blow! [POKEMON]'s Colbur Berry is surging with malicious intent!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 198,
 		gen: 4,
 	},
 	habanberry: {
 		name: "Haban Berry",
 		itemClass: ['volatile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Dragon hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, Dragonblights holder and loses charge. Belch Effect: 30% chance to Dragonblight the target.",
 		isBerry: true,
-		isMildlyFragile: true,
-		onMildlyFragileBreak(pokemon) {
+		isVolatile: true,
+		onVolatileBreak(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				pokemon.trySetStatus('dragonblight');
 				delete pokemon.itemState.chargeditem;
@@ -550,34 +504,16 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			}
 		},
 		belch: {effect: function(target) { if (this.randomChance(30, 100)) { target.trySetStatus('dragonblight'); } },},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Dragon' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `You can feel the draconic energy radiating from ${target.name}'s Haban Berry!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Dragon', "You can feel the draconic energy radiating from [POKEMON]'s Haban Berry!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 197,
 		gen: 4,
 	},
 	kasibberry: {
 		name: "Kasib Berry",
 		itemClass: ['volatile', 'berry', 'consumable', 'statuscure', 'resist', 'healing'],
-		shortDesc: "1st supereffective Ghost hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. While held: Grants immunity to Curse. Volatile; if disturbed, holder gains Focus Energy; if disturbed while charged, also inflicts Curse and loses charge. Belch Effect: cures target's Curse. 1 time use.",
 		isBerry: true,
-		isMildlyFragile: true,
+		isVolatile: true,
 		belch: {
 			effect(target) {
 				if (target.volatiles['curse']) {
@@ -586,35 +522,16 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 				}
 			},
 		},
-		onMildlyFragileBreak(pokemon) {
-			this.boost({crit: 2}, pokemon);
-			pokemon.addVolatile('focusenergy');
+		onVolatileBreak(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				pokemon.m.kasibBerryCurseImmunityDisabled = true;
-				pokemon.trySetStatus('curse');
+				pokemon.addVolatile('curse');
 				pokemon.m.kasibBerryCurseImmunityDisabled = false;
 				delete pokemon.itemState.chargeditem;
 				this.add('-message', `The trapped spirits were released from ${pokemon.name}'s Kasib Berry.`);
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Ghost' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `You can see the spectral wisps emanating from ${target.name}'s Kasib Berry!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
+		...resistBerry('Ghost', "You can see the spectral wisps emanating from [POKEMON]'s Kasib Berry!"),
 		onEat(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				this.boost({crit: 2}, pokemon);
@@ -624,10 +541,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onTryAddVolatile(status, pokemon) {
 			if (status && status.id === 'curse') {
-				if (pokemon.m && pokemon.m.kasibBerryCurseImmunityDisabled) {
-					// Immunity temporarily disabled, allow curse
-					return;
-				}
+				if (pokemon.m && pokemon.m.kasibBerryCurseImmunityDisabled) { return; } // Immunity temporarily disabled, allow curse
 				this.add('-immune', pokemon, '[from] item: Kasib Berry');
 				return null;
 			}
@@ -638,7 +552,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	kebiaberry: {
 		name: "Kebia Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Poison hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, inflicts poison; if broken while charged, inflicts Toxic Poison and sets Toxic Spikes on both sides. Belch Effect: 20% chance each to Toxic Poison or Poison target.",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
@@ -654,35 +567,17 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 				else if (this.randomChance(20, 100)) { target.trySetStatus('psn'); }
 			},
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Poison' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Kebia Berry absorbed the blow! ${target.name}'s Kebia Berry is bubbling with Toxic particles!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Poison', "[POKEMON]'s Kebia Berry absorbed the blow! [POKEMON]'s Kebia Berry is bubbling with Toxic particles!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 190,
 		gen: 4,
 	},
 	occaberry: {
 		name: "Occa Berry",
 		itemClass: ['volatile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Fire hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed, Burns holder; if broken while charged, sets Sea of Fire on both sides 2 turns. Belch Effect: 20% chance each to Burn target.",
 		isBerry: true,
-		isMildlyFragile: true,
-		onMildlyFragileBreak(pokemon) {
+		isVolatile: true,
+		onVolatileBreak(pokemon) {
 			pokemon.trySetStatus('brn');
 			if (pokemon.itemState?.chargeditem) {
 				pokemon.battle.field.addPseudoWeather('seaoffire', pokemon, this.effect);
@@ -694,32 +589,14 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			status: 'brn',
 			chance: 20,
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Fire' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Occa Berry absorbed thermal energy! ${target.name}'s Occa Berry is radiating heat!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Fire', "[POKEMON]'s Occa Berry absorbed thermal energy! [POKEMON]'s Occa Berry is radiating heat!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 184,
 		gen: 4,
 	},
 	passhoberry: {
 		name: "Passho Berry",
 		itemClass: ['volatile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Water hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 125HP. Fragile; if broken, cures holder of Burn; if broken while charged, Grants holder Aqua Ring. Belch Effect: cures target of Burn.",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
@@ -727,32 +604,14 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) { pokemon.addVolatile('aquaring'); }
 		},
 		belch: { effect: function(target) { if (target.status === 'brn') target.cureStatus(); }, },
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Water' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Passho Berry absorbed the flow! ${target.name}'s Passho Berry is swirling with aqueous energy!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(125, pokemon); } },
+		...resistBerry('Water', "[POKEMON]'s Passho Berry absorbed the flow! [POKEMON]'s Passho Berry is swirling with aqueous energy!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(125, pokemon); } },
 		num: 185,
 		gen: 4,
 	},
 	payapaberry: {
 		name: "Payapa Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'utility'],
-		shortDesc: "1st supereffective Psychic type hit's damage is halved. The holder then transforms into the attacker. Fragile; if broken, transforms the holder into the attacker",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
@@ -763,31 +622,19 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			chance: 30,
 			volatileStatus: 'confusion',
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Psychic' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
+		...resistBerry('Psychic', "", { charge: false }),
+		onEat(pokemon) {
+			this.heal(75, pokemon);
+			// Try to transform into the opposing active Pokemon, like Imposter
+			const target = pokemon.side.foe.active[pokemon.side.foe.active.length - 1 - pokemon.position];
+			if (target) { pokemon.transformInto(target, this.dex.abilities.get('imposter')); }
 		},
-		   onEat(pokemon) {
-			   this.heal(75, pokemon);
-			   // Try to transform into the opposing active Pokemon, like Imposter
-			   const target = pokemon.side.foe.active[pokemon.side.foe.active.length - 1 - pokemon.position];
-			   if (target) { pokemon.transformInto(target, this.dex.abilities.get('imposter')); }
-		   },
 		num: 193,
 		gen: 4,
 	},
 	rindoberry: {
 		name: "Rindo Berry",
-		itemClass: ['gragile', 'berry', 'consumable', 'resist', 'healing', 'statuscure'],
-		shortDesc: "1st supereffective Grass hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, cures holder of Drowsy or Sleep, and heals 125HP. Fragile; if broken while charged, cures holder of Drowsy or Sleep, and Grants holder Ingrain. Belch Effect: 30% chance to inflict Drowsy.",
+		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing', 'statuscure'],
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
@@ -800,24 +647,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			chance: 30,
 			status: 'drowsy',
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Grass' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Rindo Berry absorbed the blow! ${target.name}'s Rindo Berry is glowing with life energy!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
+		...resistBerry('Grass', "[POKEMON]'s Rindo Berry absorbed the blow! [POKEMON]'s Rindo Berry is glowing with life energy!"),
 		onEat(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				if (pokemon.status === 'slp' || pokemon.status === 'drowsy') pokemon.cureStatus();
@@ -830,7 +660,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	roseliberry: {
 		name: "Roseli Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Fairy hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, cures holder of Dragonblight; if broken while charged, Inflicts holder with Magic Dust. Belch Effect: Supereffective on Dragon Type targets.",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
@@ -838,36 +667,11 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) { pokemon.side.addSideCondition('magicdust', pokemon); }
 		},
 		belch: {
-			effect(target, source, move) {
-			   // Make Belch always super effective against Dragon types
-			   if (move) {
-				   const origOnEffectiveness = move.onEffectiveness;
-				   move.onEffectiveness = function(typeMod, type, move_, target_) {
-					   if (target_ && typeof target_ === 'object' && 'hasType' in target_ && typeof target_.hasType === 'function' && target_.hasType('Dragon')) { return 1; }
-					   if (typeof origOnEffectiveness === 'function') { return origOnEffectiveness.call(this, typeMod, type, move_, target_); }
-					   return typeMod;
-				   };
-			   }
-		   },
-	   },
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Fairy' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Roseli Berry absorbed the spell! ${target.name}'s Roseli Berry is swirling with magical energy!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
+			modifyMove(move) {
+				move.onEffectiveness = function (typeMod, target, type) { return type === 'Dragon' ? typeMod + 1 : typeMod; };
+			},
 		},
+		...resistBerry('Fairy', "[POKEMON]'s Roseli Berry absorbed the spell! [POKEMON]'s Roseli Berry is swirling with magical energy!"),
 		onEat(pokemon) {
 			if (pokemon.status === 'dragonblight') pokemon.cureStatus();
 			if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); }
@@ -878,39 +682,19 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	shucaberry: {
 		name: "Shuca Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Ground hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile.",
 		isBerry: true,
 		isFragile: true,
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Ground' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Shuca Berry absorbed the blow! ${target.name}'s Shuca Berry is shaking with terrestrial energy!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					this.heal(75, target);
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat() { },
+		...resistBerry('Ground', "[POKEMON]'s Shuca Berry absorbed the blow! [POKEMON]'s Shuca Berry is shaking with terrestrial energy!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 191,
 		gen: 4,
 	},
 	tangaberry: {
 		name: "Tanga Berry",
 		itemClass: ['volatile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Bug hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, Confuses the holder; if broken while charged, spreads Sticky Web on both sides. Belch Effect: 20% chance to Confuse.",
 		isBerry: true,
-		isMildlyFragile: true,
-		onMildlyFragileBreak(pokemon) {
+		isVolatile: true,
+		onVolatileBreak(pokemon) {
 			pokemon.addVolatile('confusion');
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				pokemon.side.addSideCondition('stickyweb');
@@ -921,39 +705,21 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			chance: 20,
 			volatileStatus: 'confusion',
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Bug' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				if (!target.itemState?.chargeditem) {
-					if (!target.itemState) target.itemState = {} as any;
-					target.itemState.chargeditem = true;
-					this.add('-message', `${target.name}'s Tanga Berry absorbed the blow! ${target.name}'s Tanga Berry is swarming with energy!`);
-					return this.chainModify(0.5);
-				}
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Bug', "[POKEMON]'s Tanga Berry absorbed the blow! [POKEMON]'s Tanga Berry is swarming with energy!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 194,
 		gen: 4,
 	},
 	wacanberry: {
 		name: "Wacan Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Electric hit charges berry and negates all damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, Paralyzes holder; if broken while charged, holder also loses 1/3HP. Belch Effect: 10% chance to Paralyze target.",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				const damage = Math.floor(pokemon.maxhp / 3);
-				this.add('-message', `The Wacan Berry exploded! ${pokemon.name} lost ${damage}HP.`);
-				this.damage(damage, pokemon);
+				this.add('-message', `${pokemon.name}'s Wacan Berry exploded!`);
+				this.damage(damage, pokemon, pokemon);
 			}
 			pokemon.trySetStatus('par');
 		},
@@ -961,65 +727,30 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			status: 'par',
 			chance: 10,
 		},
-		   onSourceModifyDamage(damage, source, target, move) {
-			   if (move.type === 'Electric' && target.getMoveHitData(move).typeMod > 0) {
-				   const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				   if (hitSub) return;
-				   if (!target.itemState?.chargeditem) {
-					   if (!target.itemState) target.itemState = {} as any;
-						target.itemState.chargeditem = true;
-					   this.add('-message', `${target.name}'s Wacan Berry absorbed the shock! ${target.name}'s Wacan Berry is surging with electricity!`);
-					   return 0;
-					}
-					if (target.eatItem()) {
-						if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-						this.debug('-50% reduction');
-						this.add('-enditem', target, this.effect, '[weaken]');
-						return this.chainModify(0.5);
-					}
-			   }
-		   },
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Electric', "[POKEMON]'s Wacan Berry absorbed the shock! [POKEMON]'s Wacan Berry is surging with electricity!", { negateFirst: true }),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 186,
 		gen: 4,
 	},
 	yacheberry: {
 		name: "Yache Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'resist', 'healing'],
-		shortDesc: "1st supereffective Ice hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, Freezes holder; if broken while charged, holder also loses 1/3HP. Belch Effect: 10% chance to Freeze target.",
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) {
 			if (pokemon.itemState && pokemon.itemState.chargeditem) {
 				const damage = Math.floor(pokemon.maxhp / 3);
-				this.add('-message', `The Yache Berry exploded! ${pokemon.name} lost ${damage}HP.`);
-				this.damage(damage, pokemon);
+				this.add('-message', `${pokemon.name}'s Yache Berry exploded!`);
+				this.damage(damage, pokemon, pokemon);
 			}
-			pokemon.trySetStatus('frz');
+			pokemon.trySetStatus('frz', pokemon);
 		},
 		belch: {
 			status: 'frz',
 			chance: 10,
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Ice' && target.getMoveHitData(move).typeMod > 0) {
-				const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
-				if (hitSub) return;
-				   if (!target.itemState?.chargeditem) {
-					   if (!target.itemState) target.itemState = {} as any;
-						target.itemState.chargeditem = true;
-					   this.add('-message', `${target.name}'s Yache Berry absorbed the cold! ${target.name}'s Yache Berry is surging with icy energy!`);
-					   return this.chainModify(0.5);
-				   }
-				if (target.eatItem()) {
-					if (target.itemState?.chargeditem) delete target.itemState.chargeditem;
-					this.debug('-50% reduction');
-					this.add('-enditem', target, this.effect, '[weaken]');
-					return this.chainModify(0.5);
-				}
-			}
-		},
-		onEat(pokemon) { if (pokemon.itemState && pokemon.itemState.chargeditem) { this.heal(75, pokemon); } },
+		...resistBerry('Ice', "[POKEMON]'s Yache Berry absorbed the cold! [POKEMON]'s Yache Berry is surging with icy energy!"),
+		onEat(pokemon) { if (this.effectState.chargeditem) { this.heal(75, pokemon); } },
 		num: 188,
 		gen: 4,
 	},
@@ -1298,25 +1029,13 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		isBerry: true,
 		isFragile: true,
 		onFragileBreak(pokemon) { pokemon.trySetStatus('brn'); },
-	   	belch: {
-			effect(target, source, move) {
-				if (this.randomChance(30, 100)) { target.trySetStatus('brn', source, move); }
-				if (move && source && !source.volatiles['spelonberrybelch']) {
-					move.type = 'Poison/Fire';
-					this.add('-activate', source, 'item: Spelon Berry', '[dualtype]', 'Poison/Fire');
-					source.addVolatile('spelonberrybelch');
-					const origOnTryImmunity = move.onTryImmunity;
-					move.onTryImmunity = function(target, source, move_) {
-						if (
-							move_ &&
-							move_.id === 'belch' &&
-							source?.volatiles?.['spelonberrybelch'] &&
-							target?.hasType?.('Steel')
-						) { return false; }
-						if (typeof origOnTryImmunity === 'function') { return origOnTryImmunity.call(this, target, source, move_); }
-						return undefined;
-					};
-				}
+		belch: {
+			effect(target, source, move) { if (this.randomChance(30, 100)) { target.trySetStatus('brn', source, move); } },
+			modifyMove(move, source) {
+				move.type2 = 'Fire';
+				move.ignoreImmunity = { Poison: true };
+				move.onEffectiveness = function (typeMod, target, type) { return typeMod <= -99 && type === 'Poison' && target ? this.dex.getEffectiveness('Fire', target) : typeMod; };
+				this.add('-activate', source, 'item: Spelon Berry', '[dualtype]', 'Poison/Fire');
 			},
 		},
 		num: 179,
@@ -1359,24 +1078,32 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	abilityshield: {
 		name: "Ability Shield",
 		itemClass: ['statboost'],
-		shortDesc: "Protects holder from the effects of enemy abilities in defensive calcs. Immune to protection-breaking effects.",
+		shortDesc: "Protects holder from the effects of enemy abilities in defensive calculations. Immune to protection breaking effects. If the user's Guard Action is Guard, upgrades it to Guard Lv2.",
 		fling: { basePower: 30, },
 		ignoreKlutz: true,
+		onProtectionBreak: false,
+		onSetAbility(ability, target) {
+			this.add('-block', target, 'item: Ability Shield');
+			return null;
+		},
 		onTryBoost(boost, target, source, effect) {
-			if (effect?.effectType === 'Ability') {
-				let blocked = false;
-				for (const stat in boost) { if (boost[stat as BoostID]! < 0) blocked = true; }
-				if (blocked) {
+			if (!fromEnemyAbility(target, source, effect)) return;
+			for (const stat in boost) {
+				if (boost[stat as BoostID]! < 0) {
 					this.add('-block', target, 'item: Ability Shield');
 					return null;
 				}
 			}
 		},
 		onTryAddVolatile(status, pokemon, source, effect) {
-			if (effect?.effectType === 'Ability') {
-				this.add('-block', pokemon, 'item: Ability Shield');
-				return null;
-			}
+			if (!fromEnemyAbility(pokemon, source, effect)) return;
+			this.add('-block', pokemon, 'item: Ability Shield');
+			return null;
+		},
+		onSetStatus(status, target, source, effect) {
+			if (!fromEnemyAbility(target, source, effect)) return;
+			this.add('-block', target, 'item: Ability Shield');
+			return false;
 		},
 		onModifyGuardAction(guardActionId, pokemon) { if (guardActionId === 'guard') return 'guardlv2'; },
 		num: 1881,
@@ -1385,25 +1112,25 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	absorbbulb: {
 		name: "Absorb Bulb",
 		itemClass: ['healing'],
-		shortDesc: "1.2x power on Holder's draining moves. Immune to Water-type damage; when hit by Water moves, heals 1/8HP. After absorbing 2 Water moves, item breaks, and grants Aqua Ring.",
+		shortDesc: "1.2x damage on Draining moves. Holder resists Water Type moves and heals 1/8 MaxHP when hit by a Water Type attack. After absorbing 1 move the bulb bursts, giving the user Aqua Ring.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 23,
-		onBasePower(basePower, pokemon, target, move) { if (move.flags['drain']) return this.chainModify([6144, 4096]); },
-		onTryHit(target, source, move) {
-			if (target !== source && move.type === 'Water') {
-				if (!target.itemState) target.itemState = {} as any;
-				if (!target.itemState.absorbCount) target.itemState.absorbCount = 0;
-				this.heal(target.baseMaxhp / 8, target);
-				this.add('-immune', target, '[from] item: Absorb Bulb');
-				this.add('-message', `${target.name}'s Absorb Bulb absorbed the flow! ${target.name}'s Absorb Bulb is swirling with aqueous energy!`);
-				target.itemState.absorbCount++;
-				if (target.itemState.absorbCount >= 2) {
-					target.addVolatile('aquaring');
-					this.add('-message', `${target.name}'s Absorb Bulb burst! ${target.name} is surrounded by a veil of water!`);
-					target.useItem();
-				}
-				return null;
-			}
+		onBasePower(basePower, pokemon, target, move) { if (move.flags['drain']) return this.chainModify([4915, 4096]); },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status' || type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType !== 'Water') return;
+			const hitSub = target.volatiles['substitute'] && !move.flags['bypasssub'] && !move.infiltrates;
+			target.getMoveHitData(move).itemResisted = !hitSub;
+			if (hitSub) return;
+			return typeMod - 1;
+		},
+		onDamagingHit(damage, target, source, move) {
+			if (!target.getMoveHitData(move).itemResisted || !target.hp) return;
+			this.add('-message', `${target.name}'s Absorb Bulb absorbed the flow!`);
+			this.heal(target.baseMaxhp / 8, target, target);
+			target.addVolatile('aquaring');
+			this.add('-message', `${target.name}'s Absorb Bulb burst! ${target.name} is surrounded by a veil of water!`);
+			target.useItem();
 		},
 		num: 545,
 		gen: 5,
@@ -1413,6 +1140,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['fragile', 'reactive'],
 		shortDesc: "Holder is immune to grounded effects. Pops when hit by a damaging bind, bullet, contact, slice, beam, claw, or pierce move. When popped, triggers wind effects. Replaces user's Guard Action with Leap. Fragile.",
 		isFragile: true,
+		silentBreak: true,
 		onStart(target) { if (!target.ignoringItem() && !this.field.getPseudoWeather('gravity')) { this.add('-item', target, 'Air Balloon'); } },
 		onFragileBreak(pokemon) {
 			if (pokemon.item !== 'airballoon') return;
@@ -1423,11 +1151,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			this.add('-message', `${pokemon.name}'s Air Balloon popped and released a gust of wind!`);
 		},
 		onDamagingHit(damage, target, source, move) {
-			if (
-				target.item === 'airballoon' &&
-				move && move.category !== 'Status' &&
-				( move.flags['binding'] || move.flags['bullet'] || move.flags['contact'] || move.flags['slicing'] || move.flags['beam'] || move.flags['claw'] || move.flags['pierce'] )
-			) {
+			if (target.item === 'airballoon' && move && move.category !== 'Status' && ( move.flags['binding'] || move.flags['bullet'] || move.flags['contact'] || move.flags['slicing'] || move.flags['beam'] || move.flags['claw'] || move.flags['pierce'] )) {
 				target.item = '';
 				this.clearEffectState(target.itemState);
 				this.runEvent('AfterUseItem', target, null, null, this.dex.items.get('airballoon'));
@@ -1442,7 +1166,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	bigroot: {
 		name: "Big Root",
 		itemClass: ['healing'],
-		shortDesc: "1.5x healing on Holder's draining moves, Leech Seed, Ingrain, Aqua Ring, and Strength Sap.",
+		shortDesc: "Holder gains 1.5x HP from Draining moves, Aqua Ring, Ingrain, Leech Seed, Strength Sap.",
 		fling: { basePower: 10, },
 		onTryHealPriority: 1,
 		onTryHeal(damage, target, source, effect) {
@@ -1466,10 +1190,10 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['healing'],
 		shortDesc: "If Poison type: at the end of every turn, holder Heals 1/16HP, loses 1/8HP otherwise.",
 		fling: { basePower: 30, },
-		onResidualOrder: 5,
-		onResidualSubOrder: 4,
+		onResidualOrder: 6,
+		onResidualSubOrder: 1,
 		onResidual(pokemon) {
-			if (pokemon.hasType('Poison')) { this.heal(pokemon.baseMaxhp / 16); } 
+			if (pokemon.hasType('Poison')) { this.heal(pokemon.baseMaxhp / 16); }
 			else { this.damage(pokemon.baseMaxhp / 8); }
 		},
 		num: 281,
@@ -1492,21 +1216,23 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onStart(pokemon) { this.effectState.started = true; ((this.effect as any).onUpdate as (p: Pokemon) => void).call(this, pokemon); },
 		onUpdate(pokemon) {
 			if (!this.effectState.started || pokemon.transformed) return;
-			if ((pokemon.ability1 === 'protosynthesis' || pokemon.ability2 === 'protosynthesis') && !this.field.isWeather('sunnyday') && pokemon.useItem()) { pokemon.addVolatile('protosynthesis'); }
-			if ((pokemon.ability1 === 'quarkdrive' || pokemon.ability2 === 'quarkdrive') && !this.field.isTerrain('electricterrain') && pokemon.useItem()) { pokemon.addVolatile('quarkdrive'); }
+			if (pokemon.hasAbility('protosynthesis') && !this.field.isWeather('sunnyday') && pokemon.useItem()) { pokemon.addVolatile('protosynthesis'); }
+			if (pokemon.hasAbility('quarkdrive') && !this.field.isTerrain('electricterrain') && pokemon.useItem()) { pokemon.addVolatile('quarkdrive'); }
 		},
 		num: 1880,
 		gen: 9,
 	},
 	cellbattery: {
 		name: "Cell Battery",
+		chargeState: 'charged',
 		itemClass: ['statboost', 'reactive'],
 		shortDesc: "When hit by an Electric type move: raises holder's Attack, Sp Atk, Sp Def 1 stage, grants Charge, and charges the Cell Battery. While charged: Grants Charge status at end of turn, discharges battery. If hit by an Electric type move while charged: causes 40 BP Electric explosion hitting all Pokemon and destroys item.",
 		fling: { basePower: 30, },
 		onResidual(pokemon) {
-			if (pokemon.item === 'cellbattery' && pokemon.itemState && pokemon.itemState.charged && !pokemon.volatiles['charged']) {
-				pokemon.addVolatile('charged');
+			if (pokemon.item === 'cellbattery' && pokemon.itemState && pokemon.itemState.charged && !pokemon.volatiles['charge']) {
+				pokemon.addVolatile('charge');
 				pokemon.itemState.charged = false;
+				this.add('-item', pokemon, 'Cell Battery', '[silent]');
 				this.add('-message', `${pokemon.name} absorbed the Cell Battery's charge!`);
 			}
 		},
@@ -1531,11 +1257,13 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 					const selfDamage = this.actions.getDamage(target, target, explosionMove as ActiveMove);
 					if (selfDamage) { this.damage(selfDamage, target); }
 					target.useItem();
-				} else { // 1st hit - boost stats, give user charge volatile, and charge the item
+				} 
+				else { // 1st hit - boost stats, give user charge volatile, and charge the item
 					this.boost({ atk: 1, spa: 1, spd: 1 }, target);
 					target.addVolatile('charge');
 					if (!target.itemState) target.itemState = {} as any;
 					target.itemState.charged = true;
+					this.add('-item', target, 'Cell Battery', '[silent]');
 					this.add('-message', `${target.name}'s Cell Battery is charging!`);
 				}
 			}
@@ -1589,7 +1317,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			status: 'dragonblight',
 		},
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
+		onResidualSubOrder: 4,
 		onResidual(pokemon) { pokemon.trySetStatus('dragonblight', pokemon); },
 		num: 272,
 		gen: 4,
@@ -1597,7 +1325,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	ejectbutton: {
 		name: "Eject Button",
 		itemClass: ['reactive', 'utility'],
-		shortDesc: "If holder is hit by an attack, it immediately switches out. 1 time use.",
+		shortDesc: "If holder is hit by an attack, it immediately switches out. 1 time use. This item cannot be stolen.",
 		fling: { basePower: 30, },
 		onAfterMoveSecondaryPriority: 2,
 		onAfterMoveSecondary(target, source, move) {
@@ -1632,6 +1360,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onAnyAfterMega() { if (!this.effectState.eject) return; (this.effectState.target as Pokemon).useItem(); },
 		onAnyAfterMove() { if (!this.effectState.eject) return; (this.effectState.target as Pokemon).useItem(); },
 		onResidualOrder: 29,
+		onResidualSubOrder: 7,
 		onResidual(pokemon) { if (!this.effectState.eject) return; (this.effectState.target as Pokemon).useItem(); },
 		onUseItem(item, pokemon) {
 			if (!this.canSwitch(pokemon.side)) return false;
@@ -1669,12 +1398,16 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	floatstone: {
 		name: "Float Stone",
 		itemClass: ['statboost'],
-		shortDesc: "1/2 weight, 1.2x Speed. Holder takes 1.2x more damage from Crash and Launch moves.",
 		fling: { basePower: 30, },
 		onStart(target) { if (!target.ignoringItem()) { this.add('-item', target, 'Float Stone'); } },
 		onModifyWeight(weighthg) { return this.trunc(weighthg / 2); },
 		onModifySpe(spe) { return this.chainModify(1.2); },
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags['crash'] || move.flags['launch'] || move.flags['throw']) { return this.chainModify(1.2); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'crash') return typeMod + 0.585;
+			if (type === 'launch') return typeMod + 0.585;
+			if (type === 'throw') return typeMod + 0.585;
+		},
 		num: 539,
 		gen: 5,
 	},
@@ -1710,9 +1443,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['utility'],
 		shortDesc: "At the end of every turn, holder loses 1/6HP. 1.2x power on holder's Claw moves.",
 		fling: { basePower: 90, },
-		onResidualOrder: 5,
-		onResidualSubOrder: 4,
-		onResidual(pokemon) { this.damage(pokemon.baseMaxhp / 6); },
 		onModifyDamage(damage, source, target, move) { if (move.flags['claw']) { return this.chainModify(1.2); } },
 		num: 286,
 		gen: 4,
@@ -1727,26 +1457,29 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	},
 	ironball: { // airborneness negation implemented in sim/pokemon.js:Pokemon#isGrounded
 		name: "Iron Ball",
-		shortDesc: "Holder's weight increases by 35 kg. Holder becomes grounded and is prevented from using Airborne moves. Speed reduction varies by weight ratio and type (100%-50% based on species weight; Bug types carry 4x weight, Fighting/Dragon 2x, Flying 0.5x).",
+		shortDesc: "Holder's weight increases by 35 kg. Holder becomes grounded and is prevented from using Airborne moves. Lowers Speed by how much the ball adds to the holder's weight (weight x type modifier): 2x = 1x Speed, 1.5x = 0.9x, 1x = 0.8x, 0.75x = 0.7x, 0.5x = 0.5x. Type weight modifiers: Bug 4x, Dragon/Fighting 2x, Flying 0.5x.",
 		fling: { basePower: 130, },
-		onDisableMove(pokemon) { for (const moveSlot of pokemon.moveSlots) { if (this.dex.moves.get(moveSlot.id).flags['gravity']) { pokemon.disableMove(moveSlot.id); } } },
-		onModifyWeight(weighthg) { return weighthg + 35; },
+		onDisableMove(pokemon) { for (const moveSlot of pokemon.moveSlots) { if (this.dex.moves.get(moveSlot.id).flags['airborne']) { pokemon.disableMove(moveSlot.id); } } },
+		onBeforeMovePriority: 6,
+		onBeforeMove(pokemon, target, move) {
+			if (move.flags['airborne']) {
+				this.add('cant', pokemon, 'item: Iron Ball', move);
+				return false;
+			}
+		},
+		onModifyWeight(weighthg) { return weighthg + 350; },
 		onModifySpe(spe, pokemon) {
-			// Calculate speed reduction based on percentage of Iron Ball's weight relative to Pokémon's base weight
-			// Type modifiers to mimic irl strength differences
-			const ballWeight = 35;
-			let baseWeight = pokemon.baseSpecies.weightkg;
-			if (pokemon.hasType('Bug')) { baseWeight *= 4; } 
-			else if (pokemon.hasType('Fighting') || pokemon.hasType('Dragon')) { baseWeight *= 2; } 
-			else if (pokemon.hasType('Flying')) { baseWeight *= 0.5; }
-			const weightRatio = ballWeight / baseWeight;
-			let speedMultiplier = 1;
-			if (weightRatio >= 2) { speedMultiplier = 1; } 
-			else if (weightRatio >= 1.5) { speedMultiplier = 0.9; } 
-			else if (weightRatio >= 1) { speedMultiplier = 0.8; } 
-			else if (weightRatio >= 0.75) { speedMultiplier = 0.7; } 
-			else if (weightRatio >= 0.5) { speedMultiplier = 0.5; }
-			
+			const baseWeight = Math.max(pokemon.species.weightkg, 0.1);
+			let typeModifier = 1;
+			if (pokemon.hasType('Bug')) { typeModifier = 4; }
+			else if (pokemon.hasType('Fighting') || pokemon.hasType('Dragon')) { typeModifier = 2; }
+			else if (pokemon.hasType('Flying')) { typeModifier = 0.5; }
+			const weightRatio = (baseWeight + 35) * typeModifier / baseWeight;
+			let speedMultiplier = 0.5;
+			if (weightRatio >= 2) { speedMultiplier = 1; }
+			else if (weightRatio >= 1.5) { speedMultiplier = 0.9; }
+			else if (weightRatio >= 1) { speedMultiplier = 0.8; }
+			else if (weightRatio >= 0.75) { speedMultiplier = 0.7; }
 			return this.chainModify(speedMultiplier);
 		},
 		num: 278,
@@ -1766,8 +1499,11 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "At the end of every turn, holder Heals 1/16HP.",
 		fling: { basePower: 10, },
 		onResidualOrder: 5,
-		onResidualSubOrder: 4,
-		onResidual(pokemon) { this.heal(pokemon.baseMaxhp / 16); },
+		onResidualSubOrder: 5,
+		onResidual(pokemon) { 
+			this.healOrDefer(pokemon.baseMaxhp / 16); 
+			this.add('-item', pokemon, 'Leftovers', '[silent]');
+		},
 		num: 234,
 		gen: 2,
 	},
@@ -1792,20 +1528,25 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	},
 	luminousmoss: {
 		name: "Luminous Moss",
+		chargeState: 'charged',
 		itemClass: ['statboost', 'reactive', 'weather'],
-		shortDesc: "1.2x power on holder's Light moves. If hit by Water-type move or in rain, raises Sp Def 1 stage [2 when charged] and consumes item; If holder is hight by a Light move, item is charged.",
+		shortDesc: "1.2x damage on Light moves. +1 Sp. Def if hit by a Water Type attack or under Rain. Item is consumed upon use. If the holder is hit by a Light move, this item is charged, boosting the effect to +2 Sp. Def.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 23,
 		onBasePower(basePower, pokemon, target, move) { if (move.flags['light']) { return this.chainModify(1.2); } },
+		onUpdate(pokemon) {
+			if (!['raindance', 'primordialsea'].includes(pokemon.effectiveWeather())) return;
+			this.boost({ spd: pokemon.itemState?.charged ? 2 : 1 }, pokemon);
+			pokemon.useItem();
+		},
 		onDamagingHit(damage, target, source, move) {
-			// Check if hit by Water-type move or if it's raining, or if hit by a Light move (charges the item)
-			if (move.type === 'Water' || this.field.isWeather('raindance') || this.field.isWeather('primordialsea')) {
-				const boost = { spd: target.itemState?.charged ? 2 : 1 };
-				this.boost(boost, target);
+			if (move.type === 'Water') {
+				this.boost({ spd: target.itemState?.charged ? 2 : 1 }, target);
 				target.useItem();
 			} else if (move.flags['light']) {
 				if (!target.itemState) target.itemState = {} as any;
 				target.itemState.charged = true;
+				this.add('-item', target, 'Luminous Moss', '[silent]');
 				this.add('-message', `${target.name}'s Luminous Moss is flourishing!`);
 			}
 		},
@@ -1866,7 +1607,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 				else { this.effectState.numConsecutive = 1; }
 				this.effectState.lastMove = move.id;
 			},
-			onModifyDamage(damage, source, target, move) { // 30% stacking bonus per consecutive use, max 5x (2.5x = 1 + 0.3 * 5 consecutive uses)
+			onModifyDamage(damage, source, target, move) { // 30% stacking up to 150%
 				const maxConsecutive = 5;
 				const numConsecutive = Math.min(this.effectState.numConsecutive, maxConsecutive);
 				const multiplier = 1 + (0.3 * (numConsecutive - 1));
@@ -1899,6 +1640,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onAnyAfterTerastallization() { if (!this.effectState.ready) return; (this.effectState.target as Pokemon).useItem(); },
 		onAnyAfterMove() { if (!this.effectState.ready) return; (this.effectState.target as Pokemon).useItem(); },
 		onResidualOrder: 29,
+		onResidualSubOrder: 8,
 		onResidual(pokemon) { if (!this.effectState.ready) return; (this.effectState.target as Pokemon).useItem(); },
 		onUse(pokemon) { this.boost(this.effectState.boosts, pokemon); },
 		onEnd() {
@@ -1918,11 +1660,12 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		num: 266,
 		gen: 4,
 	},
-	protectivepads: { // protective effect handled in Battle#checkMoveMakesContact
+	protectivepads: { // contact effect immunity handled in Battle#checkMoveMakesContact
 		name: "Protective Pads",
 		itemClass: ['utility'],
-		shortDesc: "Holder's contact moves do not activate contact effects. Recoil and crash damage is halved.",
+		shortDesc: "Holder's contact moves do not activate contact effects. Recoil and crash damage is halved. Immune to protection breaking effects. If user's Guard Action is 'Guard' upgrade it to 'Guardlv2'.",
 		fling: { basePower: 30, },
+		onProtectionBreak: false,
 		onDamagePriority: -40,
 		onDamage(damage, target, source, effect) { if (effect && (effect.id === 'recoil' || effect.id === 'crash')) { return Math.ceil(damage * 0.5); } },
 		onModifyGuardAction(guardActionId, pokemon) { if (guardActionId === 'guard') return 'guardlv2'; },
@@ -1932,8 +1675,9 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	punchingglove: {
 		name: "Punching Glove",
 		itemClass: ['utility'],
-		shortDesc: "Holder's Punch moves have 1.2x power and do not make contact. Damage taken from Punch moves is halved.",
+		shortDesc: "Holder's Punch moves have 1.2x power and do not make contact. Immune to protection breaking effects. Holder resists Punch moves.",
 		fling: { basePower: 30, },
+		onProtectionBreak: false,
 		onBasePowerPriority: 23,
 		onBasePower(basePower, attacker, defender, move) {
 			if (move.flags['punch']) {
@@ -1943,7 +1687,10 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		onModifyMovePriority: 1,
 		onModifyMove(move) { if (move.flags['punch']) delete move.flags['contact']; },
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags['punch']) return this.chainModify(0.5); },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'punch') return typeMod - 0.585;
+		},
 		num: 1884,
 		gen: 9,
 	},
@@ -1954,7 +1701,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		fling: { basePower: 80, },
 		onFractionalPriorityPriority: -2,
 		onFractionalPriority(priority, pokemon, target, move) {
-			if (move.category === "Status" && (pokemon.ability1 === "myceliummight" || pokemon.ability2 === "myceliummight")) return;
+			if (move.category === "Status" && pokemon.hasAbility('myceliummight')) return;
 			if (priority <= 0 && this.randomChance(1, 5)) { 
 				this.add('-activate', pokemon, 'item: Quick Claw');
 				return 0.1;
@@ -1998,23 +1745,24 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	roomservice: {
 		name: "Room Service",
 		itemClass: ['healing', 'utility'],
-		shortDesc: "While Trick Room, Magic Room, or Wonder Room is active, holder moves 1st in its priority bracket; otherwise moves last. While room is active, heals ally 1/16HP each turn.",
+		shortDesc: "While inside of a Room, holder moves 1st in its priority bracket; otherwise moves last. While Room is active, heals ally 1/16HP each turn.",
 		fling: { basePower: 100, },
 		onFractionalPriorityPriority: -2,
 		onFractionalPriority(priority, pokemon) { // Under Trick Room, Magic Room, or Wonder Room: moves 1st in priority bracket, moves last otherwise
-			const hasRoom = this.field.getPseudoWeather('trickroom') || this.field.getPseudoWeather('magicroom') || this.field.getPseudoWeather('wonderroom');
-			if (hasRoom) { return 0.1; } 
-			else { return -0.1;  }
+			const hasRoom = this.field.getPseudoWeather('trickroom') || this.field.getPseudoWeather('magicroom') || this.field.getPseudoWeather('wonderroom') || this.field.getPseudoWeather('inverseroom') || this.field.getPseudoWeather('escaperoom') || this.field.getPseudoWeather('rageroom');
+			return hasRoom ? 0.1 : -0.1;
 		},
 		onResidualOrder: 5,
-		onResidualSubOrder: 4,
-		onResidual(pokemon) { const hasRoom = this.field.getPseudoWeather('trickroom') || this.field.getPseudoWeather('magicroom') || this.field.getPseudoWeather('wonderroom');
-			if (hasRoom) { 
+		onResidualSubOrder: 6,
+		onResidual(pokemon) {
+			const hasRoom = this.field.getPseudoWeather('trickroom') || this.field.getPseudoWeather('magicroom') || this.field.getPseudoWeather('wonderroom') || this.field.getPseudoWeather('inverseroom') || this.field.getPseudoWeather('escaperoom') || this.field.getPseudoWeather('rageroom');
+			if (hasRoom) {
 				const ally = pokemon.side.active.find(p => p && p !== pokemon && p.hp);
 				if (ally) {
-					this.heal(ally.baseMaxhp / 16, ally);
-					this.add('-activate', pokemon, 'item: Room Service');
-				} 
+					this.healOrDefer(ally.baseMaxhp / 16, ally,);
+					this.add('-item', pokemon, 'Room Service', '[silent]');
+					this.add('-message', `${pokemon.name} restored a little of ${ally.name}'s HP using its Room Service!`);
+				}
 			}
 		},
 		num: 1122,
@@ -2028,7 +1776,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onImmunity(type, pokemon) { if (type === 'sandstorm' || type === 'hail' || type === 'powder') return false; },
 		onTryHit(pokemon, source, move) {
 			if (move.flags['powder'] && pokemon !== source) {
-				this.add('-activate', pokemon, 'item: Safety Goggles', move.name);
+				this.itemImmuneMessage(pokemon, move, 'Safety Goggles', { kind: 'flag', label: 'powder' });
 				return null;
 			}
 		},
@@ -2050,7 +1798,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "Holder may switch out even when trapped.",
 		fling: { basePower: 10, },
 		onTrapPokemonPriority: -10,
-		onTrapPokemon(pokemon) { pokemon.trapped = false; },
+		onTrapPokemon(pokemon) { pokemon.trapped = false; pokemon.clearShadowTagMoveLock(); },
 		onMaybeTrapPokemonPriority: -10,
 		onMaybeTrapPokemon(pokemon) { pokemon.maybeTrapped = false; },
 		num: 295,
@@ -2072,7 +1820,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "At the end of every turn, holder loses 1/8HP. If hit by a contact move, attacker loses 1/6HP and receives the barb if it has no item.",
 		fling: { basePower: 80, },
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
+		onResidualSubOrder: 5,
 		onResidual(pokemon) { this.damage(pokemon.baseMaxhp / 8); },
 		onHit(target, source, move) {
 			if (source && source !== target && move && this.checkMoveMakesContact(move, source, target)) {
@@ -2081,6 +1829,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 					const barb = target.takeItem();
 					if (!barb) return;
 					source.setItem(barb);
+					this.add('-item', source, barb, '[from] item: Sticky Barb'); 
 				}
 			}
 		},
@@ -2105,36 +1854,41 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			status: 'tox',
 		},
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
+		onResidualSubOrder: 6,
 		onResidual(pokemon) { pokemon.trySetStatus('tox', pokemon); },
 		num: 272,
 		gen: 4,
 	},
 	utilityumbrella: {
 		name: "Utility Umbrella",
-		itemClass: ['reactive', 'weather'],
-		shortDesc: "Holder is immune to weather effects. Beam, breath, and pulse moves against holder deal 0.8x damage. If hit by launch move, holder becomes airborne. Breaks if hit by a critical beam, breath, or pulse move.",
+		itemClass: ['reactive', 'resist', 'weather', 'utility'],
 		fling: { basePower: 60, },
 		// Partially implemented in Pokemon.effectiveWeather() in sim/pokemon.ts
 		onStart(pokemon) { 
 			if (!pokemon.ignoringItem()) return;
-			if (['sunnyday', 'raindance', 'desolateland', 'primordialsea', 'hail'].includes(this.field.effectiveWeather())) { this.runEvent('WeatherChange', pokemon, pokemon, this.effect); }
+			if (['sunnyday', 'raindance', 'desolateland', 'primordialsea', 'hail', 'snowscape'].includes(this.field.effectiveWeather())) { this.runEvent('WeatherChange', pokemon, pokemon, this.effect); }
 		},
 		onUpdate(pokemon) { 
 			if (!this.effectState.inactive) return;
 			this.effectState.inactive = false;
-			if (['sunnyday', 'raindance', 'desolateland', 'primordialsea', 'hail'].includes(this.field.effectiveWeather())) { this.runEvent('WeatherChange', pokemon, pokemon, this.effect); }
+			if (['sunnyday', 'raindance', 'desolateland', 'primordialsea', 'hail', 'snowscape'].includes(this.field.effectiveWeather())) { this.runEvent('WeatherChange', pokemon, pokemon, this.effect); }
 		},
 		onEnd(pokemon) {
-			if (['sunnyday', 'raindance', 'desolateland', 'primordialsea', 'hail'].includes(this.field.effectiveWeather())) { this.runEvent('WeatherChange', pokemon, pokemon, this.effect); }
+			if (['sunnyday', 'raindance', 'desolateland', 'primordialsea', 'hail', 'snowscape'].includes(this.field.effectiveWeather())) { this.runEvent('WeatherChange', pokemon, pokemon, this.effect); }
 			this.effectState.inactive = true;
 		},
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags['beam'] || move.flags['breath'] || move.flags['pulse']) { return this.chainModify(0.8); } },
-		// If holder is hit by a Launch move, user is airborne till the end of the turn
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'beam') return typeMod - 0.585;
+			if (type === 'breath') return typeMod - 0.585;
+			if (type === 'pulse') return typeMod - 0.585;
+		},
+		onAfterMove(source, target, move) { if (move.flags['airborne']) source.addVolatile('umbrellaairborne'); },
+		// If holder is hit by a Launch move, holder is airborne for 2 turns
 		onDamagingHit(damage, target, source, move) {
-			if (move.flags['launch']) { target.addVolatile('airborne'); }
+			if (move.flags['launch']) { target.addVolatile('umbrellaairborne'); }
 			// Break item on crit from Beam, Breath, or Pulse moves
-			if ((move.flags['beam'] || move.flags['breath'] || move.flags['pulse']) && move.willCrit) {
+			if ((move.flags['beam'] || move.flags['breath'] || move.flags['pulse']) && target.getMoveHitData(move).crit) {
 				this.add('-enditem', target, 'Utility Umbrella', '[broken]');
 				target.setItem('');
 			}
@@ -2193,6 +1947,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onAnyAfterMega() { ((this.effect as any).onStart as (p: Pokemon) => void).call(this, this.effectState.target); },
 		onAnyAfterMove() { ((this.effect as any).onStart as (p: Pokemon) => void).call(this, this.effectState.target); },
 		onResidualOrder: 29,
+		onResidualSubOrder: 9,
 		onResidual(pokemon) { ((this.effect as any).onStart as (p: Pokemon) => void).call(this, pokemon); },
 		onUse(pokemon) {
 			pokemon.setBoost(this.effectState.boosts);
@@ -2241,7 +1996,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		name: "Damp Rock",
 		itemClass: ['weather'],
 		shortDesc: "Holder's use of Rain Dance lasts 8 turns instead of 5.",
-		fling: { basePower: 60, },
+		fling: { basePower: 75, },
 		num: 285,
 		gen: 4,
 	},
@@ -2249,7 +2004,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		name: "Heat Rock",
 		itemClass: ['weather'],
 		shortDesc: "Holder's use of Sunny Day lasts 8 turns instead of 5.",
-		fling: { basePower: 60, },
+		fling: { basePower: 75, },
 		num: 284,
 		gen: 4,
 	},
@@ -2257,7 +2012,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		name: "Icy Rock",
 		itemClass: ['weather'],
 		shortDesc: "Holder's use of Hail or Snowscape lasts 11 turns instead of 7.",
-		fling: { basePower: 40, },
+		fling: { basePower: 75, },
 		num: 282,
 		gen: 4,
 	},
@@ -2265,9 +2020,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		name: "Smooth Rock",
 		itemClass: ['weather'],
 		shortDesc: "Holder's use of Sandstorm lasts 11 turns instead of 7.",
-		fling: {
-			basePower: 10,
-		},
+		fling: { basePower: 75, },
 		num: 283,
 		gen: 4,
 	},
@@ -2275,16 +2028,14 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		name: "Aeolic Rock",
 		itemClass: ['weather'],
 		shortDesc: "Holder's use of Turbulent Winds lasts 11 turns instead of 7.",
-		fling: {
-			basePower: 60,
-		},
+		fling: { basePower: 75, },
 		num: 12000,
 		gen: 9,
 	},
 	terrainextender: { // implemented in conditions.t9ol
 		name: "Terrain Extender",
 		itemClass: ['terrain'],
-		shortDesc: "Holder's use of terrain moves lasts 8 turns instead of 5. Fragile.",
+		shortDesc: "Holder's use of terrain moves lasts 11 turns instead of 4. Fragile.",
 		fling: { basePower: 60, },
 		isFragile: true,
 		onFragileBreak() { },
@@ -2356,15 +2107,9 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['species', 'statboost'],
 		shortDesc: "If held by Dialga, its Steel- and Dragon-type attacks have 1.35x power, and transforms it into Dialga-Origin.",
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) {
-			if (user.baseSpecies.num === 483 && (move.type === 'Steel' || move.type === 'Dragon')) {
-				return this.chainModify([5529, 4096]);
-			}
-		},
+		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 483 && (move.type === 'Steel' || move.type === 'Dragon')) { return this.chainModify([5530, 4096]); } },
 		onTakeItem(item, pokemon, source) {
-			if (source?.baseSpecies.num === 483 || pokemon.baseSpecies.num === 483) {
-				return false;
-			}
+			if (source?.baseSpecies.num === 483 || pokemon.baseSpecies.num === 483) { return false; }
 			return true;
 		},
 		forcedForme: "Dialga-Origin",
@@ -2378,8 +2123,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "If held by Dialga, its Steel- and Dragon-type attacks have 1.35x power.",
 		fling: { basePower: 60, },
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 483 && (move.type === 'Steel' || move.type === 'Dragon')) { 
-			return this.chainModify([5529, 4096]); } },
+		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 483 && (move.type === 'Steel' || move.type === 'Dragon')) { return this.chainModify([5530, 4096]); } },
 		num: 135,
 		gen: 4,
 	},
@@ -2398,7 +2142,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		fling: { basePower: 60, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (user.baseSpecies.name.startsWith('Ogerpon-Cornerstone') && move.flags['weapon']) { return this.chainModify([4915, 4096]); } },
-		onTakeItem(item, source) { if (source.baseSpecies.baseSpecies === 'Ogerpon') return false;
+		onTakeItem(item, source) { 
+			if (source.baseSpecies.baseSpecies === 'Ogerpon') return false;
 			return true;
 		},
 		forcedForme: "Ogerpon-Cornerstone",
@@ -2411,10 +2156,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['species', 'statboost'],
 		shortDesc: "If held by Giratina, its Ghost- and Dragon-type attacks have 1.35x power, and transforms it into Giratina-Origin.",
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 487 && (move.type === 'Ghost' || move.type === 'Dragon')) { return this.chainModify([5529, 4096]); } },
-		onTakeItem(item, pokemon, source) { if (source?.baseSpecies.num === 487 || pokemon.baseSpecies.num === 487) { return false; }
-			return true;
-		},
+		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 487 && (move.type === 'Ghost' || move.type === 'Dragon')) { return this.chainModify([5530, 4096]); } },
+		onTakeItem(item, pokemon, source) { if (source?.baseSpecies.num === 487 || pokemon.baseSpecies.num === 487) { return false; } return true; },
 		forcedForme: "Giratina-Origin",
 		itemUser: ["Giratina-Origin"],
 		num: 1779,
@@ -2426,7 +2169,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "If held by Giratina, its Ghost- and Dragon-type attacks have 1.35x power.",
 		fling: { basePower: 60, },
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 487 && (move.type === 'Ghost' || move.type === 'Dragon')) { return this.chainModify([5529, 4096]); } },
+		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 487 && (move.type === 'Ghost' || move.type === 'Dragon')) { return this.chainModify([5530, 4096]); } },
 		itemUser: ["Giratina"],
 		num: 112,
 		gen: 4,
@@ -2451,7 +2194,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['species', 'statboost'],
 		shortDesc: "If held by Palkia, its Water- and Dragon-type attacks have 1.35x power, and transforms it into Palkia-Origin.",
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 484 && (move.type === 'Water' || move.type === 'Dragon')) { return this.chainModify([5529, 4096]); } },
+		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 484 && (move.type === 'Water' || move.type === 'Dragon')) { return this.chainModify([5530, 4096]); } },
 		onTakeItem(item, pokemon, source) {
 			if (source?.baseSpecies.num === 484 || pokemon.baseSpecies.num === 484) { return false; }
 			return true;
@@ -2467,7 +2210,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "If held by Palkia, its Water- and Dragon-type attacks have 1.35x power.",
 		fling: { basePower: 60, },
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 484 && (move.type === 'Water' || move.type === 'Dragon')) { return this.chainModify([5529, 4096]); } },
+		onBasePower(basePower, user, target, move) { if (user.baseSpecies.num === 484 && (move.type === 'Water' || move.type === 'Dragon')) { return this.chainModify([5530, 4096]); } },
 		itemUser: ["Palkia"],
 		num: 136,
 		gen: 4,
@@ -2564,7 +2307,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "If held by Latios or Latias: 1.35x power for Psychic, Dragon, Aura moves. Protects their Ability.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if ((user.baseSpecies.num === 380 || user.baseSpecies.num === 381) && (move.type === 'Psychic' || move.type === 'Dragon' || move.flags['aura'])) { return this.chainModify([5529, 4096]); } },
+		onBasePower(basePower, user, target, move) { if ((user.baseSpecies.num === 380 || user.baseSpecies.num === 381) && (move.type === 'Psychic' || move.type === 'Dragon' || move.flags['aura'])) { return this.chainModify([5530, 4096]); } },
 		onSetAbility(ability, target, source, effect) {
 			if ((target.baseSpecies.num === 380 || target.baseSpecies.num === 381) && source && source !== target) {
 				this.add('-fail', target, 'move: ' + (effect?.name || 'Ability Change'));
@@ -2593,7 +2336,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		fling: { basePower: 60, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (user.baseSpecies.name.startsWith('Ogerpon-Wellspring') && move.flags['weapon']) { return this.chainModify([4915, 4096]); } },
-		onTakeItem(item, source) { if (source.baseSpecies.baseSpecies === 'Ogerpon') return false;
+		onTakeItem(item, source) { 
+			if (source.baseSpecies.baseSpecies === 'Ogerpon') return false;
 			return true;
 		},
 		forcedForme: "Ogerpon-Wellspring",
@@ -2604,34 +2348,52 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	// #region Evolution Stones
 	dawnstone: {
 		name: "Dawn Stone",
-		itemClass: ['evostones', 'evolution'],
-		shortDesc: "1.2x power on holder's Light, Solar moves. Reduces damage from incoming Dark type, Lunar, Shadow moves 20%. Holder's Dark type, Lunar, and Shadow moves fail.",
+		itemClass: ['evostones', 'evolution', 'weather'],
 		fling: { basePower: 80, },
+		...dullStone('Dawn Stone', 'the eclipse', function () { return this.field.isWeather('eclipse'); }),
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (move.flags['light'] || move.flags['solar']) { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Dark' || move.flags['lunar'] || move.flags['shadow']) { return this.chainModify(0.8); } },
+		onBasePower(basePower, user, target, move) { if ((move.flags['light'] || move.flags['solar']) && user.itemState && user.itemState.charge === 0) { return this.chainModify([4915, 4096]); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type === 'lunar') return typeMod - 0.585;
+			if (type === 'shadow') return typeMod - 0.585;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Dark') return typeMod - 1;
+		},
 		onBeforeMove(source, target, move) {
-			if (move.type === 'Dark' || move.flags['lunar'] || move.flags['shadow']) {
-				this.add('-fail', source, 'move: ' + move.name);
+			if (source.itemState && source.itemState.charge === 0 && (move.type === 'Dark' || move.flags['lunar'] || move.flags['shadow'])) {
+				this.add('cant', source, 'item: Dawn Stone', move);
 				return false;
 			}
+		},
+		onDamagingHit(damage, target, source, move) {
+			if (move.type === 'Dark' || move.flags['lunar'] || move.flags['shadow']) dullStoneByHit(this, target, 'Dawn Stone');
 		},
 		num: 109,
 		gen: 4,
 	},
 	duskstone: {
 		name: "Dusk Stone",
-		itemClass: ['evostones', 'evolution'],
-		shortDesc: "1.2x power on holder's Dark type, Shadow moves. Reduces damage from incoming Light, Solar moves 20%. Holder's Light, Solar moves fail.",
+		itemClass: ['evostones', 'evolution', 'weather'],
 		fling: { basePower: 80, },
+		...dullStone('Dusk Stone', 'the sun', function () { return this.field.isWeather(['sunnyday', 'desolateland']); }),
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (move.type === 'Dark' || move.flags['shadow']) { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags['light'] || move.flags['solar']) { return this.chainModify(0.8); } },
+		onBasePower(basePower, user, target, move) { if ((move.type === 'Dark' || move.flags['shadow']) && user.itemState && user.itemState.charge === 0) { return this.chainModify([4915, 4096]); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type === 'light') return typeMod - 0.585;
+			if (type === 'solar') return typeMod - 0.585;
+		},
 		onBeforeMove(source, target, move) {
-			if (move.flags['light'] || move.flags['solar']) {
-				this.add('-fail', source, 'move: ' + move.name);
+			if (source.itemState && source.itemState.charge === 0 && (move.flags['light'] || move.flags['solar'])) {
+				this.add('cant', source, 'item: Dusk Stone', move);
 				return false;
 			}
+		},
+		onDamagingHit(damage, target, source, move) {
+			if (move.flags['light'] || move.flags['solar']) dullStoneByHit(this, target, 'Dusk Stone');
 		},
 		num: 108,
 		gen: 4,
@@ -2639,115 +2401,70 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	firestone: {
 		name: "Fire Stone",
 		itemClass: ['evostones', 'evolution', 'weather'],
-		shortDesc: "1.2x power on holder's Fire type moves. Reduces damage from incoming Ice type moves 20%. Immune to Freeze and Frostbite. Ice type holders take 1/16HP per turn. Item's effect is dulled under rain, or for 2 turns after being hit by a Water type move.",
 		fling: { basePower: 30, },
-		onStart(pokemon) {
-			if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-			pokemon.itemState.charge = 0;
-		},
+		...dullStone('Fire Stone', 'the rain', function () { return this.field.isWeather(['raindance', 'primordialsea']); }),
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Fire' && user.itemState && user.itemState.charge === 0) { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Ice' && target.itemState && target.itemState.charge === 0) { return this.chainModify(0.8); } },
-		onUpdate(pokemon) {
-			if (this.field.isWeather(['raindance', 'primordialsea'])) {
-				if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-				if (pokemon.itemState.charge === undefined) {
-					pokemon.itemState.charge = 3;
-					this.add('-message', `${pokemon.name}'s Fire Stone was dulled by the rain!`);
-				}
-			} else if (pokemon.itemState && pokemon.itemState.charge !== undefined && pokemon.itemState.charge > 0) {
-				pokemon.itemState.charge--;
-				if (pokemon.itemState.charge === 0) { this.add('-message', `${pokemon.name}'s Fire Stone returned to normal.`); }
-			}
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Ice') return typeMod - 1;
 		},
 		onDamagingHit(damage, target, source, move) {
-			if (move.type === 'Water') {
-				if (!target.itemState) target.itemState = {id: '', effectOrder: 0};
-				target.itemState.charge = 2;
-				this.add('-message', `${target.name}'s Fire Stone was dulled by the water!`);
-			}
+			if (move.type === 'Water') dullStoneByHit(this, target, 'Fire Stone', 'the water');
 		},
 		onImmunity(type, pokemon) { if ((type === 'frz' || type === 'frostbite') && pokemon.itemState && pokemon.itemState.charge === 0) { return false; } },
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
-		onResidual(pokemon) { if (pokemon.hasType('Ice')) { this.damage(pokemon.baseMaxhp / 16); } },
+		onResidualSubOrder: 7,
+		onResidual(pokemon) { if (pokemon.hasType('Ice') && pokemon.itemState && pokemon.itemState.charge === 0) { this.damage(pokemon.baseMaxhp / 16); } },
 		num: 82,
 		gen: 1,
 	},
 	icestone: {
 		name: "Ice Stone",
 		itemClass: ['evostones', 'evolution', 'weather'],
-		shortDesc: "1.2x power on holder's Ice type moves. Reduces damage from incoming Water type moves 20%. Immune to Burn. Fire, Grass type holders take 1/16HP per turn. Item's effect is dulled under Sun, or over Sea of Fire, or for 2 turns after being hit by a Fire type move.",
 		fling: { basePower: 30, },
-		onStart(pokemon) {
-			if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-			pokemon.itemState.charge = 0;
-		},
+		...dullStone('Ice Stone', 'the heat', function () { return this.field.isWeather(['sunnyday', 'desolateland']) || !!this.field.getPseudoWeather('seaoffire'); }),
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Ice' && user.itemState && user.itemState.charge === 0) { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Fire' && target.itemState && target.itemState.charge === 0) { return this.chainModify(0.8); } },
-		onUpdate(pokemon) {
-			if (this.field.isWeather(['sunnyday', 'desolateland']) || this.field.getPseudoWeather('seaoffire')) {
-				if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-				if (pokemon.itemState.charge === undefined) {
-					pokemon.itemState.charge = 3;
-					this.add('-message', `${pokemon.name}'s Ice Stone was dulled by the heat!`);
-				}
-			} else if (pokemon.itemState && pokemon.itemState.charge !== undefined && pokemon.itemState.charge > 0) {
-				pokemon.itemState.charge--;
-				if (pokemon.itemState.charge === 0) { this.add('-message', `${pokemon.name}'s Ice Stone returned to normal.`); }
-			}
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Water') return typeMod - 1;
 		},
 		onDamagingHit(damage, target, source, move) {
-			if (move.type === 'Fire') {
-				if (!target.itemState) target.itemState = {id: '', effectOrder: 0};
-				target.itemState.charge = 2;
-				this.add('-message', `${target.name}'s Ice Stone was dulled by the flames!`);
-			}
+			if (move.type === 'Fire') dullStoneByHit(this, target, 'Ice Stone', 'the flames');
 		},
-		onImmunity(type, pokemon) { if ((type === 'frz' || type === 'frostbite') && pokemon.itemState && pokemon.itemState.charge === 0) { return false; } },
+		onImmunity(type, pokemon) { if (type === 'brn' && pokemon.itemState && pokemon.itemState.charge === 0) { return false; } },
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
-		onResidual(pokemon) { if (pokemon.hasType('Fire') || pokemon.hasType('Grass')) { this.damage(pokemon.baseMaxhp / 16); } },
+		onResidualSubOrder: 8,
+		onResidual(pokemon) { if ((pokemon.hasType('Fire') || pokemon.hasType('Grass')) && pokemon.itemState && pokemon.itemState.charge === 0) { this.damage(pokemon.baseMaxhp / 16); } },
 		num: 849,
 		gen: 7,
 	},
 	leafstone: {
 		name: "Leaf Stone",
 		itemClass: ['evostones', 'evolution', 'healing', 'statuscure', 'weather'],
-		shortDesc: "1.2x power on holder's Grass type moves. Reduces damage from incoming Water type moves 20%. Under Sun, heal holder 1/24HP and 1/6 chance to cure status at end of every turn. Item's effect is dulled under Hail or Snow, or for 2 turns after being hit by a Ice type move.",
 		fling: { basePower: 30, },
-		onStart(pokemon) {
-			if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-			pokemon.itemState.charge = 0;
-		},
+		...dullStone('Leaf Stone', 'the cold', function () { return this.field.isWeather(['hail', 'snowscape']); }),
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Grass' && user.itemState && user.itemState.charge === 0) { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Water' && target.itemState && target.itemState.charge === 0) { return this.chainModify(0.8); } },
-		onUpdate(pokemon) {
-			if (this.field.isWeather(['hail', 'snow'])) {
-				if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-				if (pokemon.itemState.charge === undefined) {
-					pokemon.itemState.charge = 3;
-					this.add('-message', `${pokemon.name}'s Leaf Stone was dulled by the cold!`);
-				}
-			} else if (pokemon.itemState && pokemon.itemState.charge !== undefined && pokemon.itemState.charge > 0) {
-				pokemon.itemState.charge--;
-				if (pokemon.itemState.charge === 0) { this.add('-message', `${pokemon.name}'s Leaf Stone returned to normal.`); }
-			}
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Water') return typeMod - 1;
 		},
 		onDamagingHit(damage, target, source, move) {
-			if (move.type === 'Ice') {
-				if (!target.itemState) target.itemState = {id: '', effectOrder: 0};
-				target.itemState.charge = 2;
-				this.add('-message', `${target.name}'s Leaf Stone was dulled by the ice!`);
-			}
+			if (move.type === 'Ice') dullStoneByHit(this, target, 'Leaf Stone', 'the ice');
 		},
 		onResidualOrder: 5,
-		onResidualSubOrder: 4,
+		onResidualSubOrder: 7,
 		onResidual(pokemon) {
 			if (this.field.isWeather(['sunnyday', 'desolateland']) && pokemon.itemState && pokemon.itemState.charge === 0) {
-				this.heal(pokemon.baseMaxhp / 24);
+				this.healOrDefer(pokemon.baseMaxhp / 24);
 				if (pokemon.status && pokemon.status !== 'aura' && this.randomChance(1, 6)) { pokemon.cureStatus(); }
 			}
 		},
@@ -2757,61 +2474,50 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	moonstone: {
 		name: "Moon Stone",
 		itemClass: ['evostones', 'evolution', 'statboost', 'statuscure', 'utility', 'weather'],
-		shortDesc: "Boosts light/lunar/shadow moves 1.2x. Increases damage from incoming Solar, Magic moves 20%. Under Sun, 1.4x damage on holder's Light, Lunar moves; 1.2x damage on Magic moves; 0.8x damage on Shadow moves; 1/2 chance to cure holder's Status at end of turn. Item's effect is dulled under Hail, Rain, Sandstorm, Snow, or for 2 turns after being hit by a Dark type, or Solar move.",
 		fling: { basePower: 30, },
-		onStart(pokemon) {
-			if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-			pokemon.itemState.charge = 0;
-		},
+		...dullStone('Moon Stone', 'the weather', function () { return this.field.isWeather(['hail', 'snowscape', 'raindance', 'primordialsea', 'sandstorm']); }),
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) {
 			if (user.itemState && user.itemState.charge === 0) {
 				if (move.flags['light'] || move.flags['lunar'] || move.flags['shadow']) {
-					if (this.field.isWeather(['sunnyday', 'desolateland'])) {
+					if (this.field.isWeather(['eclipse'])) {
 						if (move.flags['light'] || move.flags['lunar']) { return this.chainModify([5734, 4096]); } 
 						else if (move.flags['shadow']) { return this.chainModify(0.8); }
 					} else { return this.chainModify([4915, 4096]); }
-				} else if (move.flags['magic'] && this.field.isWeather(['sunnyday', 'desolateland'])) {  return this.chainModify([4915, 4096]); }
+				} else if (move.flags['magic'] && this.field.isWeather(['eclipse'])) { return this.chainModify([4915, 4096]); }
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) { if (target.itemState && target.itemState.charge === 0) { if (move.flags['solar'] || move.flags['magic']) { return this.chainModify([4915, 4096]); } } },
-		onUpdate(pokemon) {
-			if (this.field.isWeather(['hail', 'snow', 'raindance', 'primordialsea', 'sandstorm'])) {
-				if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-				if (pokemon.itemState.charge === undefined) {
-					pokemon.itemState.charge = 3;
-					this.add('-message', `${pokemon.name}'s Moon Stone was dulled by the weather!`);
-				}
-			} else if (pokemon.itemState && pokemon.itemState.charge !== undefined && pokemon.itemState.charge > 0) {
-				pokemon.itemState.charge--;
-				if (pokemon.itemState.charge === 0) { this.add('-message', `${pokemon.name}'s Moon Stone returned to normal.`); }
-			}
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type === 'solar') return typeMod + 0.585;
+			if (type === 'magic') return typeMod + 0.585;
 		},
 		onDamagingHit(damage, target, source, move) {
-			if (move.type === 'Dark' || move.flags['solar']) {
-				if (!target.itemState) target.itemState = {id: '', effectOrder: 0};
-				target.itemState.charge = 2;
-				this.add('-message', `${target.name}'s Moon Stone was dulled!`);
-			}
+			if (move.type === 'Dark' || move.flags['solar']) dullStoneByHit(this, target, 'Moon Stone');
 		},
 		onResidualOrder: 5,
-		onResidualSubOrder: 4,
-		onResidual(pokemon) { if (this.field.isWeather(['sunnyday', 'desolateland']) && pokemon.itemState && pokemon.itemState.charge === 0) { if (pokemon.status && pokemon.status !== 'aura' && this.randomChance(1, 2)) { pokemon.cureStatus(); } } },
+		onResidualSubOrder: 8,
+		onResidual(pokemon) { if (this.field.isWeather(['eclipse']) && pokemon.itemState && pokemon.itemState.charge === 0) { if (pokemon.status && pokemon.status !== 'aura' && this.randomChance(1, 2)) { pokemon.cureStatus(); } } },
 		num: 81,
 		gen: 1,
 	},
 	shinystone: {
 		name: "Shiny Stone",
 		itemClass: ['evostones', 'evolution'],
-		shortDesc: "1.2x power on holder's Light, Pulse moves. Reduces damage from incoming Dark type, Shadow moves 20%. and blocks those moves. Holder's Dark type, Shadow moves fail.",
 		fling: { basePower: 80, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.flags['light'] || move.flags['pulse']) { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Dark' || move.flags['shadow']) { return this.chainModify(0.8); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'shadow') return typeMod - 0.585;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Dark') return typeMod - 1;
+		},
 		onBeforeMovePriority: 5,
 		onBeforeMove(pokemon, target, move) {
 			if (move.type === 'Dark' || move.flags['shadow']) {
-				this.add('-fail', pokemon, 'move: ' + move.name);
+				this.add('cant', pokemon, 'item: Shiny Stone', move);
 				this.attrLastMove('[still]');
 				return false;
 			}
@@ -2822,12 +2528,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	sunstone: {
 		name: "Sun Stone",
 		itemClass: ['evostones', 'evolution', 'utility', 'weather'],
-		shortDesc: "1.2x[1.3x under Sun] power on holder's Fire type, Explosive, Light, Solar moves. Increases damage from incoming Water type, Lunar moves 20%[50% under Sun]. Reduces damage from incoming Dark type, Shadow moves 20%[50% under Sun]. Item's effect is dulled under Hail, Rain, Sandstorm Snow, or for 2 turns after being hit by a Dark type or Lunar move.",
 		fling: { basePower: 30, },
-		onStart(pokemon) {
-			if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-			pokemon.itemState.charge = 0;
-		},
+		...dullStone('Sun Stone', 'the weather', function () { return this.field.isWeather(['eclipse', 'hail', 'snowscape', 'raindance', 'primordialsea', 'sandstorm']); }),
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) {
 			if (user.itemState && user.itemState.charge === 0) {
@@ -2838,35 +2540,17 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 				}
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (target.itemState && target.itemState.charge === 0) {
-				if (move.type === 'Water' || move.flags['lunar']) {
-					if (this.field.isWeather(['sunnyday', 'desolateland'])) { return this.chainModify(1.5); }
-					else { return this.chainModify([4915, 4096]); }
-				} else if (move.type === 'Dark' || move.flags['shadow']) {
-					if (this.field.isWeather(['sunnyday', 'desolateland'])) { return this.chainModify(0.5); }
-					else { return this.chainModify(0.8); }
-				}
-			}
-		},
-		onUpdate(pokemon) {
-			if (this.field.isWeather(['hail', 'snow', 'raindance', 'primordialsea', 'sandstorm'])) {
-				if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-				if (pokemon.itemState.charge === undefined) {
-					pokemon.itemState.charge = 3;
-					this.add('-message', `${pokemon.name}'s Sun Stone was dulled by the weather!`);
-				}
-			} else if (pokemon.itemState && pokemon.itemState.charge !== undefined && pokemon.itemState.charge > 0) {
-				pokemon.itemState.charge--;
-				if (pokemon.itemState.charge === 0) { this.add('-message', `${pokemon.name}'s Sun Stone returned to normal.`); }
-			}
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type === 'lunar') return typeMod + 0.585;
+			if (type === 'shadow') return typeMod - 0.585;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Water') return typeMod + 1;
+			if (this.effectivenessAttackType === 'Dark') return typeMod - 1;
 		},
 		onDamagingHit(damage, target, source, move) {
-			if (move.type === 'Dark' || move.flags['lunar']) {
-				if (!target.itemState) target.itemState = {id: '', effectOrder: 0};
-				target.itemState.charge = 2;
-				this.add('-message', `${target.name}'s Sun Stone was dulled!`);
-			}
+			if (move.type === 'Dark' || move.flags['lunar']) dullStoneByHit(this, target, 'Sun Stone');
 		},
 		num: 80,
 		gen: 2,
@@ -2876,70 +2560,43 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['evostones', 'evolution'],
 		shortDesc: "1.2x power on holder's Electric type moves. Immune to Drowsy, Sleep. Flying, Water type holders take 1/12HP per turn. Item's effect dulls for 2 turns if holder's Electric type move targets a Ground type.",
 		fling: { basePower: 30, },
-		onStart(pokemon) {
-			if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-			pokemon.itemState.charge = 0;
-		},
+		...dullStone('Thunder Stone'),
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Electric' && user.itemState && user.itemState.charge === 0) { return this.chainModify([4915, 4096]); } },
 		onImmunity(type, pokemon) { if ((type === 'slp' || type === 'drowsy') && pokemon.itemState && pokemon.itemState.charge === 0) { return false; } },
-		onTryHit(target, source, move) {
-			if (move.type === 'Electric' && target.hasType('Ground') && source.itemState) {
-				source.itemState.charge = 2;
-				this.add('-message', `${source.name}'s Thunder Stone was dulled!`);
-			}
-		},
-		onUpdate(pokemon) {
-			if (pokemon.itemState && pokemon.itemState.charge !== undefined && pokemon.itemState.charge > 0) {
-				pokemon.itemState.charge--;
-				if (pokemon.itemState.charge === 0) { this.add('-message', `${pokemon.name}'s Thunder Stone returned to normal.`); }
-			}
+		onSourceTryHit(target, source, move) {
+			if (move.type === 'Electric' && target.hasType('Ground')) dullStoneByHit(this, source, 'Thunder Stone');
 		},
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
-		onResidual(pokemon) { if ((pokemon.hasType('Water') || pokemon.hasType('Flying')) && !pokemon.hasType('Electric')) { this.damage(pokemon.baseMaxhp / 12); } },
+		onResidualSubOrder: 9,
+		onResidual(pokemon) { if ((pokemon.hasType('Water') || pokemon.hasType('Flying')) && !pokemon.hasType('Electric') && pokemon.itemState && pokemon.itemState.charge === 0) { this.damage(pokemon.baseMaxhp / 12); } },
 		num: 83,
 		gen: 1,
 	},
 	waterstone: {
 		name: "Water Stone",
 		itemClass: ['evostones', 'evolution', 'utility', 'terrain'],
-		shortDesc: "1.2x power on holder's Water type, Pulse, Sweeping moves. Reduces damage from incoming Fire type moves 20%. Immune to Burn. Fire, Poison type holders take 1/12HP per turn. Item's effect is dulled over Electric, Grassy, Toxic terrains, or for 2 turns after being hit by an Electric, Grass, or Poison type move.",
 		fling: { basePower: 30, },
-		onStart(pokemon) {
-			if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-			pokemon.itemState.charge = 0;
-		},
+		...dullStone('Water Stone', 'the terrain', function () { return ['electricterrain', 'grassyterrain', 'toxicterrain'].some(t => this.field.isTerrain(t)); }),
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) {
 			if ((move.type === 'Water' || move.flags['sweep'] || move.flags['pulse']) && user.itemState && user.itemState.charge === 0) {
 				return this.chainModify([4915, 4096]);
 			}
 		},
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Fire' && target.itemState && target.itemState.charge === 0) { return this.chainModify(0.8); } },
-		onUpdate(pokemon) {
-			if (this.field.isTerrain('electricterrain') || this.field.isTerrain('grassyterrain') || this.field.isTerrain('toxicterrain')) {
-				if (!pokemon.itemState) pokemon.itemState = {id: '', effectOrder: 0};
-				if (pokemon.itemState.charge === undefined) {
-					pokemon.itemState.charge = 3;
-					this.add('-message', `${pokemon.name}'s Water Stone was dulled by the terrain!`);
-				}
-			} else if (pokemon.itemState && pokemon.itemState.charge !== undefined && pokemon.itemState.charge > 0) {
-				pokemon.itemState.charge--;
-				if (pokemon.itemState.charge === 0) { this.add('-message', `${pokemon.name}'s Water Stone returned to normal.`); }
-			}
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (!target.itemState || target.itemState.charge !== 0) return;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Fire') return typeMod - 1;
 		},
 		onDamagingHit(damage, target, source, move) {
-			if (move.type === 'Electric' || move.type === 'Grass' || move.type === 'Poison') {
-				if (!target.itemState) target.itemState = {id: '', effectOrder: 0};
-				target.itemState.charge = 2;
-				this.add('-message', `${target.name}'s Water Stone was dulled!`);
-			}
+			if (move.type === 'Electric' || move.type === 'Grass' || move.type === 'Poison') dullStoneByHit(this, target, 'Water Stone');
 		},
 		onImmunity(type, pokemon) { if (type === 'brn' && pokemon.itemState && pokemon.itemState.charge === 0) { return false; } },
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
-		onResidual(pokemon) { if (pokemon.hasType('Fire') || pokemon.hasType('Poison')) { this.damage(pokemon.baseMaxhp / 12); } },
+		onResidualSubOrder: 10,
+		onResidual(pokemon) { if ((pokemon.hasType('Fire') || pokemon.hasType('Poison')) && pokemon.itemState && pokemon.itemState.charge === 0) { this.damage(pokemon.baseMaxhp / 12); } },
 		num: 84,
 		gen: 1,
 	},
@@ -3003,15 +2660,18 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	metalalloy: {
 		name: "Metal Alloy",
 		itemClass: ['evolution', 'typeboost', 'resist'],
-		shortDesc: "1.2x power on holder's Steel type moves. Reduces incoming Fire type damage 20%, increases incoming Electric type damage 20%.",
+		shortDesc: "1.2x power on holder's Steel type moves. Holder resists Fire type moves, but becomes weak to Electric type moves and loses their immunities to Electric type.",
 		num: 2482,
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Steel') { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Fire') { return this.chainModify(0.8); }
-			if (move.type === 'Electric') { return this.chainModify(1.2); }
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Fire') return typeMod - 1;
+			if (move.type === 'Electric') return typeMod + 1;
 		},
+		onNegateImmunity(pokemon, type) { if (type === 'Electric') return true; },
 		gen: 9,
 	},
 	sweetapple: {
@@ -3121,11 +2781,12 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	protector: {
 		name: "Protector",
 		itemClass: ['tradeevo', 'statboost'],
-		shortDesc: "Holder's Defense is 1.2x, weight +100kg. Immune to protection breaking effects Speed reduction varies by weight ratio and type (100%-50% based on species weight; Bug types carry 4x weight, Fighting/Dragon 2x, Flying 0.5x). Evolves Rhydon into Rhyperior when traded.",
+		shortDesc: "Holder's Defense is 1.2x, weight +100kg. Immune to protection breaking effects. Lowers Speed by how much the item adds to the holder's weight (weight x type modifier): 2x = 1x Speed, 1.5x = 0.9x, 1x = 0.8x, 0.75x = 0.7x, 0.5x = 0.5x. Type weight modifiers: Bug 4x, Dragon/Fighting 2x, Flying 0.5x. Evolves Rhydon into Rhyperior when traded.",
 		fling: { basePower: 80, },
+		onProtectionBreak: false,
 		onModifyDefPriority: 1,
 		onModifyDef(def) { return this.chainModify(1.2); },
-		onModifyWeight(weighthg, pokemon) { return weighthg + 10000; }, // Add 100kg (10000 hectograms) to weight
+		onModifyWeight(weighthg, pokemon) { return weighthg + 1000; }, // 100kg in hectograms
 		onModifySpe(spe, pokemon) {
 			const baseWeight = pokemon.species.weightkg;
 			const modifiedWeight = baseWeight + 100;
@@ -3135,12 +2796,11 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			else if (pokemon.hasType('Flying')) typeModifier = 0.5;
 			const effectiveWeight = modifiedWeight * typeModifier;
 			const weightRatio = effectiveWeight / baseWeight;
-			let speedMod = 1;
+			let speedMod = 0.5;
 			if (weightRatio >= 2) speedMod = 1;
-			else if (weightRatio >= 1.5) speedMod = 0.8;
-			else if (weightRatio >= 1) speedMod = 0.7;
-			else if (weightRatio >= 0.75) speedMod = 0.5;
-			else speedMod = 0.3;
+			else if (weightRatio >= 1.5) speedMod = 0.9;
+			else if (weightRatio >= 1) speedMod = 0.8;
+			else if (weightRatio >= 0.75) speedMod = 0.7;
 			return this.chainModify(speedMod);
 		},
 		onTryBoost(boost, target, source, effect) { if (effect && effect.id === 'feint') { return null; } },
@@ -3179,19 +2839,22 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	},
 	reapercloth: {
 		name: "Reaper Cloth",
-		itemClass: ['tradeevo', 'statboost', 'utility'],
-		shortDesc: "Boosts Ghost/aura moves 1.2x, increases incoming aura/magic damage taken 20%. Curses non-Ghosts. Torn if holder is hit by a slicing/claw move. Evolves Dusclops into Dusknoir when traded.",
+		itemClass: ['tradeevo', 'statboost', 'resist', 'utility'],
+		shortDesc: "Boosts Ghost/aura moves 1.2. Holder is weak to Aura and Magic moves. Curses non-Ghosts. Torn if holder is hit by a slicing/claw move. Evolves Dusclops into Dusknoir when traded.",
 		fling: { basePower: 10, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Ghost' || move.flags['aura']) { return this.chainModify(1.2); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags['aura'] || move.flags['magic']) { return this.chainModify(1.2); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'aura' || type === 'magic') return typeMod + 0.585;
+		},
 		onResidualOrder: 28,
-		onResidualSubOrder: 4,
+		onResidualSubOrder: 1,
 		onResidual(pokemon) { if (!pokemon.hasType('Ghost')) { pokemon.addVolatile('curse'); } },
 		onDamagingHit(damage, target, source, move) {
 			if (move.flags['slicing'] || move.flags['claw']) {
 				target.setItem('');
-				this.add('-enditem', target, 'Reaper Cloth', '[from] move: ' + move.name);
+				this.add('-enditem', target, 'Reaper Cloth', '[from] move: ' + move.name, 'silent');
 				this.add('-message', `${target.name}'s Reaper Cloth was torn to shreds!`);
 			}
 		},
@@ -3213,32 +2876,39 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "1.2x power on holder's Fighting type, Punch, Kick, Sweep, Throw moves.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (move && (move.type === 'Fighting' || move.flags['punch'] || move.flags['kick'] || move.flags['sweep'] || move.flags['throw'])) { return this.chainModify([4915, 4096]); }
-		},
+		onBasePower(basePower, user, target, move) { if (move && (move.type === 'Fighting' || move.flags['kick'] || move.flags['punch'] || move.flags['sweep'] || move.flags['throw'])) { return this.chainModify([4915, 4096]); } },
 		num: 241,
 		gen: 2,
 	},
 	blackglasses: {
 		name: "Black Glasses",
-		itemClass: ['typeboost'],
-		shortDesc: "1.2x power on holder's Dark type, Aura moves. Reduces incoming Light damage 20%.",
+		itemClass: ['typeboost', 'resist'],
+		shortDesc: "1.2x power on holder's Dark type, Aura moves. Holder resists Light moves.",
+		isFragile: true,
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move && (move.type === 'Dark' || move.flags['aura'])) { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags['light']) { return this.chainModify(0.8); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'light') return typeMod - 0.585;
+		},
 		num: 240,
 		gen: 2,
 	},
 	charcoal: {
 		name: "Charcoal",
 		itemClass: ['typeboost'],
-		shortDesc: "1.2x power on holder's Fire type moves. Reduces incoming Dark/Ghost damage 20%. Dark, Ghost type holders take 1/16HP per turn.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move && move.type === 'Fire') { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Dark' || move.type === 'Ghost') { return this.chainModify(0.8); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (this.effectivenessAttackType === 'Dark') return typeMod - 1;
+			if (this.effectivenessAttackType === 'Ghost') return typeMod - 1;
+		},
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
+		onResidualSubOrder: 11,
 		onResidual(pokemon) { if (pokemon.hasType('Dark') || pokemon.hasType('Ghost')) { this.damage(pokemon.baseMaxhp / 16); } },
 		num: 249,
 		gen: 2,
@@ -3285,25 +2955,37 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	magnet: {
 		name: "Magnet",
 		itemClass: ['typeboost'],
-		shortDesc: "1.2x power on holder's Electric type moves. The moves of Electric type pokemon, and Electric and Steel Type moves are redirected to the holder",
+		shortDesc: "1.2x damage on Electric Type moves. Electric Types and Steel Type moves are redirected to the holder.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Electric') { return this.chainModify([4915, 4096]); } },
-		onRedirectTarget(target, source, source2, move) { if (move && (move.type === 'Electric' || move.type === 'Steel') && source !== target) { return target; } },
+		onAnyRedirectTarget(target, source, source2, move) {
+			const holder = this.effectState.target;
+			if (source === holder || target === holder || move.flags['pledgecombo'] || !(source.hasType('Electric') || move.type === 'Steel')) return;
+			const redirectTarget = ['randomNormal', 'adjacentFoe'].includes(move.target) ? 'normal' : move.target;
+			if (this.validTarget(holder, source, redirectTarget)) {
+				if (move.smartTarget) move.smartTarget = false;
+				this.add('-activate', holder, 'item: Magnet');
+				return holder;
+			}
+		},
 		num: 242,
 		gen: 2,
 	},
 	metalcoat: {
 		name: "Metal Coat",
-		itemClass: ['typeboost'],
-		shortDesc: "1.2x power on holder's Steel type moves. Reduces incoming Water damage 20%, increases incoming Electric damage 20%.",
+		itemClass: ['typeboost', 'resist'],
+		shortDesc: "1.2x power on holder's Steel type moves.  Holder resists Water type moves, but becomes weak to Electric type moves and loses their immunities to Electric type.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Steel') { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move.type === 'Water') { return this.chainModify(0.8); }
-			if (move.type === 'Electric') { return this.chainModify(1.2); }
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Water') return typeMod - 1;
+			if (move.type === 'Electric') return typeMod + 1;
 		},
+		onNegateImmunity(pokemon, type) { if (type === 'Electric') return true; },
 		num: 233,
 		gen: 2,
 	},
@@ -3315,22 +2997,27 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Grass') { return this.chainModify([4915, 4096]); } },
 		onResidualOrder: 5,
-		onResidualSubOrder: 4,
-		onResidual(pokemon) { this.heal(pokemon.baseMaxhp / 24); },
+		onResidualSubOrder: 9,
+		onResidual(pokemon) { 
+			this.healOrDefer(pokemon.baseMaxhp / 24); 
+			this.add('-item', pokemon, 'Miracle Seed', '[silent]');
+		},
 		num: 239,
 		gen: 2,
 	},
 	mysticwater: {
 		name: "Mystic Water",
+		chargeState: 'charged',
 		itemClass: ['typeboost', 'healing'],
-		shortDesc: "1.2x power on holder's Water type moves. Charges when hit by Water. When charged: grants Aqua Ring and Immunity to the immunity breaking effect of Magic moves.",
+		shortDesc: "1.2x power on holder's Water type and Magic moves. Charges when hit by Water. When charged: grants Aqua Ring and protects from the immunity breaking effect of Magic moves.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (move.type === 'Water') { return this.chainModify([4915, 4096]); } },
+		onBasePower(basePower, user, target, move) { if (move && (move.type === 'Water'|| move.flags['magic'])) { return this.chainModify([4915, 4096]); } },
 		onDamagingHit(damage, target, source, move) {
 			if (move.type === 'Water') {
 				if (!target.itemState) target.itemState = {} as any;
 				target.itemState.charged = true;
+				this.add('-item', target, 'Mystic Water', '[silent]');
 				this.add('-message', `${target.name}'s Mystic Water absorbed the flow! ${target.name}'s Mystic Water is swirling with aqueous energy!`);
 				target.addVolatile('aquaring');
 			}
@@ -3349,12 +3036,16 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 	},
 	nevermeltice: {
 		name: "Never-Melt Ice",
-		itemClass: ['typeboost', 'weather'],
-		shortDesc: "1.2x power on holder's Ice type moves. Reduces incoming Fire damage by 30%. Ice type holders become immune to Sun damage.",
+		itemClass: ['typeboost', 'weather', 'resist'],
+		shortDesc: "1.2x power on holder's Ice type moves. Holder resists Fire type moves. Ice type holders become immune to Sun damage.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Ice') { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Fire') { return this.chainModify(0.7); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Fire') return typeMod - 1;
+		},
 		onImmunity(type: string, pokemon: Pokemon) { if (pokemon.hasType('Ice') && this.field.isWeather('sunnyday')) { return false; } },
 		num: 246,
 		gen: 2,
@@ -3385,36 +3076,44 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		fling: { basePower: 50, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move && (move.type === 'Flying' || move.flags['pierce'])) { return this.chainModify([4915, 4096]); } },
-		// Biting moves consume opponent's berry
-		onAfterHit(target, source, move) {
-			if (move && move.flags['bite'] && target.item) {
-				const itemData = this.dex.items.get(target.item);
-				if (itemData.isBerry) { target.eatItem(); }
+		onSourceHit(target, source, move) {
+			if (!move.flags['bite'] || !source.hp || target === source) return;
+			const item = target.getItem();
+			const berryState = { ...target.itemState };
+			if (item.isBerry && target.takeItem(source)) {
+				this.add('-enditem', target, item.name, '[from] stealeat', '[item] Sharp Beak', `[of] ${source}`);
+				if (this.singleEvent('Eat', item, berryState, source, source, move)) {
+					this.runEvent('EatItem', source, source, move, item);
+					if (item.id === 'leppaberry') { target.staleness = 'external'; }
+				}
+				if (item.onEat) { source.markBerryEaten(item); }
 			}
 		},
 		num: 244,
 		gen: 2,
 	},
-	silkscarf: {
+	silkscarf: { // bind damage implemented in conditions.ts
 		name: "Silk Scarf",
 		itemClass: ['typeboost'],
 		shortDesc: "1.2x power on holder's Normal type moves, and moves without a secondary effect. Holder's Bind moves deal 1/7 damage per turn [instead of 1/8].",
 		fling: { basePower: 10, },
 		onBasePowerPriority: 15,
-		onBasePower(basePower, user, target, move) { if (move.type === 'Normal' || !move.secondary) { return this.chainModify([4915, 4096]); } },
-		onModifyMove(move, pokemon) { if (move.flags['binding']) { move.damage = 1/7; } },
+		onBasePower(basePower, user, target, move) { if (move.type === 'Normal' || move.type === 'Banal' || !move.secondary) { return this.chainModify([4915, 4096]); } },
 		num: 251,
 		gen: 3,
 	},
 	silverpowder: {
 		name: "Silver Powder",
 		itemClass: ['typeboost'],
-		shortDesc: "1.2x power on holder's Bug type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%. Holder's Silver Dust lasts 6 turns instead of 3.",
 		fling: { basePower: 10, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Bug') return this.chainModify([4915, 4096]); },
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags?.light) return this.chainModify(0.8); },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'light') return typeMod - 0.585;
+		},
 		onModifyDamage(damage, source, target, move) { if (target.hasType('Dark') || target.hasType('Fairy') || target.hasType('Ghost')) { return this.chainModify([4915, 4096]); } },
+		onDamagingHit(damage, target, source, move) { if (move.type === 'Water' || move.flags['wind']) { target.useItem(); } },
 		num: 222,
 		gen: 2,
 	},
@@ -3425,31 +3124,31 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		fling: { basePower: 10, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Ground') { return this.chainModify([4915, 4096]); } },
-		onSourceModifyDamage(damage, source, target, move) { if (move.type === 'Water') { return this.chainModify(0.7); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type !== target.getTypes()[0]) return;
+			if (move.type === 'Water') return typeMod - 1;
+		},
+		onDamagingHit(damage, target, source, move) { if (move.type === 'Water' || move.flags['wind']) { target.useItem(); } },
 		num: 237,
 		gen: 2,
 	},
 	spelltag: {
 		name: "Spell Tag",
 		itemClass: ['typeboost', 'utility', 'terrain'],
-		shortDesc: "1.2x power on holder's Ghost type moves. Immune to magic moves. Holder's Magic moves fail. Supresses Magic Bounce, Magic Guard, Magician, and Misty Terrain.  Dragon, Fairy type holders take 1/12HP per turn. Ghost type holders are bound.",
+		shortDesc: "1.2x power on holder's Ghost type moves. Immune to Magic moves; holder's Magic moves fail. Suppresses holder's Magic Bounce, Magic Guard, Magician, and Misty Terrain. Dragon, Fairy type holders take 1/12HP per turn. Ghost type holders are revealed: contact resistance becomes a weakness.",
 		fling: { basePower: 30, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Ghost') { return this.chainModify([4915, 4096]); } },
-		onTryHit(target, source, move) { 
-			if (move.flags['magic']) { this.add('-immune', target); return null; }
-			if (this.field.isTerrain('mistyterrain') && target.isGrounded()) { move.terrain = undefined; }
+		onTryHit(target, source, move) {
+			if (move.flags['magic']) { this.itemImmuneMessage(target, move, 'Spell Tag', { kind: 'flag', label: 'magic' }); return null; }
 		},
-		onBeforeMove(source, target, move) { if (move.flags['magic']) { this.add('-fail', source, 'move: ' + move.name); return false; } },
-		onModifyMove(move, pokemon) {
-			if (move.target === 'normal' || move.target === 'randomNormal' || move.target === 'adjacentFoe' || move.target === 'adjacentAlly') { move.ignoreAbility = true; }
-			if (this.field.isTerrain('mistyterrain')) { move.terrain = undefined; }
-		},
-		onImmunity(type, pokemon) {if (pokemon.hasType('Ghost') && type === 'trapped') {return false;}},
-		onStart(pokemon) { if (pokemon.hasAbility(['magicbounce', 'magicguard', 'magician'])) { pokemon.addVolatile('gastroacid'); } },
-		onFoeTryMove(source, target, move) { if (target.hasItem('spelltag') && source.hasAbility(['magicbounce', 'magicguard', 'magician'])) { source.addVolatile('gastroacid'); } },
+		onBeforeMove(source, target, move) { if (move.flags['magic']) { this.add('cant', source, 'item: Spell Tag', move); return false; } },
+		onModifyMove(move) { if (move.terrain === 'mistyterrain') move.terrain = undefined; },
+		onTryTerrain() { if (this.field.terrain === 'mistyterrain') return false; },
+		onStart(pokemon) { if (pokemon.hasType('Ghost')) pokemon.addVolatile('revealed', null, this.effect); },
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
+		onResidualSubOrder: 12,
 		onResidual(pokemon) { if (pokemon.hasType('Dragon') || pokemon.hasType('Fairy')) { this.damage(pokemon.baseMaxhp / 12); } },
 		num: 247,
 		gen: 2,
@@ -3463,23 +3162,28 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		onBasePower(basePower, user, target, move) {
 			if (move.type === 'Ice' || move.flags['throw']) {
 				let modifier = 1.2;
-				if (this.field.isWeather('snow') && (move.type === 'Ice' || move.flags['throw'])) { modifier = 1.5; }
+				if (this.field.isWeather('snowscape')) { modifier = 1.5; }
 				return this.chainModify(modifier);
 			}
 		},
-		onUpdate(pokemon) { if (this.field.isWeather('sunnyday') || this.field.isWeather('desolateland')) { pokemon.setItem(''); } },
+		onUpdate(pokemon) { if (this.field.isWeather('sunnyday') || this.field.isWeather('desolateland')) { pokemon.useItem(); }  },
 		num: 649,
 		gen: 6,
 	},
 	stardust: {
 		name: "Stardust",
-		itemClass: ['typeboost'],
+		itemClass: ['typeboost', 'resist'],
 		shortDesc: "1.2x power on holder's Fairy type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%. Holder's Magic Dust lasts 6 turns instead of 3.",
 		fling: { basePower: 10, },
 		onBasePowerPriority: 15,
 		onBasePower(basePower, user, target, move) { if (move.type === 'Fairy') return this.chainModify([4915, 4096]); },
-		onSourceModifyDamage(damage, source, target, move) { if (move.flags?.light) return this.chainModify(0.8); },
-		onModifyDamage(damage, source, target, move) { if (target.hasType('Dark') || target.hasType('Fairy') || target.hasType('Ghost')) { return this.chainModify([4915, 4096]); } },
+		onModifyDamage(damage, source, target, move) { if (target.hasType('Dark') || target.hasType('Fairy') || target.hasType('Ghost')) { return this.chainModify([4506, 4096]); } },
+		onEffectiveness(typeMod, target, type, move) {
+			if (!target || !move || move.category === 'Status') return;
+			if (type === 'light') return typeMod - 0.585;
+			if (type === 'lunar' || type === 'magic' || type === 'solar') return typeMod + 0.585;
+		},
+		onDamagingHit(damage, target, source, move) { if (move.type === 'Water' || move.flags['wind']) { target.useItem(); } },
 		num: 12000,
 		gen: 9,
 	},
@@ -4851,7 +4555,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		num: 2642,
 		gen: 9,
 	},
-	greninjite: { // TODO: Figure out if this works on Greninja-Bond
+	greninjite: {
 		name: "Greninjite",
 		itemClass: ['megastone', 'species'],
 		shortDesc: "If held by Greninja, allows it to Mega Evolve X into Mega Greninja.",
@@ -5606,7 +5310,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 			status: 'brn',
 		},
 		onResidualOrder: 28,
-		onResidualSubOrder: 3,
+		onResidualSubOrder: 13,
 		onResidual(pokemon) { pokemon.trySetStatus('brn', pokemon); },
 		num: 273,
 		gen: 4,
@@ -5811,16 +5515,10 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		itemClass: ['fragile', 'berry', 'consumable', 'healing'],
 		shortDesc: "If HP≤1/3(or 2/3 with Gluttony), Heals 1/3HP; confuses if holder is Dark, Fairy, Grass, or Psychic type. Fragile; if broken, Heals 1/4HP. Belch Effect: target heals 1/16HP. 1 time use.",
 		isBerry: true,
-		belch: { effect: function(target) { target.heal(target.maxhp / 16); }, },
+		belch: { effect: function(target) { this.heal(target.maxhp / 16, target); }, },
         isFragile: true,
         onFragileBreak(pokemon) { this.heal(pokemon.maxhp / 4, pokemon); },
-		onUpdate(pokemon) {
-			if (pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) {
-				pokemon.eatItem();
-			}
-		},
+		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 && ((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) || (pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); } },
 		onTryEatItem(item, pokemon) { if (!this.runEvent('TryHeal', pokemon, null, this.effect, pokemon.baseMaxhp / 3)) return false; },
 		onEat(pokemon) {
 			this.heal(pokemon.baseMaxhp / 3);
@@ -5829,23 +5527,16 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		num: 159,
 		gen: 3,
-		isNonstandard: "Past",
 	},
 	iapapaberry: {
 		name: "Iapapa Berry",
 		itemClass: ['fragile', 'berry', 'consumable', 'healing'],
 		shortDesc: "If HP≤1/3(or 2/3 with Gluttony), Heals 1/3HP; confuses if holder is Electric, Fairy, Ghost, or Psychic type. Fragile; if broken, Heals 1/4HP. Belch Effect: target heals 1/16HP. 1 time use.",
 		isBerry: true,
-		belch: { effect: function(target) { target.heal(target.maxhp / 16); }, },
+		belch: { effect: function(target) { this.heal(target.maxhp / 16, target); }, },
         isFragile: true,
         onFragileBreak(pokemon) { this.heal(pokemon.maxhp / 4, pokemon); },
-		onUpdate(pokemon) {
-			if (pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) {
-				pokemon.eatItem();
-			}
-		},
+		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 3 || (pokemon.hp <= pokemon.maxhp * 2 / 3 && ((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) || (pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); } },
 		onTryEatItem(item, pokemon) { if (!this.runEvent('TryHeal', pokemon, null, this.effect, pokemon.baseMaxhp / 3)) return false; },
 		onEat(pokemon) {
 			this.heal(pokemon.baseMaxhp / 3);
@@ -5854,7 +5545,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		},
 		num: 163,
 		gen: 3,
-		isNonstandard: "Past",
 	},
 	magoberry: {
 		name: "Mago Berry",
@@ -5862,7 +5552,7 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		shortDesc: "If HP≤1/4(or 1/2 with Gluttony), Heals 1/3HP; Confuses if holder has a -Speed nature.",
 		isBerry: true,
 		belch: { basePower: 35 },
-		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 4 || (pokemon.hp <= pokemon.maxhp / 2 && ((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) || (pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); } },
+		onUpdate(pokemon) { if (pokemon.hp <= pokemon.maxhp / 4 || (pokemon.hp <= pokemon.maxhp / 2 && ((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) || (pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) { pokemon.eatItem(); } },
 		onTryEatItem(item, pokemon) { if (!this.runEvent('TryHeal', pokemon, null, this.effect, pokemon.baseMaxhp / 3)) return false; },
 		onEat(pokemon) {
 			this.heal(pokemon.baseMaxhp / 3);
@@ -5880,8 +5570,8 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		belch: { },
 		onUpdate(pokemon) {
 			if (pokemon.hp <= pokemon.maxhp / 4 || (pokemon.hp <= pokemon.maxhp / 2 &&
-				((pokemon.ability1 === 'gluttony' && pokemon.abilityState1.gluttony) ||
-				(pokemon.ability2 === 'gluttony' && pokemon.abilityState2.gluttony)))) {
+				((pokemon.hasAbility('gluttony') && pokemon.abilityState1.gluttony) ||
+				(pokemon.hasAbility('gluttony') && pokemon.abilityState2.gluttony)))) {
 				pokemon.eatItem();
 			}
 		},
@@ -5907,7 +5597,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		name: "Berry",
 		itemClass: ['berry'],
 		isBerry: true,
-		onResidualOrder: 10,
 		onResidual(pokemon) { if (pokemon.hp <= pokemon.maxhp / 2) { pokemon.eatItem(); } },
 		onTryEatItem(item, pokemon) { if (!this.runEvent('TryHeal', pokemon, null, this.effect, 10)) return false; },
 		onEat(pokemon) { this.heal(10); },
@@ -5939,7 +5628,6 @@ export const Items: import('../sim/dex-items').ItemDataTable = {
 		name: "Gold Berry",
 		itemClass: ['berry'],
 		isBerry: true,
-		onResidualOrder: 10,
 		onResidual(pokemon) { if (pokemon.hp <= pokemon.maxhp / 2) {  pokemon.eatItem(); } },
 		onTryEatItem(item, pokemon) { if (!this.runEvent('TryHeal', pokemon, null, this.effect, 30)) return false; },
 		onEat(pokemon) { this.heal(30); },

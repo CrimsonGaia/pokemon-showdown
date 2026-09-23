@@ -2,6 +2,29 @@
  * Global
  *********************************************************/
 
+:root {
+	--ts-gender-m: rgba(0, 150, 255, 0.3);
+	--ts-gender-f: rgba(255, 100, 150, 0.3);
+	--ts-gender-n: rgba(128, 128, 128, 0.3);
+	--ts-ability-gold: rgba(218, 165, 32, 0.4);
+	--ts-ability-set1: rgba(0, 255, 0, 0.3);
+	--ts-ability-set2: rgba(0, 100, 255, 0.3);
+	--ts-ability-set1-card: rgba(0, 255, 0, 0.25);
+	--ts-ability-set2-card: rgba(0, 100, 255, 0.25);
+	--ts-ability-inactive-card: rgba(128, 128, 128, 0.12);
+}
+.dark {
+	--ts-gender-m: rgba(30, 160, 255, 0.55);
+	--ts-gender-f: rgba(255, 110, 160, 0.55);
+	--ts-gender-n: rgba(160, 160, 160, 0.35);
+	--ts-ability-gold: rgba(230, 180, 40, 0.6);
+	--ts-ability-set1: rgba(60, 220, 60, 0.5);
+	--ts-ability-set2: rgba(60, 140, 255, 0.5);
+	--ts-ability-set1-card: rgba(60, 220, 60, 0.4);
+	--ts-ability-set2-card: rgba(60, 140, 255, 0.4);
+	--ts-ability-inactive-card: rgba(160, 160, 160, 0.18);
+}
+
 html, body {
 	margin: 0;
 	padding: 0;
@@ -359,6 +382,8 @@ summary:hover .expandbutton,
 	display: block;
 	top: 56px;
 	left: 0;
+	/* Kills double-tap-to-zoom room-wide, not just on a/button/summary (see battle-log.css). */
+	touch-action: manipulation;
 	right: 0;
 	bottom: 0;
 	min-width: 860px;
@@ -2346,7 +2371,8 @@ p.or:after {
 	display: inline-block;
 	white-space: nowrap;
 	width: 350px;
-	height: 49px;
+	min-height: 49px;
+	height: auto;
 	padding: 1px 6px 1px 6px;
 	font-size: 8pt;
 	vertical-align: middle;
@@ -2361,6 +2387,7 @@ p.or:after {
 .teamlist .team small {
 	display: block;
 	padding: 0;
+	white-space: normal;
 }
 .teamlist .team .team-icons-container {
 	text-align: center;
@@ -2386,6 +2413,8 @@ p.or:after {
 .teamlist .team.pc-box {
 	min-height: 139px;
 	height: auto;
+	white-space: normal;
+	overflow: visible;
 }
 .teamedit {
 	position: absolute;
@@ -3121,10 +3150,43 @@ p.or:after {
 	margin: 2px;
 	padding: 2px;
 }
+.avatarlist, .musiclist {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	max-height: 420px;
+	overflow-y: auto;
+	overflow-x: hidden;
+}
 .avatarlist button {
-	width: 80px;
-	height: 80px;
-	background: transparent url(https://play.pokemonshowdown.com/sprites/trainers-sheet.png) no-repeat scroll 0px 0px;
+	float: none;
+	width: 100px;
+	height: auto;
+	min-height: 92px;
+	background: transparent;
+	text-align: center;
+	border: 1px solid transparent;
+}
+.avatarlist button img {
+	display: block;
+	margin: 0 auto;
+}
+.avatarlist button .avatarname {
+	display: block;
+	margin-top: 3px;
+	font-size: 8pt;
+	line-height: 1.2;
+	color: #222222;
+	font-weight: 600;
+	word-break: break-word;
+	white-space: normal;
+}
+.avatarlist button.cur {
+	border-color: #999999;
+}
+.avatarlist button:hover {
+	border: 1px solid #8899AA;
+	background-color: #F1F4F9;
 }
 .bglist button span {
 	display: block;
@@ -4092,6 +4154,17 @@ p.or:after {
 	border-color: #5b9dd9;
 }
 
+.dark .utilichart.item-grid-view > li.result.item-grid-card > a,
+.dark .utilichart.item-grid-view .item-grid-card > a {
+	border-color: #52585f;
+	background: rgba(40, 44, 48, 0.9);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.dark .utilichart.item-grid-view > li.result.item-grid-card > a:hover,
+.dark .utilichart.item-grid-view .item-grid-card > a:hover {
+	border-color: #9099a3;
+}
+
 .utilichart.item-grid-view .item-grid-card > a,
 .utilichart.item-grid-view .item-grid-card .item-grid-main,
 .utilichart.item-grid-view .item-grid-card .item-grid-desc,
@@ -4285,6 +4358,17 @@ p.or:after {
 	border-color: #5b9dd9;
 }
 
+.dark .utilichart.move-grid-view > li.result.move-grid-card > a,
+.dark .utilichart.move-grid-view .move-grid-card > a {
+	border-color: #52585f;
+	background: rgba(40, 44, 48, 0.9);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.dark .utilichart.move-grid-view > li.result.move-grid-card > a:hover,
+.dark .utilichart.move-grid-view .move-grid-card > a:hover {
+	border-color: #9099a3;
+}
+
 .utilichart.move-grid-view .move-grid-card > a,
 .utilichart.move-grid-view .move-grid-card .move-grid-main,
 .utilichart.move-grid-view .move-grid-card .move-grid-desc {
@@ -4296,11 +4380,37 @@ p.or:after {
 .utilichart.move-grid-view .move-grid-card.move-grid-illegal > a {
 	background: rgba(210, 210, 210, 0.5);
 }
+.dark .utilichart.move-grid-view .move-grid-card.move-grid-illegal > a {
+	background: rgba(70, 55, 55, 0.75);
+}
 /* Half the shared .utilichart > li.result > h3 padding (4px/4px), scoped to the move grid only so
    item/Pokemon grid header spacing is untouched. */
 .utilichart.move-grid-view > li.result > h3 {
 	padding-top: 2px;
 	padding-bottom: 2px;
+}
+.utilichart .result.rare-learners-card {
+	position: relative;
+}
+.utilichart .rare-learners {
+	display: block;
+	width: fit-content;
+	max-width: calc(100% - 16px);
+	margin: 0 6px 1px;
+	box-sizing: border-box;
+	padding: 0 6px;
+	white-space: normal;
+	font: 9px/12px Verdana, sans-serif;
+	color: #333333;
+	background: #CBD6E1;
+	border: 1px solid #999999;
+	border-radius: 5px;
+	box-shadow: inset 1px 1px 0 rgba(255,255,255,.6);
+}
+.dark .utilichart .rare-learners {
+	color: #DDDDDD;
+	background: #5A6570;
+	box-shadow: none;
 }
 .move-grid-illegal-tag {
 	position: absolute;

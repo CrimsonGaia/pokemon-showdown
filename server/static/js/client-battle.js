@@ -238,6 +238,8 @@
 					this.battle.stepQueue.push(logLine);
 					continue;
 				}
+				// New game starting - don't let battleEnded stay stuck true from the last game.
+				if (logLine.substr(0, 9) === '|gamenum|') { this.battleEnded = false; }
 				if (
 					logLine.substr(0, 6) === '|chat|' ||
 					logLine.substr(0, 3) === '|c|' ||
@@ -319,25 +321,50 @@
 				return;
 			}
 			if (this.battle.ended) {
-				var replayDownloadButton = '<span style="float:right;"><a href="//' + Config.routes.replays + '/download" class="button replayDownloadButton"><i class="fa fa-download"></i> Download replay</a><br /><br /><button class="button" name="saveReplay"><i class="fa fa-upload"></i> Upload and share replay</button></span>';
-				// battle has ended
+				var isTestBattle = this.dualSeat;
+				var canInstantReplay = !this.battle.bestOfWait;
+				var instantReplayButtonHTML = canInstantReplay ?
+					'<button class="button" name="instantReplay"><i class="fa fa-undo"></i> Instant replay</button>' :
+					'<button class="button disabled" disabled title="Available once the set is over"><i class="fa fa-undo"></i> Instant replay</button>';
+				var replayButtonsHTML = '<span style="float:right;text-align:right;display:flex;flex-direction:column;gap:2px">' +
+					instantReplayButtonHTML +
+					'<button class="button" name="saveReplay"><i class="fa fa-upload"></i> Upload and share replay</button>' +
+					'<a href="//' + Config.routes.replays + '/download" class="button replayDownloadButton"><i class="fa fa-download"></i> Download replay</a>' +
+					'</span>';
 					if (this.side) { // was a player
 					this.closeNotification('choice');
 					var runbackButtons = '';
-					if (this.mySeat) {
-						var curTestBestOf = this.testBattleBestOf || Storage.prefs('testBattleBestOf') || 1;
-						var nextTestBestOf = curTestBestOf === 1 ? 3 : (curTestBestOf === 3 ? 5 : null);
-						if (nextTestBestOf) {
-							runbackButtons = ' <button class="button" name="runback" value="' + nextTestBestOf + '"><strong>Runback</strong><br /><small>(best-of-' + nextTestBestOf + ')</small></button>';
-						}
-					} else if (this.battle && this.battle.bestOf) {
+					if (this.battle && this.battle.bestOf) {
 						var nextBestOf = this.battle.bestOf === 1 ? 3 : (this.battle.bestOf === 3 ? 5 : null);
-						if (nextBestOf) {
+						if (nextBestOf && isTestBattle && this.requestrunbackConfirm) {
+							runbackButtons = ' <button class="button notifying" name="requestrunback" value="' + nextBestOf + '"><strong>Click again to confirm</strong><br /><small>(runback to best-of-' + nextBestOf + ')</small></button>';
+						} else if (nextBestOf) {
 							runbackButtons = ' <button class="button" name="requestrunback" value="' + nextBestOf + '"><strong>Runback</strong><br /><small>(best-of-' + nextBestOf + ')</small></button>';
+						} else {
+							this.requestrunbackConfirm = false;
 						}
+					} else {
+						this.requestrunbackConfirm = false;
 					}
-					this.$controls.html('<div class="controls"><p>' + replayDownloadButton + '<button class="button" name="instantReplay"><i class="fa fa-undo"></i><br />Instant replay</button></p><p><button class="button" name="closeAndMainMenu"><strong>Main menu</strong><br /><small>(closes this battle)</small></button> <button class="button" name="closeAndRematch"><strong>Rematch</strong><br /><small>(closes this battle)</small></button>' + runbackButtons + '</p></div>');
-				} else { this.$controls.html('<div class="controls"><p>' + replayDownloadButton + '<button class="button" name="instantReplay"><i class="fa fa-undo"></i><br />Instant replay</button></p>' + switchViewpointButton + '</div>'); }
+					// A self-challenge makes no sense in Test Battle - no Rematch/Add Friend there.
+					var opponentButtons = isTestBattle ? '' :
+						' <button class="button" name="closeAndRematch"><strong>Rematch</strong><br /><small>(closes this battle)</small></button>' +
+						' <button class="button" name="addFriend"><strong>Add Friend</strong></button>';
+					var setEndButtons = this.battle.bestOfWait ? '' : runbackButtons + opponentButtons;
+					var firstButtonHTML;
+					if (!this.battle.bestOfWait) {
+						this.forfeitMatchConfirm = false;
+						firstButtonHTML = '<button class="button" name="closeAndMainMenu"><strong>Main menu</strong><br /><small>(closes this battle)</small></button>';
+					} else if (this.forfeitMatchConfirm) {
+						firstButtonHTML = '<button class="button notifying" name="forfeitMatch"><strong>Click again to confirm</strong><br /><small>(forfeits the match)</small></button>';
+					} else {
+						firstButtonHTML = '<button class="button" name="forfeitMatch"><strong>Forfeit Match</strong><br /><small>(lose this set)</small></button>';
+					}
+					this.$controls.html(
+						'<div class="controls"><p>' + this.getVictoryTextHTML() + this.getReadyUpHTML() + replayButtonsHTML + '</p>' +
+						'<p>' + firstButtonHTML + setEndButtons + '</p></div>'
+					);
+				} else { this.$controls.html('<div class="controls"><p>' + replayButtonsHTML + '</p>' + switchViewpointButton + '</div>'); }
 			} else if (this.side) {
 				// player
 				this.controlsShown = true;
@@ -486,6 +513,66 @@
 			}
 			return '<button name="openTimer" class="button timerbutton' + timerTicking + '"><i class="fa fa-hourglass-start"></i> ' + time + '</button>';
 		},
+		getVictoryTextHTML: function () {
+			if (!this.side || this.battle.winnerName === undefined) return '';
+			if (!this.battle.winnerName) return '<strong style="font-size:15px;color:#888888">Tie!</strong> ';
+			var won;
+			if (this.dualSeat && this.battle.lastGameWinnerSeat) {
+				// Same-name self-play seats can't be told apart by name - the server resolves this directly.
+				won = this.mySeat === this.battle.lastGameWinnerSeat;
+			} else {
+				var mySide = this.battle.mySide;
+				won = mySide && mySide.name === this.battle.winnerName;
+			}
+			return won ?
+				'<strong style="font-size:15px;color:#33AA00">Victory!</strong> ' :
+				'<strong style="font-size:15px;color:#FF4400">Defeat!</strong> ';
+		},
+		bestOfWaitInterval: 0,
+		// Ready-up/pause button + ticking countdown between games of a Best-of set. Mirrors getTimerHTML's self-perpetuating setInterval pattern.
+		getReadyUpHTML: function (nextTick) {
+			var wait = this.battle.bestOfWait;
+			if (!nextTick) {
+				if (this.bestOfWaitInterval) { clearInterval(this.bestOfWaitInterval); this.bestOfWaitInterval = 0; }
+				if (wait && !wait.paused) {
+					var self = this;
+					this.bestOfWaitInterval = setInterval(function () {
+						var $box = self.$('.readyupbox');
+						if ($box.length) { $box.replaceWith(self.getReadyUpHTML(true)); }
+						else { clearInterval(self.bestOfWaitInterval); self.bestOfWaitInterval = 0; }
+					}, 1000);
+				}
+			}
+			if (!wait) return '';
+			var mySlot = this.dualSeat ? this.mySeat : this.side;
+			var seatSuffix = this.dualSeat ? ' :' + this.mySeat : '';
+			var myReady = mySlot === 'p2' ? wait.p2ready : wait.p1ready;
+			var html = '<span class="readyupbox" style="display:inline-block">';
+			if (myReady) {
+				html += ' <button class="button disabled" disabled><i class="fa fa-check"></i> Ready!</button> &ndash; waiting for opponent&hellip;';
+			} else {
+				var secondsLeft = wait.paused ? Math.ceil((wait.remainingMs || 0) / 1000) : Math.max(0, Math.ceil(((wait.endTime || 0) - Date.now()) / 1000));
+				var readyCmd = '/msgroom ' + wait.setRoomId + ',/confirmready' + seatSuffix;
+				html += ' <button class="button notifying" name="send" value="' + readyCmd + '"><i class="fa fa-check"></i> Ready up for game ' + wait.gameNum + '!</button>';
+				html += ' <small>(' + (wait.paused ? 'paused' : secondsLeft + 's') + ')</small>';
+			}
+			if (wait.pauseRequestedBy) {
+				if (mySlot === wait.pauseRequestedBy) {
+					html += ' <button class="button disabled" disabled><i class="fa fa-pause"></i> Pause requested&hellip;</button>';
+				} else {
+					var acceptCmd = '/msgroom ' + wait.setRoomId + ',/acceptpause' + seatSuffix;
+					html += ' <button class="button notifying" name="send" value="' + acceptCmd + '"><i class="fa fa-pause"></i> Accept pause</button>';
+				}
+			} else if (wait.paused) {
+				var resumeCmd = '/msgroom ' + wait.setRoomId + ',/resumepause' + seatSuffix;
+				html += ' <button class="button" name="send" value="' + resumeCmd + '"><i class="fa fa-play"></i> Resume</button>';
+			} else {
+				var pauseCmd = '/msgroom ' + wait.setRoomId + ',/requestpause' + seatSuffix;
+				html += ' <button class="button" name="send" value="' + pauseCmd + '"><i class="fa fa-pause"></i> Request a pause</button>';
+			}
+			html += '</span>';
+			return html;
+		},
 		//region Tera Charge
 		getMyTeraChargeState: function () {
 			// SOURCE OF TRUTH: private request JSON from server
@@ -540,12 +627,7 @@
 		},
 		//region Mega Charge
 		getMyMegaChargeState: function () { // attaches side.megaCharge/megaChargeMax onto every outgoing move request)
-			if (this.request && this.request.side && this.request.side.megaCharge != null) {
-				return {
-					cur: Number(this.request.side.megaCharge) || 0,
-					max: Number(this.request.side.megaChargeMax) || 100
-				};
-			}
+			if (this.request && this.request.side && this.request.side.megaCharge != null) { return { cur: Number(this.request.side.megaCharge) || 0, max: Number(this.request.side.megaChargeMax) || 100 }; }
 			return null;
 		},
 		getMegaChargeHTML: function () {
@@ -1138,13 +1220,14 @@
 				if (move.id === 'Struggle' || move.id === 'Recharge') pp = '&ndash;';
 				if (move.id === 'Recharge') move.type = '&ndash;';
 				if (name.substr(0, 12) === 'Hidden Power') name = 'Hidden Power';
-				var moveType = this.tooltips.getMoveType(move, typeValueTracker)[0];
+				var moveTypeResult = this.tooltips.getMoveType(move, typeValueTracker);
+				var moveType = moveTypeResult[0];
+				var moveType2 = moveTypeResult[2];
 				var teraPreviewTypeName = '';
 				if (teraArmedForThisSlot && move.id === 'terablast' && canTerastallize) {
 					var teraPreviewType = this.battle.dex.types.get(canTerastallize);
 					if (teraPreviewType.exists) { moveType = teraPreviewType.name; teraPreviewTypeName = teraPreviewType.name; }
 				}
-				var moveType2 = move.type2 || null;
 				// 4th slot (gmax move) is unused at this call site - left empty so the 5th (preview
 				// Tera type, read by showMoveTooltip) lines up with the tooltip's positional parsing.
 				var tooltipArgs = 'move|' + move.name + '|' + pos + '|' + '' + '|' + teraPreviewTypeName;
@@ -1650,8 +1733,44 @@
 			this.close();
 			app.focusRoom('');
 		},
-		runback: function (value) { app.send('/runback ' + value); this.testBattleBestOf = Number(value); },
-		requestrunback: function (value) { app.send('/requestrunback ' + value); },
+		requestrunbackConfirm: false,
+		requestrunback: function (value) {
+			var seatSuffix = this.dualSeat ? ' :' + this.mySeat : '';
+			if (!this.dualSeat) { this.send('/requestrunback ' + value + seatSuffix); return; }
+			// Test Battle has no real second party the server can verify agreement from - a second click here is what guards against an accidental runback instead.
+			if (this.requestrunbackConfirmTimeout) { clearTimeout(this.requestrunbackConfirmTimeout); this.requestrunbackConfirmTimeout = 0; }
+			if (!this.requestrunbackConfirm) {
+				this.requestrunbackConfirm = true;
+				this.updateControls();
+				var self = this;
+				this.requestrunbackConfirmTimeout = setTimeout(function () {
+					self.requestrunbackConfirm = false;
+					self.updateControls();
+				}, 5000);
+				return;
+			}
+			this.requestrunbackConfirm = false;
+			this.send('/requestrunback ' + value + seatSuffix);
+		},
+		forfeitMatchConfirm: false,
+		// Always takes 2 clicks, like the normal forfeit confirmation popup - the first arms it, the second sends.
+		forfeitMatch: function () {
+			var wait = this.battle.bestOfWait;
+			if (!wait) return;
+			if (this.forfeitMatchConfirmTimeout) { clearTimeout(this.forfeitMatchConfirmTimeout); this.forfeitMatchConfirmTimeout = 0; }
+			if (!this.forfeitMatchConfirm) {
+				this.forfeitMatchConfirm = true;
+				this.updateControls();
+				var self = this;
+				this.forfeitMatchConfirmTimeout = setTimeout(function () {
+					self.forfeitMatchConfirm = false;
+					self.updateControls();
+				}, 5000);
+				return;
+			}
+			this.forfeitMatchConfirm = false;
+			this.send('/msgroom ' + wait.setRoomId + ',/forfeit');
+		},
 		closeAndRematch: function () {
 			app.once('response:fullformat', function (data) {
 				app.rooms[''].requestNotifications();
@@ -1662,6 +1781,7 @@
 			}, this);
 			app.send('/cmd fullformat ' + this.id);
 		},
+		addFriend: function () { this.send('/friend add ' + toID(this.battle.farSide.name)); },
 		//region Choice Buttons
 		chooseGuard: function (e) {
 			if (e) { e.preventDefault(); e.stopPropagation(); }
@@ -1868,7 +1988,8 @@
 			this.updateControlsForPlayer();
 		},
 		undoChoice: function (pos) {
-			this.send('/undo');
+			var seatSuffix = this.dualSeat ? ':' + this.mySeat : '';
+			this.send('/undo' + seatSuffix);
 			this.notifyRequest();
 			this.clearChoice();
 		},

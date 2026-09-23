@@ -7,6 +7,7 @@
 import { State } from './state';
 import { type EffectState } from './pokemon';
 import { toID } from './dex';
+const ROOM_TYPES = ['wonderroom', 'trickroom', 'magicroom', 'escaperoom', 'rageroom', 'inverseroom'];
 export class Field {
 	readonly battle: Battle;
 	readonly id: ID;
@@ -55,7 +56,7 @@ export class Field {
 			this.weatherState.source = source;
 			this.weatherState.sourceSlot = source.getSlot();
 		}
-		if (status.duration) { this.weatherState.duration = status.duration; }
+		if (status.duration !== undefined) { this.weatherState.duration = status.duration; }
 		if (status.durationCallback) {
 			if (!source) throw new Error(`setting weather without a source`);
 			this.weatherState.duration = status.durationCallback.call(this.battle, source, source, sourceEffect);
@@ -91,10 +92,10 @@ export class Field {
 	suppressingWeather() {
 		for (const side of this.battle.sides) {
 			for (const pokemon of side.active) {
-				if (pokemon && !pokemon.fainted && !pokemon.ignoringAbility()) {
+				if (pokemon && !pokemon.fainted) {
 					// Check both abilities for weather suppression
-					if ((pokemon.getAbility(1).suppressWeather && !pokemon.abilityState1.ending) ||
-						(pokemon.getAbility(2).suppressWeather && !pokemon.abilityState2.ending)) {
+					if ((pokemon.getAbility(1).suppressWeather && !pokemon.abilityState1.ending && !pokemon.ignoringAbility(pokemon.getAbility(1))) ||
+						(pokemon.getAbility(2).suppressWeather && !pokemon.abilityState2.ending && !pokemon.ignoringAbility(pokemon.getAbility(2)))) {
 						return true;
 					}
 				}
@@ -156,36 +157,27 @@ export class Field {
 		status: string | Condition,
 		source: Pokemon | 'debug' | null = null,
 		sourceEffect: Effect | null = null
-	): boolean {
+	): boolean | null {
 		if (!source && this.battle.event?.target) source = this.battle.event.target;
 		if (source === 'debug') source = this.battle.sides[0].active[0];
 		status = this.battle.dex.conditions.get(status);
-		if (status.id !== 'wonderroom') {
-			for (const side of this.battle.sides) {
-				for (const pokemon of side.active) {
-					if (pokemon && !pokemon.fainted && pokemon.hasAbility('surgingmigraine')) {
-						if (this.pseudoWeather['wonderroom']) {
-							// Surging Migraine prevents other rooms from being set
-							this.battle.add('-fail');
-							this.battle.add('-message', `${pokemon.name}'s Surging Migraine keeps Wonder Room active!`);
-							return false;
-						}
-					}
-				}
-			}
+		if (source) {
+			const result = this.battle.runEvent('SetRoom', source, source, status);
+			// null (not false): the blocking handler already printed its own message,
+			// so the generic didAnything-false "-fail" in runMoveEffects should stay silent.
+			if (!result) return null;
 		}
-		const roomTypes = ['wonderroom', 'trickroom', 'magicroom', 'escaperoom', 'rageroom'];
 		// Clear other room effects
-		for (const room of roomTypes) { if (room !== status.id && this.pseudoWeather[room]) { this.removePseudoWeather(room); } }
+		for (const room of ROOM_TYPES) { if (room !== status.id && this.pseudoWeather[room]) { this.removePseudoWeather(room); } }
 		return this.addPseudoWeather(status, source, sourceEffect);
 	}
+	getActiveRoom() {
+		return ROOM_TYPES.find(room => this.pseudoWeather[room]) || '';
+	}
 	clearRoom() {
-		if (!this.room) return false;
-		const prevRoom = this.getRoom();
-		this.battle.singleEvent('FieldEnd', prevRoom, this.pseudoWeather[prevRoom.id], this);
-		this.battle.clearEffectState(this.pseudoWeather[prevRoom.id]);
-		this.battle.eachEvent('PseudoWeatherChange');
-		return true;
+		const activeRoom = this.getActiveRoom();
+		if (!activeRoom) return false;
+		return this.removePseudoWeather(activeRoom);
 	}
 	effectiveRoom(target?: Pokemon | Side | Battle) {
 		if (this.battle.event && !target) target = this.battle.event.target;

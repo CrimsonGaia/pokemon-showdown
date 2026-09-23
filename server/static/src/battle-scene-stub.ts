@@ -36,6 +36,10 @@ export class BattleSceneStub {
 	reset(): void { }
 	resetBgm(): void { }
 	updateBgm(): void { }
+	resetBgmForNewGame(): void { }
+	setWaitingMusic(active: boolean): void { }
+	necrozmaUltraBurstCheck(pokemon: Pokemon): void { }
+	necrozmaUltraFaintCheck(pokemon: Pokemon): void { }
 	resultAnim(pokemon: Pokemon, result: string, type: "bad" | "good" | "neutral" | "par" | "psn" | "frz" | "slp" | "brn" | "fear"): void { }
 	typeAnim(pokemon: Pokemon, types: string): void { }
 	resume(): void { }

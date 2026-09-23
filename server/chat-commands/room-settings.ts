@@ -1091,7 +1091,7 @@ export const commands: Chat.ChatCommands = {
 	unlistroom: 'privateroom',
 	privateroom(target, room, user, connection, cmd) {
 		room = this.requireRoom();
-		const battle = room.battle || room.bestOf;
+		const battle = room.battle;
 		if (battle) {
 			this.checkCan('editprivacy', null, room);
 			if (battle.forcedSettings.privacy) {
@@ -1160,7 +1160,7 @@ export const commands: Chat.ChatCommands = {
 			room.setPrivate(false);
 		} else {
 			const settingName = (setting === true ? 'secret' : setting);
-			if (room.subRooms && !room.bestOf) {
+			if (room.subRooms) {
 				if (settingName === 'secret') throw new Chat.ErrorMessage("Secret rooms cannot have subrooms.");
 				for (const subRoom of room.subRooms.values()) {
 					if (!subRoom.settings.isPrivate) {

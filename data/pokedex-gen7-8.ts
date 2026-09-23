@@ -769,7 +769,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		types: ["Water", "Bug"],
 		baseStats: { hp: 38, atk: 40, def: 52, spa: 40, spd: 72, spe: 27 },
 		abilities: { // ABILITY SET 1
-            0: "Damp",
+            0: "Water Absorb",
             1: "Water Bubble",
         },
 		guardAction: ["leap"],
@@ -786,7 +786,7 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		types: ["Water", "Bug"],
 		baseStats: { hp: 68, atk: 70, def: 92, spa: 50, spd: 132, spe: 42 },
 		abilities: { // ABILITY SET 1
-            0: "Damp",
+            0: "Water Absorb",
             1: "Water Bubble",
         },
 		guardAction: ["leap"],
@@ -2361,10 +2361,10 @@ export const Pokedex: import('../sim/dex-species').SpeciesDataTable = {
 		baseStats: { hp: 70, atk: 115, def: 118, spa: 50, spd: 77, spe: 50 },
 		abilities: { // ABILITY SET 1
             0: "Battle Armor",
-            1: "Steeley Spirit",
+            1: "Steely Spirit",
                     // ABILITY SET 2
             H: "Tough Claws",
-            S: "Steeley Spirit",
+            S: "Steely Spirit",
         },
 		guardAction: ["guard"],
 		heightm: 0.8,

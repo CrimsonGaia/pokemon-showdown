@@ -39,16 +39,23 @@ return{dx:Math.sin(rad)*distance,dy:-Math.cos(rad)*distance};
 }
 
 
+
+
+
+function arcRotation(){
+var base=Math.random()<0.5?0:180;
+var sign=Math.random()<0.5?-1:1;
+var tilt=18+(Math.random()+Math.random())*31;
+return base+sign*tilt;
+}
+
+
 function dustBandPos(i,count,power){
 var t0=Math.pow(i/count,power)*95;
 var t1=Math.pow((i+1)/count,power)*95;
 return t0+dustRand(0,Math.max(1,t1-t0));
 }
-function buildDustWisps(
-count,cls,sizeMin,sizeMax,
-distMin,distMax,durMin,durMax)
-
-{var leftPower=arguments.length>8&&arguments[8]!==undefined?arguments[8]:1;
+function buildDustWisps(count,cls,sizeMin,sizeMax,distMin,distMax,durMin,durMax){var leftPower=arguments.length>8&&arguments[8]!==undefined?arguments[8]:1;
 var html='';
 for(var i=0;i<count;i++){
 var size=dustRand(sizeMin,sizeMax);
@@ -56,6 +63,43 @@ var _dustDriftOffset=dustDriftOffset(dustRand(distMin,distMax)),dx=_dustDriftOff
 var left=dustBandPos(i,count,leftPower);
 html+="<span class=\"dustwisp "+cls+"\" style=\"left:"+left.toFixed(1)+"%;top:"+dustRand(8,72).toFixed(1)+"%;"+("width:"+
 size.toFixed(1)+"px;height:"+size.toFixed(1)+"px;background-image:url("+Dex.fxPrefix+"wisp.png);")+("--dx:"+
+dx.toFixed(1)+"px;--dy:"+dy.toFixed(1)+"px;")+("animation-duration:"+
+dustRand(durMin,durMax).toFixed(2)+"s;animation-delay:"+dustRand(0,3).toFixed(2)+"s;\"></span>");
+}
+return html;
+}
+
+function buildEdgeWisps(count,cls,sizeMin,sizeMax,distMin,distMax,durMin,durMax){
+var html='';
+for(var i=0;i<count;i++){
+var perim=(i+Math.random()*0.6)/count*4;
+var left=void 0,top=void 0,nx=void 0,ny=void 0;
+if(perim<1){left=perim*96+2;top=2;nx=0;ny=-1;}else
+if(perim<2){left=98;top=(perim-1)*96+2;nx=1;ny=0;}else
+if(perim<3){left=98-(perim-2)*96;top=98;nx=0;ny=1;}else
+{left=2;top=98-(perim-3)*96;nx=-1;ny=0;}
+var size=dustRand(sizeMin,sizeMax);
+var dist=dustRand(distMin,distMax);
+var jitter=dustRand(-0.4,0.4)*dist;
+var dx=nx*dist+(nx===0?jitter:0);
+var dy=ny*dist+(ny===0?jitter:0);
+html+="<span class=\"dustwisp "+cls+"\" style=\"left:"+left.toFixed(1)+"%;top:"+top.toFixed(1)+"%;"+("width:"+
+size.toFixed(1)+"px;height:"+size.toFixed(1)+"px;background-image:url("+Dex.fxPrefix+"wisp.png);")+("--dx:"+
+dx.toFixed(1)+"px;--dy:"+dy.toFixed(1)+"px;")+("animation-duration:"+
+dustRand(durMin,durMax).toFixed(2)+"s;animation-delay:"+dustRand(0,3).toFixed(2)+"s;\"></span>");
+}
+return html;
+}
+
+function buildAuraGlow(count,sizeMin,sizeMax,distMin,distMax,durMin,durMax){
+var html='';
+for(var i=0;i<count;i++){
+var size=dustRand(sizeMin,sizeMax);
+var _dustDriftOffset2=dustDriftOffset(dustRand(distMin,distMax)),dx=_dustDriftOffset2.dx,dy=_dustDriftOffset2.dy;
+var left=dustBandPos(i,count,1);
+var top=dustRand(-15,85);
+html+="<span class=\"aureglow\" style=\"left:"+left.toFixed(1)+"%;top:"+top.toFixed(1)+"%;"+("width:"+
+size.toFixed(1)+"px;height:"+size.toFixed(1)+"px;")+("--dx:"+
 dx.toFixed(1)+"px;--dy:"+dy.toFixed(1)+"px;")+("animation-duration:"+
 dustRand(durMin,durMax).toFixed(2)+"s;animation-delay:"+dustRand(0,3).toFixed(2)+"s;\"></span>");
 }
@@ -71,7 +115,123 @@ size.toFixed(1)+"px;height:"+size.toFixed(1)+"px;")+("animation-duration:"+
 dustRand(1.6,2.4).toFixed(2)+"s;animation-delay:"+dustRand(0,3).toFixed(2)+"s;\"></span>");
 }
 return html;
-}var
+}
+
+
+
+function midpointDisplace(x1,y1,x2,y2,iterations,jitter){
+var points=[{x:x1,y:y1},{x:x2,y:y2}];
+for(var iter=0;iter<iterations;iter++){
+var amount=jitter*Math.pow(0.55,iter);
+var next=[points[0]];
+for(var i=0;i<points.length-1;i++){
+var a=points[i];
+var b=points[i+1];
+var dx=b.x-a.x;
+var dy=b.y-a.y;
+var len=Math.hypot(dx,dy)||1;
+var offset=(Math.random()*2-1)*amount;
+next.push({x:(a.x+b.x)/2-dy/len*offset,y:(a.y+b.y)/2+dx/len*offset});
+next.push(b);
+}
+points=next;
+}
+return points;
+}
+function boltPathData(points){
+var d="M"+points[0].x.toFixed(2)+","+points[0].y.toFixed(2);
+var length=0;
+for(var i=1;i<points.length;i++){
+d+=" L"+points[i].x.toFixed(2)+","+points[i].y.toFixed(2);
+length+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
+}
+return{d:d,length:length};
+}
+
+
+
+
+
+
+function buildOverdriveArcs(count){
+var html='';
+for(var i=0;i<count;i++){
+var size=dustRand(14,24);
+var deg=arcRotation();
+var left=dustBandPos(i,count,1);
+var duration=dustRand(1.75,3.25);
+var delay=dustRand(0,4);
+
+
+var spanFrac=dustRand(0.75,3);
+var y1=dustRand(0,16*(1-spanFrac));
+var y2=y1+16*spanFrac;
+var points=midpointDisplace(5+dustRand(-1,1),y1,5+dustRand(-1.5,1.5),y2,2,dustRand(2.6,3.8)*spanFrac);
+var bolt=boltPathData(points);
+var fork='';
+if(Math.random()<0.35){
+var from=points[1+Math.floor(Math.random()*(points.length-2))];
+var angle=Math.random()*Math.PI*2;
+var forkLen=dustRand(3,6);
+var forkPoints=midpointDisplace(
+from.x,from.y,from.x+Math.cos(angle)*forkLen,from.y+Math.sin(angle)*forkLen*0.6,2,1.3
+);
+var forkPath=boltPathData(forkPoints);
+fork="<path class=\"overdrive-arc-fork\" d=\""+forkPath.d+"\" style=\"--len:"+forkPath.length.toFixed(1)+";"+("animation-duration:"+
+duration.toFixed(2)+"s;animation-delay:"+(delay+duration*0.03).toFixed(2)+"s;\" />");
+}
+html+="<svg class=\"overdrive-arc\" viewBox=\"0 0 10 16\" style=\"left:"+left.toFixed(1)+"%;top:"+dustRand(10,80).toFixed(1)+"%;"+("width:"+
+size.toFixed(1)+"px;height:"+(size*1.6).toFixed(1)+"px;--rot:"+deg.toFixed(1)+"deg;\">")+("<path class=\"overdrive-arc-bolt\" d=\""+
+bolt.d+"\" style=\"--len:"+bolt.length.toFixed(1)+";")+("animation-duration:"+
+duration.toFixed(2)+"s;animation-delay:"+delay.toFixed(2)+"s;\" />"+fork+"</svg>");
+}
+return html;
+}
+function buildMagnetRiseParticles(count,riseMin,riseMax){
+var centerLeft=50,centerTop=84,radiusX=40,radiusY=15;
+var streaks='';
+var sparks='';
+for(var i=0;i<count;i++){
+var angle=i/count*2*Math.PI+dustRand(-0.25,0.25);
+var jitter=dustRand(0.85,1.05);
+var left=centerLeft+Math.cos(angle)*radiusX*jitter;
+var top=centerTop+Math.sin(angle)*radiusY*jitter;
+var rise=dustRand(riseMin,riseMax);
+var height=dustRand(10,16);
+var duration=dustRand(0.7,1.1);
+var delay=dustRand(0,1.5);
+streaks+="<span class=\"magnetrise-streak\" style=\"left:"+left.toFixed(1)+"%;top:"+top.toFixed(1)+"%;height:"+height.toFixed(1)+"px;"+("--rise:"+
+rise.toFixed(1)+"px;animation-duration:"+duration.toFixed(2)+"s;animation-delay:"+delay.toFixed(2)+"s;\"></span>");
+sparks+="<span class=\"magnetrise-spark\" style=\"left:"+left.toFixed(1)+"%;top:"+top.toFixed(1)+"%;"+("animation-duration:"+
+duration.toFixed(2)+"s;animation-delay:"+delay.toFixed(2)+"s;\"></span>");
+}
+return streaks+sparks;
+}
+
+
+
+var BattleBGMTracks=[
+{id:'dpp-trainer',name:'DPP Trainer',url:'audio/dpp-trainer.mp3',loopstart:13440,loopend:96959},
+{id:'dpp-barry',name:'DPP Barry',url:'audio/dpp-barry.mp3',loopstart:13888,loopend:66352},
+{id:'hgss-johto-trainer',name:'HGSS Johto Trainer',url:'audio/hgss-johto-trainer.mp3',loopstart:23731,loopend:125086},
+{id:'hgss-kanto-trainer',name:'HGSS Kanto Trainer',url:'audio/hgss-kanto-trainer.mp3',loopstart:13003,loopend:94656},
+{id:'bw-trainer',name:'BW Trainer',url:'audio/bw-trainer.mp3',loopstart:14629,loopend:110109},
+{id:'bw-rival',name:'BW Rival',url:'audio/bw-rival.mp3',loopstart:19180,loopend:57373},
+{id:'bw-subway-trainer',name:'BW Subway Trainer',url:'audio/bw-subway-trainer.mp3',loopstart:15503,loopend:110984},
+{id:'bw2-kanto-gym-leader',name:'BW2 Kanto Gym Leader',url:'audio/bw2-kanto-gym-leader.mp3',loopstart:14626,loopend:58986},
+{id:'bw2-rival',name:'BW2 Rival',url:'audio/bw2-rival.mp3',loopstart:7152,loopend:68708},
+{id:'xy-trainer',name:'XY Trainer',url:'audio/xy-trainer.mp3',loopstart:7802,loopend:82469},
+{id:'xy-rival',name:'XY Rival',url:'audio/xy-rival.mp3',loopstart:7802,loopend:58634},
+{id:'oras-trainer',name:'ORAS Trainer',url:'audio/oras-trainer.mp3',loopstart:13579,loopend:91548},
+{id:'oras-rival',name:'ORAS Rival',url:'audio/oras-rival.mp3',loopstart:14303,loopend:69149},
+{id:'sm-trainer',name:'SM Trainer',url:'audio/sm-trainer.mp3',loopstart:8323,loopend:89230},
+{id:'sm-hau',name:'SM Hau',url:'audio/sm-hau.mp3',loopstart:11389,loopend:62158}];
+
+
+var NECROZMA_ULTRA_BGM_NUM=20;
+
+var WAITING_BGM_NUM=21;var
+
 BattleScene=function(){
 
 
@@ -127,7 +287,20 @@ BattleScene=function(){
 
 
 
-function BattleScene(battle,$frame,$logFrame){var _this=this;this.battle=void 0;this.animating=true;this.acceleration=1;this.gen=7;this.mod='';this.activeCount=1;this.numericId=0;this.$frame=void 0;this.$battle=null;this.$options=null;this.log=void 0;this.$terrain=null;this.$weather=null;this.$psychicWisps=null;this.$mistyWisps=null;this.$bgEffect=null;this.$bg=null;this.$sprite=null;this.$sprites=[null,null];this.$spritesFront=[null,null];this.$stat=null;this.$fx=null;this.$leftbar=null;this.$rightbar=null;this.$battleteambar=null;this.$turn=null;this.$messagebar=null;this.$delay=null;this.$hiddenMessage=null;this.$tooltips=null;this.tooltips=void 0;this.sideConditions=[{},{}];this.preloadDone=0;this.preloadNeeded=0;this.bgm=null;this.backdropImage='';this.bgmNum=0;this.preloadCache={};this.messagebarOpen=false;this.customControls=false;this.interruptionCount=1;this.curWeather='';this.curTerrain='';this.curTerrainBoosted=false;this.teamBarRefreshScheduled=false;this.teamBarPoolOrder={p1:null,p2:null};this.timeOffset=0;this.pokemonTimeOffset=0;this.minDelay=0;this.activeAnimations=$();
+
+
+
+
+
+
+
+
+
+
+
+
+
+function BattleScene(battle,$frame,$logFrame){var _this=this;this.battle=void 0;this.animating=true;this.acceleration=1;this.gen=7;this.mod='';this.activeCount=1;this.numericId=0;this.$frame=void 0;this.$battle=null;this.$options=null;this.log=void 0;this.$terrain=null;this.$weather=null;this.$psychicWisps=null;this.$mistyWisps=null;this.$overdriveFilter=null;this.$shadowShieldFilter=null;this.$overdriveFx=null;this.$overdriveHaze=null;this.$bgEffect=null;this.$bg=null;this.$sprite=null;this.$sprites=[null,null];this.$spritesFront=[null,null];this.$stat=null;this.$fx=null;this.$leftbar=null;this.$rightbar=null;this.$battleteambar=null;this.$turn=null;this.$messagebar=null;this.$delay=null;this.$hiddenMessage=null;this.$tooltips=null;this.tooltips=void 0;this.sideConditions=[{},{}];this.preloadDone=0;this.preloadNeeded=0;this.bgm=null;this.backdropImage='';this.bgmNum=0;this.preNecrozmaBgmNum=null;this.ultraNecrozmaActive=new Set();this.preWaitBgmNum=null;this.waitingBgmTrack=null;this.lastRolledBgmNum=null;this.preloadCache={};this.messagebarOpen=false;this.customControls=false;this.interruptionCount=1;this.curWeather='';this.curTerrain='';this.curTerrainBoosted=false;this.teamBarRefreshScheduled=false;this.teamBarPoolOrder={p1:null,p2:null};this.timeOffset=0;this.pokemonTimeOffset=0;this.minDelay=0;this.activeAnimations=$();
 this.battle=battle;
 $frame.addClass('battle');
 this.$frame=$frame;
@@ -195,6 +368,31 @@ this.$psychicWisps=$('<div class="psychicwisps">'+'<i class="wisp"></i>'.repeat(
 
 
 this.$mistyWisps=$('<div class="mistywisps">'+'<i class="cloud"></i>'.repeat(32)+'</div>');
+
+this.$overdriveFilter=$(
+'<svg style="position:absolute;width:0;height:0" aria-hidden="true">'+
+
+'<filter id="overdrive-air-distortion" x="-20%" y="-20%" width="140%" height="140%">'+
+'<feTurbulence type="fractalNoise" baseFrequency="0.007 0.026" numOctaves="2" seed="11" result="overdrive-air-noise">'+
+'<animate attributeName="baseFrequency" dur="6s" values="0.006 0.022;0.010 0.030;0.006 0.022" repeatCount="indefinite" />'+
+'</feTurbulence>'+
+'<feDisplacementMap in="SourceGraphic" in2="overdrive-air-noise" scale="7.72" xChannelSelector="R" yChannelSelector="G" />'+
+'</filter>'+
+'</svg>'
+);
+
+this.$shadowShieldFilter=$(
+'<svg style="position:absolute;width:0;height:0" aria-hidden="true">'+
+'<filter id="shadowshield-distortion" x="-15%" y="-15%" width="130%" height="130%">'+
+'<feTurbulence type="fractalNoise" baseFrequency="0.06 0.09" numOctaves="2" seed="7" result="shadowshield-noise">'+
+'<animate attributeName="baseFrequency" dur="2.4s" values="0.05 0.08;0.08 0.11;0.05 0.08" repeatCount="indefinite" />'+
+'</feTurbulence>'+
+'<feDisplacementMap in="SourceGraphic" in2="shadowshield-noise" scale="4.8" xChannelSelector="R" yChannelSelector="G" />'+
+'</filter>'+
+'</svg>'
+);
+this.$overdriveFx=$('<div class="overdrivefx"></div>');
+this.$overdriveHaze=$('<div class="overdrivehaze"></div>');
 this.$bgEffect=$('<div></div>');
 this.$sprite=$('<div></div>');
 this.$sprites=[$('<div></div>'),$('<div></div>')];
@@ -215,13 +413,19 @@ this.$hiddenMessage=$('<div class="message" style="position:absolute;display:blo
 this.$tooltips=$('<div class="tooltips"></div>');
 this.$battle.append(this.$bg);
 this.$battle.append(this.$terrain);
-this.$battle.append(this.$weather);
 this.$battle.append(this.$psychicWisps);
 this.$battle.append(this.$mistyWisps);
+this.$battle.append(this.$overdriveFilter);
+this.$battle.append(this.$shadowShieldFilter);
 this.$battle.append(this.$bgEffect);
 this.$battle.append(this.$sprite);
+
+this.$battle.append(this.$overdriveHaze);
+
+this.$battle.append(this.$weather);
 this.$battle.append(this.$stat);
 this.$battle.append(this.$fx);
+this.$battle.append(this.$overdriveFx);
 this.$battle.append(this.$leftbar);
 this.$battle.append(this.$rightbar);
 this.$battle.append(this.$turn);
@@ -405,7 +609,6 @@ this.activeAnimations=this.activeAnimations.add(this.$delay);
 if(!this.activeAnimations.length)return undefined;
 return this.activeAnimations.promise();
 };_proto.
-
 preemptCatchup=function preemptCatchup(){this.log.preemptCatchup();};_proto.
 message=function message(_message){var _this3=this;
 if(!this.messagebarOpen){
@@ -477,12 +680,6 @@ BattleMoveAnims[moveid].residualAnim(this,[pokemon.sprite]);
 };_proto.
 runPrepareAnim=function runPrepareAnim(moveid,attacker,defender){
 if(!this.animating||this.acceleration>=3)return;
-
-
-
-
-
-
 var moveAnim=BattleMoveAnims[moveid];
 if(!moveAnim||!moveAnim.prepareAnim)return;
 moveAnim.prepareAnim(this,[attacker.sprite,defender.sprite]);
@@ -553,8 +750,6 @@ var opacityStyle=revealed?'':'opacity:0.35;';
 var currentItem=(_side$pokemon$_i=side.pokemon[_i5])==null?void 0:_side$pokemon$_i.item;
 var heldItemKnown=!!currentItem&&currentItem!=='(exists)';
 
-
-
 var knownItem=heldItemKnown?currentItem:(_side$pokemon$_i2=side.pokemon[_i5])==null?void 0:_side$pokemon$_i2.prevItem;
 var itemIconHTML='';
 if(knownItem){
@@ -590,9 +785,7 @@ var rowSize=rowSizes[rowIndex%rowSizes.length];
 var row=icons.slice(i,i+rowSize);
 var offset=rowIndex%2===1?rowOffset:0;
 html+="<div class=\"battleteambar-poolrow\" style=\"display:flex;gap:"+hGap+"px;margin-left:"+offset+"px;"+(rowIndex>0?"margin-top:-"+rowOverlap+"px;":'')+"\">";for(var _i7=0;_i7<
-row.length;_i7++){var _ref=row[_i7];var j=_ref.j;var item=_ref.item;
-html+="<span class=\"itemicon battleteambar-poolicon has-tooltip\" data-tooltip=\"itemcard|"+item+"\" data-teambar-pool=\""+key+"-"+j+"\" style=\""+Dex.getItemIcon(item,itemSize/96)+";width:"+itemSize+"px;height:"+itemSize+"px;\"></span>";
-}
+row.length;_i7++){var _ref=row[_i7];var j=_ref.j;var item=_ref.item;html+="<span class=\"itemicon battleteambar-poolicon has-tooltip\" data-tooltip=\"itemcard|"+item+"\" data-teambar-pool=\""+key+"-"+j+"\" style=\""+Dex.getItemIcon(item,itemSize/96)+";width:"+itemSize+"px;height:"+itemSize+"px;\"></span>";}
 html+='</div>';
 i+=rowSize;
 rowIndex++;
@@ -601,6 +794,77 @@ rowIndex++;
 html+='</div>';
 return html;
 };_proto.
+updateTeamBar=function updateTeamBar(){var _this4=this;
+var p1Side=this.battle.nearSide;
+var p2Side=this.battle.farSide;
+var sidesWithKeys=[[p1Side,'p1'],[p2Side,'p2']];
+var newlyAttributedKeys=[];
+var flyItems=new Map();for(var _i9=0;_i9<
+sidesWithKeys.length;_i9++){var _ref2=sidesWithKeys[_i9];var side=_ref2[0];var key=_ref2[1];
+var pooled=side.teamsheetItems;
+if(!(pooled!=null&&pooled.length))continue;
+for(var i=0;i<side.pokemon.length;i++){var _side$pokemon$i3,_side$pokemon$i4,_side$pokemon$i5,_side$pokemon$i6;
+var revealed=((_side$pokemon$i3=side.pokemon[i])==null?void 0:_side$pokemon$i3.searchid)||((_side$pokemon$i4=side.pokemon[i])==null?void 0:_side$pokemon$i4.fainted);
+
+
+
+
+
+
+var currentlyKnown=((_side$pokemon$i5=side.pokemon[i])==null?void 0:_side$pokemon$i5.item)||((_side$pokemon$i6=side.pokemon[i])==null?void 0:_side$pokemon$i6.prevItem);
+if(currentlyKnown&&pooled[i]){
+pooled[i]=null;
+if(revealed){var _side$pokemon$i7;
+newlyAttributedKeys.push(key+"-"+i);
+if((_side$pokemon$i7=side.pokemon[i])!=null&&_side$pokemon$i7.flyItem){flyItems.set(key+"-"+i,side.pokemon[i].flyItem);side.pokemon[i].flyItem='';}
+}
+}
+}
+}
+var preRects=new Map();for(var _i11=0;_i11<
+newlyAttributedKeys.length;_i11++){var slotKey=newlyAttributedKeys[_i11];
+var el=this.$battleteambar.find("[data-teambar-pool=\""+slotKey+"\"]")[0];
+if(el)preRects.set(slotKey,el.getBoundingClientRect());
+}
+var p1HTML=this.getTeamBarHTML(p1Side,true);
+var p2HTML=this.getTeamBarHTML(p2Side,false);
+var p1PoolHTML=this.getTeamBarPoolHTML(p1Side,true);
+var p2PoolHTML=this.getTeamBarPoolHTML(p2Side,false);
+this.$battleteambar.html(
+"<div class=\"battleteambar-p1\">"+p1HTML+"</div>"+("<div class=\"battleteambar-pools\" style=\"display:flex;flex-direction:row;gap: 80px;\">"+
+p1PoolHTML+p2PoolHTML+"</div>")+("<div class=\"battleteambar-p2\">"+
+p2HTML+"</div>")+
+this.getGameCenterHTML()
+);
+preRects.forEach(function(fromRect,slotKey){
+var $target=_this4.$battleteambar.find("[data-teambar-item=\""+slotKey+"\"]");
+if(!$target.length)return;
+var toRect=$target[0].getBoundingClientRect();
+var $clone=$target.clone().css({
+position:'fixed',margin:0,zIndex:999,pointerEvents:'none',transition:'none',
+left:fromRect.left,top:fromRect.top,width:fromRect.width,height:fromRect.height,backgroundSize:'100% 100%'
+}).appendTo('body');
+var flyItem=flyItems.get(slotKey);
+if(flyItem)$clone.css('background-image',"url("+Dex.resourcePrefix+"sprites/itemicons/"+encodeURIComponent(Dex.items.get(flyItem).name)+".png)");
+requestAnimationFrame(function(){$clone.css({transition:'left 0.4s ease, top 0.4s ease, width 0.4s ease, height 0.4s ease',left:toRect.left,top:toRect.top,width:toRect.width,height:toRect.height});});
+setTimeout(function(){return $clone.remove();},450);
+});
+};_proto.
+getStablePoolOrder=function getStablePoolOrder(key,pooled){
+var liveIndices=new Set(pooled.map(function(v,j){return v?j:-1;}).filter(function(j){return j>=0;}));
+var order=this.teamBarPoolOrder[key];
+if(!order){
+order=Array.from(liveIndices);
+for(var _k=order.length-1;_k>0;_k--){
+var swapIdx=Math.floor(Math.random()*(_k+1));var _ref3=
+[order[swapIdx],order[_k]];order[_k]=_ref3[0];order[swapIdx]=_ref3[1];
+}
+}else
+{order=order.filter(function(j){return liveIndices.has(j);});}
+this.teamBarPoolOrder[key]=order;
+return order;
+};_proto.
+
 getSidebarHTML=function getSidebarHTML(side,posStr){var _this$battle$tier,_this$battle$tier2;
 var noShow=this.battle.hardcoreMode&&this.battle.gen<7;
 var isISLFormat=((_this$battle$tier=this.battle.tier)==null?void 0:_this$battle$tier.toLowerCase().includes('indigostarstorm'))||((_this$battle$tier2=this.battle.tier)==null?void 0:_this$battle$tier2.toLowerCase().includes('isl'));
@@ -614,24 +878,24 @@ if(!side.isFar){_pokemonToShow=side.sidebarPokemon||[];}else
 }
 for(var i=0;i<_sidebarCount;i++){_sidebarIcons.push(_pokemonToShow[i]||null);}
 var _pokemonhtml='<div class="teamicons">';
-for(var _i8=0;_i8<_sidebarIcons.length;_i8++){
-var poke=_sidebarIcons[_i8];
+for(var _i12=0;_i12<_sidebarIcons.length;_i12++){
+var poke=_sidebarIcons[_i12];
 if(!poke){_pokemonhtml+="<span class=\"picon\" style=\""+Dex.getPokemonIcon('pokeball')+"\" title=\"Not revealed\" aria-label=\"Not revealed\"></span>";}else
 {
 var fainted=poke.fainted?' fainted':'';
 var status=!poke.fainted&&poke.status?' status':'';
 var details=this.getDetailsText(poke);
-_pokemonhtml+="<span class=\"picon has-tooltip"+fainted+status+"\" data-tooltip=\"pokemon|"+side.n+"|"+_i8+"\" style=\""+Dex.getPokemonIcon(poke,!side.isFar)+"\" aria-label=\""+details+"\"></span>";
+_pokemonhtml+="<span class=\"picon has-tooltip"+fainted+status+"\" data-tooltip=\"pokemon|"+side.n+"|"+_i12+"\" style=\""+Dex.getPokemonIcon(poke,!side.isFar)+"\" aria-label=\""+details+"\"></span>";
 }
-if(_i8%3===2&&_i8!==_sidebarIcons.length-1){_pokemonhtml+="</div><div class=\"teamicons\">";}
+if(_i12%3===2&&_i12!==_sidebarIcons.length-1){_pokemonhtml+="</div><div class=\"teamicons\">";}
 }
 _pokemonhtml+="</div>";
 var _ratinghtml=side.rating?" title=\"Rating: "+BattleLog.escapeHTML(side.rating)+"\"":"";
 var _faded=side.name?"":" style=\"opacity: 0.4\"";
 var _badgehtml='';
 if(side.badges.length){
-_badgehtml='<span class="badges">';for(var _i10=0,_side$badges$slice2=
-side.badges.slice(0,3);_i10<_side$badges$slice2.length;_i10++){var badgeData=_side$badges$slice2[_i10];
+_badgehtml='<span class="badges">';for(var _i14=0,_side$badges$slice2=
+side.badges.slice(0,3);_i14<_side$badges$slice2.length;_i14++){var badgeData=_side$badges$slice2[_i14];
 var _badgeData$split=badgeData.split('|'),type=_badgeData$split[0],format=_badgeData$split[1],_details=_badgeData$split[2];
 var _details$split=_details.split('-'),threshold=_details$split[0];
 var hover="User is Top "+threshold+" on the "+format+" Ladder";
@@ -641,11 +905,7 @@ _badgehtml+="<img src=\""+Dex.resourcePrefix+"/sprites/misc/"+formatType+"_"+typ
 }
 _badgehtml+='</span>';
 }
-return(
-"<div class=\"trainer trainer-"+posStr+"\""+_faded+"><strong>"+BattleLog.escapeHTML(side.name)+"</strong>"+("<div class=\"trainersprite\""+
-_ratinghtml+" style=\"background-image:url("+Dex.resolveAvatar(side.avatar)+")\">")+("</div>"+
-_badgehtml+_pokemonhtml+"</div>"));
-
+return"<div class=\"trainer trainer-"+posStr+"\""+_faded+"><strong>"+BattleLog.escapeHTML(side.name)+"</strong>"+("<div class=\"trainersprite\""+_ratinghtml+" style=\"background-image:url("+Dex.resolveAvatar(side.avatar)+")\">")+("</div>"+_badgehtml+_pokemonhtml+"</div>");
 }
 var sidebarCount=side.totalPokemon;
 var pokemonToShow=side.pokemon;
@@ -655,22 +915,22 @@ var speciesTable=[];
 var zoroarkRevealed=false;
 var hasIllusion=false;
 if(speciesOverage){
-for(var _i11=0;_i11<pokemonToShow.length;_i11++){
-var species=pokemonToShow[_i11].getBaseSpecies().baseSpecies;
-if(speciesOverage&&speciesTable.includes(species)){for(var _i13=0;_i13<
-sidebarIcons.length;_i13++){var _side$pokemon$sidebar;var sidebarIcon=sidebarIcons[_i13];if(sidebarIcon[1]!==null&&((_side$pokemon$sidebar=side.pokemon[sidebarIcon[1]])==null?void 0:_side$pokemon$sidebar.getBaseSpecies().baseSpecies)===species){sidebarIcon[0]='pokemon-illusion';}}
+for(var _i15=0;_i15<pokemonToShow.length;_i15++){
+var species=pokemonToShow[_i15].getBaseSpecies().baseSpecies;
+if(speciesOverage&&speciesTable.includes(species)){for(var _i17=0;_i17<
+sidebarIcons.length;_i17++){var _side$pokemon$sidebar;var sidebarIcon=sidebarIcons[_i17];if(sidebarIcon[1]!==null&&((_side$pokemon$sidebar=side.pokemon[sidebarIcon[1]])==null?void 0:_side$pokemon$sidebar.getBaseSpecies().baseSpecies)===species){sidebarIcon[0]='pokemon-illusion';}}
 hasIllusion=true;
 speciesOverage--;
 }else{
-var actualIndex=side.pokemon.indexOf(pokemonToShow[_i11]);
+var actualIndex=side.pokemon.indexOf(pokemonToShow[_i15]);
 sidebarIcons.push(['pokemon',actualIndex]);
 speciesTable.push(species);
 if(['Zoroark','Zorua'].includes(species))zoroarkRevealed=true;
 }
 }
 }else{
-for(var _i14=0;_i14<pokemonToShow.length;_i14++){
-var _actualIndex=side.pokemon.indexOf(pokemonToShow[_i14]);
+for(var _i18=0;_i18<pokemonToShow.length;_i18++){
+var _actualIndex=side.pokemon.indexOf(pokemonToShow[_i18]);
 sidebarIcons.push(['pokemon',_actualIndex]);
 }
 }
@@ -678,8 +938,8 @@ if(!zoroarkRevealed&&hasIllusion&&sidebarIcons.length<sidebarCount){sidebarIcons
 while(sidebarIcons.length<sidebarCount){sidebarIcons.push(['unrevealed',null]);}
 while(sidebarIcons.length<6){sidebarIcons.push(['empty',null]);}
 var pokemonhtml='';
-for(var _i15=0;_i15<sidebarIcons.length;_i15++){
-var _sidebarIcons$_i=sidebarIcons[_i15],iconType=_sidebarIcons$_i[0],pokeIndex=_sidebarIcons$_i[1];
+for(var _i19=0;_i19<sidebarIcons.length;_i19++){
+var _sidebarIcons$_i=sidebarIcons[_i19],iconType=_sidebarIcons$_i[0],pokeIndex=_sidebarIcons$_i[1];
 var _poke=pokeIndex!==null?side.pokemon[pokeIndex]:null;
 var tooltipCode=" class=\"picon has-tooltip\" data-tooltip=\"pokemon|"+side.n+"|"+pokeIndex+(iconType==='pokemon-illusion'?'|illusion':'')+"\"";
 if(iconType==='empty'){pokemonhtml+="<span class=\"picon\" style=\""+Dex.getPokemonIcon('pokeball-none')+"\"></span>";}else
@@ -695,15 +955,15 @@ if(!_poke){pokemonhtml+="<span class=\"picon\" style=\""+Dex.getPokemonIcon('pok
 var _details2=this.getDetailsText(_poke);
 pokemonhtml+="<span"+tooltipCode+" style=\""+Dex.getPokemonIcon(_poke,!side.isFar)+"\" aria-label=\""+_details2+"\"></span>";
 }
-if(_i15%3===2&&_i15!==sidebarIcons.length-1){pokemonhtml+="</div><div class=\"teamicons\">";}
+if(_i19%3===2&&_i19!==sidebarIcons.length-1){pokemonhtml+="</div><div class=\"teamicons\">";}
 }
 pokemonhtml='<div class="teamicons">'+pokemonhtml+'</div>';
 var ratinghtml=side.rating?" title=\"Rating: "+BattleLog.escapeHTML(side.rating)+"\"":"";
 var faded=side.name?"":" style=\"opacity: 0.4\"";
 var badgehtml='';
 if(side.badges.length){
-badgehtml='<span class="badges">';for(var _i17=0,_side$badges$slice4=
-side.badges.slice(0,3);_i17<_side$badges$slice4.length;_i17++){var _badgeData=_side$badges$slice4[_i17];
+badgehtml='<span class="badges">';for(var _i21=0,_side$badges$slice4=
+side.badges.slice(0,3);_i21<_side$badges$slice4.length;_i21++){var _badgeData=_side$badges$slice4[_i21];
 var _badgeData$split2=_badgeData.split('|'),_type=_badgeData$split2[0],_format=_badgeData$split2[1],_details3=_badgeData$split2[2];
 var _details3$split=_details3.split('-'),_threshold=_details3$split[0];
 var _hover="User is Top "+_threshold+" on the "+_format+" Ladder";
@@ -713,11 +973,7 @@ badgehtml+="<img src=\""+Dex.resourcePrefix+"/sprites/misc/"+_formatType+"_"+_ty
 }
 badgehtml+='</span>';
 }
-return(
-"<div class=\"trainer trainer-"+posStr+"\""+faded+"><strong>"+BattleLog.escapeHTML(side.name)+"</strong>"+("<div class=\"trainersprite\""+
-ratinghtml+" style=\"background-image:url("+Dex.resolveAvatar(side.avatar)+")\">")+("</div>"+
-badgehtml+pokemonhtml+"</div>"));
-
+return"<div class=\"trainer trainer-"+posStr+"\""+faded+"><strong>"+BattleLog.escapeHTML(side.name)+"</strong>"+("<div class=\"trainersprite\""+ratinghtml+" style=\"background-image:url("+Dex.resolveAvatar(side.avatar)+")\">")+("</div>"+badgehtml+pokemonhtml+"</div>");
 };_proto.
 updateLeftSidebar=function updateLeftSidebar(){
 var side=this.battle.nearSide;
@@ -744,27 +1000,13 @@ this.updateLeftSidebar();
 this.updateRightSidebar();
 this.updateTeamBar();
 };_proto.
-scheduleTeamBarRefresh=function scheduleTeamBarRefresh(){var _this4=this;
+scheduleTeamBarRefresh=function scheduleTeamBarRefresh(){var _this5=this;
 if(this.teamBarRefreshScheduled)return;
 this.teamBarRefreshScheduled=true;
 Promise.resolve().then(function(){
-_this4.teamBarRefreshScheduled=false;
-_this4.updateTeamBar();
+_this5.teamBarRefreshScheduled=false;
+_this5.updateTeamBar();
 });
-};_proto.
-getStablePoolOrder=function getStablePoolOrder(key,pooled){
-var liveIndices=new Set(pooled.map(function(v,j){return v?j:-1;}).filter(function(j){return j>=0;}));
-var order=this.teamBarPoolOrder[key];
-if(!order){
-order=Array.from(liveIndices);
-for(var _k=order.length-1;_k>0;_k--){
-var swapIdx=Math.floor(Math.random()*(_k+1));var _ref2=
-[order[swapIdx],order[_k]];order[_k]=_ref2[0];order[swapIdx]=_ref2[1];
-}
-}else
-{order=order.filter(function(j){return liveIndices.has(j);});}
-this.teamBarPoolOrder[key]=order;
-return order;
 };_proto.
 getGameCenterHTML=function getGameCenterHTML(){
 var gameNumber=this.battle.gameNumber||1;
@@ -773,8 +1015,6 @@ var html="<div class=\"battleteambar-gamecenter\">";
 html+="<div class=\"battleteambar-gamecenter-game\">Game "+gameNumber+"</div>";
 html+="<div class=\"battleteambar-gamecenter-bestof\">Best of "+bestOf+"</div>";
 if(!this.battle.inTeamPreview){
-
-
 var formatWins=function(n){return n===0?'—':""+n;};
 var nearIsP1=this.battle.nearSide.sideid==='p1';
 var nearWins=nearIsP1?this.battle.p1wins:this.battle.p2wins;
@@ -783,62 +1023,6 @@ html+="<div class=\"battleteambar-gamecenter-alive\">"+formatWins(nearWins)+" | 
 }
 html+="</div>";
 return html;
-};_proto.
-updateTeamBar=function updateTeamBar(){var _this5=this;
-var p1Side=this.battle.nearSide;
-var p2Side=this.battle.farSide;
-var sidesWithKeys=[[p1Side,'p1'],[p2Side,'p2']];
-var newlyAttributedKeys=[];for(var _i19=0;_i19<
-sidesWithKeys.length;_i19++){var _ref3=sidesWithKeys[_i19];var side=_ref3[0];var key=_ref3[1];
-var pooled=side.teamsheetItems;
-if(!(pooled!=null&&pooled.length))continue;
-for(var i=0;i<side.pokemon.length;i++){var _side$pokemon$i3,_side$pokemon$i4,_side$pokemon$i5,_side$pokemon$i6;
-var revealed=((_side$pokemon$i3=side.pokemon[i])==null?void 0:_side$pokemon$i3.searchid)||((_side$pokemon$i4=side.pokemon[i])==null?void 0:_side$pokemon$i4.fainted);
-
-
-
-
-
-
-var currentlyKnown=((_side$pokemon$i5=side.pokemon[i])==null?void 0:_side$pokemon$i5.item)||((_side$pokemon$i6=side.pokemon[i])==null?void 0:_side$pokemon$i6.prevItem);
-if(currentlyKnown&&pooled[i]){
-pooled[i]=null;
-if(revealed)newlyAttributedKeys.push(key+"-"+i);
-}
-}
-}
-var preRects=new Map();for(var _i21=0;_i21<
-newlyAttributedKeys.length;_i21++){var slotKey=newlyAttributedKeys[_i21];
-var el=this.$battleteambar.find("[data-teambar-pool=\""+slotKey+"\"]")[0];
-if(el)preRects.set(slotKey,el.getBoundingClientRect());
-}
-var p1HTML=this.getTeamBarHTML(p1Side,true);
-var p2HTML=this.getTeamBarHTML(p2Side,false);
-var p1PoolHTML=this.getTeamBarPoolHTML(p1Side,true);
-var p2PoolHTML=this.getTeamBarPoolHTML(p2Side,false);
-this.$battleteambar.html(
-"<div class=\"battleteambar-p1\">"+p1HTML+"</div>"+("<div class=\"battleteambar-pools\" style=\"display:flex;flex-direction:row;gap: 74px;\">"+
-p1PoolHTML+p2PoolHTML+"</div>")+("<div class=\"battleteambar-p2\">"+
-p2HTML+"</div>")+
-this.getGameCenterHTML()
-);
-preRects.forEach(function(fromRect,slotKey){
-var $target=_this5.$battleteambar.find("[data-teambar-item=\""+slotKey+"\"]");
-if(!$target.length)return;
-var toRect=$target[0].getBoundingClientRect();
-var $clone=$target.clone().css({
-position:'fixed',margin:0,zIndex:999,pointerEvents:'none',transition:'none',
-left:fromRect.left,top:fromRect.top,width:fromRect.width,height:fromRect.height,
-backgroundSize:'100% 100%'
-}).appendTo('body');
-requestAnimationFrame(function(){
-$clone.css({
-transition:'left 0.4s ease, top 0.4s ease, width 0.4s ease, height 0.4s ease',
-left:toRect.left,top:toRect.top,width:toRect.width,height:toRect.height
-});
-});
-setTimeout(function(){return $clone.remove();},450);
-});
 };_proto.
 updateStatbars=function updateStatbars(){for(var _i23=0,_this$battle$sides4=
 this.battle.sides;_i23<_this$battle$sides4.length;_i23++){var side=_this$battle$sides4[_i23];for(var _i25=0,_side$active2=side.active;_i25<_side$active2.length;_i25++){var active=_side$active2[_i25];if(active)active.sprite.updateStatbar(active);}}
@@ -941,6 +1125,7 @@ hideJoinButtons=function hideJoinButtons(){
 if(!this.battle.joinButtons)return;
 this.$battle.find('.playbutton1, .playbutton2').remove();
 };_proto.
+
 pseudoWeatherLeft=function pseudoWeatherLeft(pWeather){
 var buf="<br />"+Dex.moves.get(pWeather[0]).name;
 if(!pWeather[1]&&pWeather[2]){
@@ -968,15 +1153,11 @@ weatherLeft=function weatherLeft(){
 var weatherhtml="";
 if(this.battle.weather){
 var weatherNameTable={
-sunnyday:'Sun',
-desolateland:'Intense Sun',
-raindance:'Rain',
-primordialsea:'Heavy Rain',
+sunnyday:'Sun',desolateland:'Intense Sun',
+raindance:'Rain',primordialsea:'Heavy Rain',
 sandstorm:'Sandstorm',
-hail:'Hail',
-snowscape:'Snow',
-deltastream:'Intense Winds',
-turbulentwinds:'Turbulent Winds',
+hail:'Hail',snowscape:'Snow',
+turbulentwinds:'Turbulent Winds',deltastream:'Intense Winds',
 eclipse:'Eclipse'
 };
 weatherhtml=""+(weatherNameTable[this.battle.weather]||this.battle.weather);
@@ -999,13 +1180,7 @@ this.updateWeather();
 };_proto.
 terrainLeft=function terrainLeft(){
 if(!this.battle.terrain)return"";
-var terrainNameTable={
-electricterrain:'Electric Terrain',
-grassyterrain:'Grassy Terrain',
-mistyterrain:'Misty Terrain',
-psychicterrain:'Psychic Terrain',
-toxicterrain:'Toxic Terrain'
-};
+var terrainNameTable={electricterrain:'Electric Terrain',grassyterrain:'Grassy Terrain',mistyterrain:'Misty Terrain',psychicterrain:'Psychic Terrain',toxicterrain:'Toxic Terrain'};
 var terrainName=terrainNameTable[this.battle.terrain]||this.battle.terrain;
 if(this.battle.terrainBoosted&&this.battle.terrain==='psychicterrain'){terrainName='Boosted '+terrainName;}
 var buf="<br />"+terrainName;
@@ -1025,11 +1200,6 @@ var delay=Math.random()*4;
 $(el).css({width:size,height:size,left:left+'%',bottom:bottom,'animation-duration':duration+'s','animation-delay':delay+'s'});
 });
 };_proto.
-
-
-
-
-
 randomizeMistyWisps=function randomizeMistyWisps($targets){
 var $clouds=this.$mistyWisps.children('.cloud');
 var count=$clouds.length;
@@ -1040,25 +1210,13 @@ var bandWidth=96/count;
 var left=i*bandWidth+Math.random()*bandWidth;
 
 
-
-
 var bottom=Math.random()*280;
 var duration=7+Math.random()*4;
 var delay=Math.random()*5;
 var dx=-40+Math.random()*80;
-$(el).css({
-width:size,height:size,left:left+'%',bottom:bottom,
-'animation-duration':duration+'s','animation-delay':delay+'s',
-'--dx':dx+'px'
-});
+$(el).css({width:size,height:size,left:left+'%',bottom:bottom,'animation-duration':duration+'s','animation-delay':delay+'s','--dx':dx+'px'});
 });
 };_proto.
-
-
-
-
-
-
 
 updateMistyParticleCount=function updateMistyParticleCount(){
 var timeLeft=this.battle.terrain==='mistyterrain'?this.battle.terrainTimeLeft:0;
@@ -1075,29 +1233,24 @@ var shown=new Set();
 for(var _k2=0;_k2<desired;_k2++)shown.add(Math.floor(_k2*poolSize/desired));
 $clouds.each(function(i,el){$(el).toggleClass('shown',shown.has(i));});
 };_proto.
+randomizeOverdriveArcs=function randomizeOverdriveArcs(){this.$overdriveFx.html(buildOverdriveArcs(9));};_proto.
+
+randomizeOverdriveHaze=function randomizeOverdriveHaze(){
+var glow=buildAuraGlow(7,460,620,10,20,7,10);
+this.$overdriveHaze.html("<div class=\"overdrivehaze-glow\">"+glow+"</div>");
+};_proto.
 updateWeather=function updateWeather(instant){var _this6=this;
 if(!this.animating)return;
 var isIntense=false;
 var weather=this.battle.weather;
-if(this.battle.abilityActive(['Air Lock','Cloud Nine'])){weather='';}
-
-
-
-
-
-
+var terrain=this.battle.terrain;
 if(!weather){
-var visualPseudoWeatherIds=[
-'gravity','magicroom','trickroom','wonderroom','escaperoom','inverseroom','rageroom'];
-
-var activeVisual=this.battle.pseudoWeather.find(function(pw){return visualPseudoWeatherIds.includes(toID(pw[0]));});
+var Rooms=['gravity','magicroom','trickroom','wonderroom','escaperoom','inverseroom','rageroom'];
+var activeVisual=this.battle.pseudoWeather.find(function(pw){return Rooms.includes(toID(pw[0]));});
 if(activeVisual)weather=toID(activeVisual[0]);
 }
-var terrain=this.battle.terrain;
+if(this.battle.abilityActive(['Air Lock','Cloud Nine'])){weather='';}
 if(weather==='desolateland'||weather==='primordialsea'||weather==='deltastream'||weather==='eclipse'){isIntense=true;}
-
-
-
 var weatherhtml=this.weatherLeft();
 weatherhtml+=this.terrainLeft();for(var _i31=0,_this$battle$pseudoWe2=
 this.battle.pseudoWeather;_i31<_this$battle$pseudoWe2.length;_i31++){var pseudoWeather=_this$battle$pseudoWe2[_i31];weatherhtml+=this.pseudoWeatherLeft(pseudoWeather);}for(var _i33=0,_this$battle$sides8=
@@ -1114,9 +1267,12 @@ var mistyWereOff=!this.$mistyWisps.hasClass('active');
 if(showMistyClouds&&mistyWereOff){this.randomizeMistyWisps();}
 this.$mistyWisps.toggleClass('active',showMistyClouds);
 this.updateMistyParticleCount();
-var terrainClass=function(){return terrain?
-'weather terrainbox '+terrain+'weather'+(_this6.battle.terrainBoosted?' terrainboosted':''):
-'weather terrainbox';};
+var showOverdrive=this.battle.pseudoWeather.some(function(pw){return toID(pw[0])==='overdrive';});
+var overdriveWasOff=!this.$overdriveFx.hasClass('active');
+if(showOverdrive&&overdriveWasOff){this.randomizeOverdriveArcs();this.randomizeOverdriveHaze();}
+this.$overdriveFx.toggleClass('active',showOverdrive);
+this.$overdriveHaze.toggleClass('active',showOverdrive);
+var terrainClass=function(){return terrain?'weather terrainbox '+terrain+'weather'+(_this6.battle.terrainBoosted?' terrainboosted':''):'weather terrainbox';};
 var applyFreshTerrainClass=function(){var _this6$$terrain$;
 _this6.$terrain.css('transition','none');
 _this6.$terrain.attr('class',terrainClass());
@@ -1143,7 +1299,8 @@ _this6.$weather.attr('class',weather?'weather weatherbox '+weather+'weather':'we
 _this6.$weather.animate({opacity:isIntense||!weather?0.9:0.5},300);
 });
 this.curWeather=weather;
-}else{this.$weather.html('<em>'+weatherhtml+'</em>');}
+}else
+{this.$weather.html('<em>'+weatherhtml+'</em>');}
 if(terrain!==this.curTerrain){
 this.$terrain.animate({opacity:0},this.curTerrain?300:100,function(){
 applyFreshTerrainClass();
@@ -1155,38 +1312,6 @@ this.curTerrainBoosted=this.battle.terrainBoosted;
 this.$terrain.attr('class',terrainClass());
 this.curTerrainBoosted=this.battle.terrainBoosted;
 }
-};_proto.
-resetTurn=function resetTurn(){
-if(this.battle.turn<=0){
-this.$turn.html('');
-return;
-}
-this.$turn.html("<div class=\"turn has-tooltip\" data-tooltip=\"field\" data-ownheight=\"1\">Turn "+this.battle.turn+"</div>");
-};_proto.
-incrementTurn=function incrementTurn(){
-if(!this.animating)return;
-var turn=this.battle.turn;
-if(turn<=0)return;
-var $prevTurn=this.$turn.children();
-var $newTurn=$("<div class=\"turn has-tooltip\" data-tooltip=\"field\" data-ownheight=\"1\">Turn "+turn+"</div>");
-$newTurn.css({opacity:0,left:160});
-this.$turn.append($newTurn);
-$newTurn.animate({opacity:1,left:110},500).animate({opacity:0.4},1500);
-$prevTurn.animate({opacity:0,left:60},500,function(){$prevTurn.remove();});
-this.updateAcceleration();
-this.wait(500/this.acceleration);
-};_proto.
-updateAcceleration=function updateAcceleration(){
-if(this.battle.turnsSinceMoved>2){this.acceleration=(this.battle.messageFadeTime<150?2:1)*Math.min(this.battle.turnsSinceMoved-1,3);}else
-{
-this.acceleration=this.battle.messageFadeTime<150?2:1;
-if(this.battle.messageFadeTime<50)this.acceleration=3;
-}
-};_proto.
-addPokemonSprite=function addPokemonSprite(pokemon){
-var sprite=new PokemonSprite(Dex.getSpriteData(pokemon,pokemon.side.isFar,{gen:this.gen,mod:this.mod}),{x:pokemon.side.x,y:pokemon.side.y,z:pokemon.side.z,opacity:0},this,pokemon.side.isFar);
-if(sprite.$el)this.$sprites[+pokemon.side.isFar].append(sprite.$el);
-return sprite;
 };_proto.
 addSideCondition=function addSideCondition(siden,id,instant,returning){
 if(!this.animating)return;
@@ -1234,19 +1359,8 @@ mist.anim({opacity:0.7,time:instant?0:400}).anim({opacity:0.3,time:instant?0:300
 break;
 case'magicdust':
 case'silverdust':{
-
-
-
-
-
 var bodyWisps=buildDustWisps(18,'dustwisp-body',97,128,16,26,4,6.5,1.6);
-
-
 var concentrationWisps=buildDustWisps(id==='magicdust'?30:20,'',16,30,14,24,2.6,3.8);
-
-
-
-
 var glints=buildDustGlints(id==='silverdust'?17:11);
 var rawHTML="<div class=\"sidecondition-dust sidecondition-"+id+"\" style=\"display:none;position:absolute\">"+bodyWisps+concentrationWisps+glints+"</div>";
 var dust=new Sprite({rawHTML:rawHTML,w:220,h:130},{display:'block',x:x,y:y,z:side.behind(-30),xscale:1,yscale:1,opacity:0.01},this);
@@ -1279,11 +1393,7 @@ this.$spritesFront[spriteIndex].append(rock2.$el);
 this.$spritesFront[spriteIndex].append(rock3.$el);
 this.$spritesFront[spriteIndex].append(rock4.$el);
 this.sideConditions[siden][id]=[rock1,rock2,rock3,rock4];
-if(returning){
-[rock1,rock2,rock3,rock4].forEach(function(rock,i){
-rock.anim({x:settlePos[i].x,y:settlePos[i].y,scale:settlePos[i].scale,opacity:0.8,time:1200},'swing');
-});
-}
+if(returning){[rock1,rock2,rock3,rock4].forEach(function(rock,i){rock.anim({x:settlePos[i].x,y:settlePos[i].y,scale:settlePos[i].scale,opacity:0.8,time:1200},'swing');});}
 break;
 }
 case'fluxscraps':
@@ -1291,9 +1401,7 @@ var rocks1=new Sprite(BattleEffects.rocks,{display:'block',x:x+side.leftof(-90),
 var rocks2=new Sprite(BattleEffects.rocks,{display:'block',x:x+side.leftof(-55),y:y+40,z:side.z,opacity:1,scale:0.5},this);
 var rocks3=new Sprite(BattleEffects.rocks,{display:'block',x:x+side.leftof(25),y:y+35,z:side.z,opacity:1,scale:0.5},this);
 var rocks4=new Sprite(BattleEffects.rocks,{display:'block',x:x+side.leftof(-5),y:y+45,z:side.z,opacity:1,scale:0.5},this);
-[rocks1,rocks2,rocks3,rocks4].forEach(function(rock){
-rock.$el.css('filter','brightness(1.8) grayscale(0.3)');
-});
+[rocks1,rocks2,rocks3,rocks4].forEach(function(rock){rock.$el.css('filter','brightness(1.8) grayscale(0.3)');});
 this.$spritesFront[spriteIndex].append(rocks1.$el);
 this.$spritesFront[spriteIndex].append(rocks2.$el);
 this.$spritesFront[spriteIndex].append(rocks3.$el);
@@ -1384,26 +1492,13 @@ var sideX=side.x;
 for(var i=0;i<sprites.length;i++){
 var _sprite=sprites[i];
 var pos=liftedPos[i];
-_sprite.anim({
-x:pos.x(sideX),
-y:pos.y,
-scale:0.28,
-opacity:0.15,
-time:1200
-},'swing');
-setTimeout(function(spriteToDestroy){
-return function(){
-spriteToDestroy.$el.css('opacity',0.075);
-};
-}(_sprite),700);
+_sprite.anim({x:pos.x(sideX),y:pos.y,scale:0.28,opacity:0.15,time:1200},'swing');
+setTimeout(function(spriteToDestroy){return function(){spriteToDestroy.$el.css('opacity',0.075);};}(_sprite),700);
 }
 delete this.sideConditions[siden][id];
 return;
 }
 if(id==='magicdust'||id==='silverdust'){for(var _i37=0;_i37<
-
-
-
 sprites.length;_i37++){var _sprite2=sprites[_i37];_sprite2.anim({opacity:0,time:500});}
 setTimeout(function(){for(var _i39=0;_i39<sprites.length;_i39++){var _sprite3=sprites[_i39];_sprite3.destroy();}},500);
 delete this.sideConditions[siden][id];
@@ -1419,7 +1514,38 @@ for(var id in this.sideConditions[siden]){this.removeSideCondition(siden,id);}
 for(var _id in this.battle.sides[siden].sideConditions){this.addSideCondition(siden,_id,true);}
 }
 };_proto.
-
+resetTurn=function resetTurn(){
+if(this.battle.turn<=0){
+this.$turn.html('');
+return;
+}
+this.$turn.html("<div class=\"turn has-tooltip\" data-tooltip=\"field\" data-ownheight=\"1\">Turn "+this.battle.turn+"</div>");
+};_proto.
+incrementTurn=function incrementTurn(){
+if(!this.animating)return;
+var turn=this.battle.turn;
+if(turn<=0)return;
+var $prevTurn=this.$turn.children();
+var $newTurn=$("<div class=\"turn has-tooltip\" data-tooltip=\"field\" data-ownheight=\"1\">Turn "+turn+"</div>");
+$newTurn.css({opacity:0,left:160});
+this.$turn.append($newTurn);
+$newTurn.animate({opacity:1,left:110},500).animate({opacity:0.4},1500);
+$prevTurn.animate({opacity:0,left:60},500,function(){$prevTurn.remove();});
+this.updateAcceleration();
+this.wait(500/this.acceleration);
+};_proto.
+updateAcceleration=function updateAcceleration(){
+if(this.battle.turnsSinceMoved>2){this.acceleration=(this.battle.messageFadeTime<150?2:1)*Math.min(this.battle.turnsSinceMoved-1,3);}else
+{
+this.acceleration=this.battle.messageFadeTime<150?2:1;
+if(this.battle.messageFadeTime<50)this.acceleration=3;
+}
+};_proto.
+addPokemonSprite=function addPokemonSprite(pokemon){
+var sprite=new PokemonSprite(Dex.getSpriteData(pokemon,pokemon.side.isFar,{gen:this.gen,mod:this.mod}),{x:pokemon.side.x,y:pokemon.side.y,z:pokemon.side.z,opacity:0},this,pokemon.side.isFar);
+if(sprite.$el)this.$sprites[+pokemon.side.isFar].append(sprite.$el);
+return sprite;
+};_proto.
 typeAnim=function typeAnim(pokemon,types){
 var result=BattleLog.escapeHTML(types).split('/').map(function(type){return"<img src=\""+Dex.resourcePrefix+"sprites/types/"+encodeURIComponent(type)+".png\" alt=\""+type+"\" class=\"pixelated\" />";}).join(' ');
 this.resultAnim(pokemon,result,'neutral');
@@ -1518,40 +1644,30 @@ this.preloadImage(Dex.resourcePrefix+'sprites/ani/substitute.gif');
 this.preloadImage(Dex.resourcePrefix+'sprites/ani-back/substitute.gif');
 };_proto.
 
-rollBgm=function rollBgm(){this.setBgm(1+this.numericId%15);};_proto.
+
+disabledBgmIds=function disabledBgmIds(){return Dex.prefs('disabledbgm')||{};};_proto.
+rollBgm=function rollBgm(){var _this$battle;
+var disabled=this.disabledBgmIds();
+var pool=BattleBGMTracks.map(function(_,i){return i+1;}).filter(function(n){return!disabled[BattleBGMTracks[n-1].id];});
+if(!pool.length){this.setBgm(0);return;}
+
+var gameNum=((_this$battle=this.battle)==null?void 0:_this$battle.gameNumber)||1;
+var idx=(this.numericId+gameNum*7919)%pool.length;
+if(pool.length>1&&pool[idx]===this.lastRolledBgmNum)idx=(idx+1)%pool.length;
+this.lastRolledBgmNum=pool[idx];
+this.setBgm(pool[idx]);
+};_proto.
 setBgm=function setBgm(bgmNum){
 if(this.bgmNum===bgmNum)return;
 this.bgmNum=bgmNum;
+if(bgmNum>=1&&bgmNum<=BattleBGMTracks.length){
+var track=BattleBGMTracks[bgmNum-1];
+this.bgm=BattleSound.loadBgm(track.url,track.loopstart,track.loopend,this.bgm);
+return;
+}
 switch(bgmNum){
-case 1:this.bgm=BattleSound.loadBgm('audio/dpp-trainer.mp3',13440,96959,this.bgm);
-break;
-case 2:this.bgm=BattleSound.loadBgm('audio/dpp-barry.mp3',13888,66352,this.bgm);
-break;
-case 3:this.bgm=BattleSound.loadBgm('audio/hgss-johto-trainer.mp3',23731,125086,this.bgm);
-break;
-case 4:this.bgm=BattleSound.loadBgm('audio/hgss-kanto-trainer.mp3',13003,94656,this.bgm);
-break;
-case 5:this.bgm=BattleSound.loadBgm('audio/bw-trainer.mp3',14629,110109,this.bgm);
-break;
-case 6:this.bgm=BattleSound.loadBgm('audio/bw-rival.mp3',19180,57373,this.bgm);
-break;
-case 7:this.bgm=BattleSound.loadBgm('audio/bw-subway-trainer.mp3',15503,110984,this.bgm);
-break;
-case 8:this.bgm=BattleSound.loadBgm('audio/bw2-kanto-gym-leader.mp3',14626,58986,this.bgm);
-break;
-case 9:this.bgm=BattleSound.loadBgm('audio/bw2-rival.mp3',7152,68708,this.bgm);
-break;
-case 10:this.bgm=BattleSound.loadBgm('audio/xy-trainer.mp3',7802,82469,this.bgm);
-break;
-case 11:this.bgm=BattleSound.loadBgm('audio/xy-rival.mp3',7802,58634,this.bgm);
-break;
-case 12:this.bgm=BattleSound.loadBgm('audio/oras-trainer.mp3',13579,91548,this.bgm);
-break;
-case 13:this.bgm=BattleSound.loadBgm('audio/oras-rival.mp3',14303,69149,this.bgm);
-break;
-case 14:this.bgm=BattleSound.loadBgm('audio/sm-trainer.mp3',8323,89230,this.bgm);
-break;
-case 15:this.bgm=BattleSound.loadBgm('audio/sm-hau.mp3',11389,62158,this.bgm);
+case 0:
+if(this.bgm){this.bgm.destroy();this.bgm=null;}
 break;
 case 16:this.bgm=BattleSound.loadBgm('audio/sv-star-barrage.mp3',34969,434964,this.bgm);
 break;
@@ -1561,7 +1677,15 @@ case 18:this.bgm=BattleSound.loadBgm('audio/svtm-carmine.mp3',7744,13100,this.bg
 break;
 case 19:this.bgm=BattleSound.loadBgm('audio/PLACEHOLDER.mp3',8323,89230,this.bgm);
 break;
-case 20:
+case NECROZMA_ULTRA_BGM_NUM:
+
+this.bgm=BattleSound.loadBgm('audio/usum-ultra-necrozma.mp3',8323,89230,this.bgm);
+break;
+case WAITING_BGM_NUM:
+if(this.waitingBgmTrack){
+this.bgm=BattleSound.loadBgm(this.waitingBgmTrack.url,this.waitingBgmTrack.loopstart,this.waitingBgmTrack.loopend,this.bgm);
+}else if(this.bgm){this.bgm.destroy();this.bgm=null;}
+break;
 default:this.bgm=BattleSound.loadBgm('audio/PLACEHOLDER.mp3',11389,62158,this.bgm);
 break;
 }
@@ -1580,10 +1704,47 @@ updateBgm=function updateBgm(){
 var nowPlaying=this.battle.turn>=0&&!this.battle.ended&&!this.battle.paused;
 if(nowPlaying){
 if(!this.bgm)this.rollBgm();
-this.bgm.resume();
+if(this.bgm)this.bgm.resume();
 }else if(this.bgm){this.bgm.pause();}
 };_proto.
 resetBgm=function resetBgm(){if(this.bgm)this.bgm.stop();};_proto.
+
+necrozmaUltraBurstCheck=function necrozmaUltraBurstCheck(pokemon){
+if(this.ultraNecrozmaActive.has(pokemon))return;
+this.ultraNecrozmaActive.add(pokemon);
+if(this.ultraNecrozmaActive.size===1){
+this.preNecrozmaBgmNum=this.bgmNum;
+this.setBgm(NECROZMA_ULTRA_BGM_NUM);
+}
+};_proto.
+
+necrozmaUltraFaintCheck=function necrozmaUltraFaintCheck(pokemon){
+if(!this.ultraNecrozmaActive["delete"](pokemon))return;
+if(this.ultraNecrozmaActive.size===0&&this.preNecrozmaBgmNum!==null){
+this.setBgm(this.preNecrozmaBgmNum);
+this.preNecrozmaBgmNum=null;
+}
+};_proto.
+
+resetBgmForNewGame=function resetBgmForNewGame(){
+this.ultraNecrozmaActive.clear();
+this.preNecrozmaBgmNum=null;
+this.preWaitBgmNum=null;
+this.bgmNum=0;
+if(this.bgm){this.bgm.destroy();this.bgm=null;}
+};_proto.
+
+setWaitingMusic=function setWaitingMusic(active){
+if(active){
+if(this.preWaitBgmNum!==null)return;
+this.preWaitBgmNum=this.bgmNum;
+this.setBgm(this.waitingBgmTrack?WAITING_BGM_NUM:0);
+}else{
+if(this.preWaitBgmNum===null)return;
+this.setBgm(this.preWaitBgmNum);
+this.preWaitBgmNum=null;
+}
+};_proto.
 destroy=function destroy(){
 this.log.destroy();
 if(this.$frame){
@@ -1623,17 +1784,7 @@ return'r';
 
 
 
-
-
-
-
-
-
 Sprite=function(){
-
-
-
-
 
 
 function Sprite(spriteData,pos,scene){this.scene=void 0;this.$el=null;this.sp=void 0;this.x=void 0;this.y=void 0;this.z=void 0;
@@ -1839,8 +1990,13 @@ PokemonSprite=function(_Sprite2){
 
 
 
+
+
+
+
+
 function PokemonSprite(spriteData,pos,scene,isFrontSprite){var _this8;
-_this8=_Sprite2.call(this,spriteData,pos,scene)||this;_this8.forme='';_this8.cryurl=undefined;_this8.subsp=null;_this8.$sub=null;_this8.isSubActive=false;_this8.heightScale=1;_this8.$statbar=null;_this8.isFrontSprite=void 0;_this8.isMissedPokemon=false;_this8.oldsp=null;_this8.statbarLeft=0;_this8.statbarTop=0;_this8.left=0;_this8.top=0;_this8.effects={};
+_this8=_Sprite2.call(this,spriteData,pos,scene)||this;_this8.forme='';_this8.cryurl=undefined;_this8.subsp=null;_this8.$sub=null;_this8.isSubActive=false;_this8.$shadowShield=null;_this8.shadowShieldWisp=null;_this8.heightScale=1;_this8.magnetRiseBaseY=null;_this8.$statbar=null;_this8.isFrontSprite=void 0;_this8.isMissedPokemon=false;_this8.oldsp=null;_this8.statbarLeft=0;_this8.statbarTop=0;_this8.left=0;_this8.top=0;_this8.effects={};
 _this8.cryurl=_this8.sp.cryurl;
 _this8.isFrontSprite=isFrontSprite;return _this8;
 }_inheritsLoose(PokemonSprite,_Sprite2);var _proto3=PokemonSprite.prototype;_proto3.
@@ -1916,6 +2072,51 @@ this.$sub=null;
 this.anim({time:500});
 if(this.scene.animating)this.scene.waitFor(this.$el);
 };_proto3.
+
+animShadowShield=function animShadowShield(instant){
+if(!this.scene.animating)return;
+if(this.$shadowShield)return;
+var silhouetteFilter='brightness(0) saturate(100%) invert(20%) sepia(45%) saturate(1500%) hue-rotate(230deg) brightness(70%) contrast(105%) url(#shadowshield-distortion) blur(0.6px)';
+this.$shadowShield=$('<img src="'+this.sp.url+'" style="display:block;opacity:0;position:absolute;filter:'+silhouetteFilter+';"'+(this.sp.pixelated?' class="pixelated"':'')+' />');
+this.scene.$spritesFront[+this.isFrontSprite].append(this.$shadowShield);
+var wisps=buildDustWisps(12,'dustwisp-shadowshield',10,20,14,32,2.4,3.8)+
+buildEdgeWisps(28,'dustwisp-shadowshield-edge',6,12,6,14,1.6,2.6);
+var rawHTML="<div class=\"pokemoneffect-shadowshield\" style=\"display:none;position:absolute\">"+wisps+"</div>";
+var wispSprite=new Sprite({rawHTML:rawHTML,w:96,h:96},{display:'block',x:this.x,y:this.y,z:this.behind(-5),xscale:1,yscale:1,opacity:0.01},this.scene);
+this.scene.$spritesFront[+this.isFrontSprite].append(wispSprite.$el);
+this.shadowShieldWisp=wispSprite;
+if(instant){
+this.$shadowShield.css(this.scene.pos({x:this.x,y:this.y,z:this.z,opacity:1},this.sp));
+this.$el.css('opacity',0);
+wispSprite.$el.css({display:'block',opacity:1});
+return;
+}
+this.$shadowShield.css(this.scene.pos({x:this.x,y:this.y,z:this.z,opacity:0},this.sp));
+this.$shadowShield.animate(this.scene.pos({x:this.x,y:this.y,z:this.z,opacity:1},this.sp),600);
+this.$el.animate({opacity:0},600);
+wispSprite.anim({opacity:1,time:600});
+this.scene.waitFor(this.$shadowShield);
+};_proto3.
+animShadowShieldFade=function animShadowShieldFade(instant){
+if(!this.$shadowShield)return;
+var $shield=this.$shadowShield;
+var wisp=this.shadowShieldWisp;
+this.$shadowShield=null;
+this.shadowShieldWisp=null;
+if(instant||!this.scene.animating){
+$shield.remove();
+this.$el.css('opacity',1);
+if(wisp)wisp.destroy();
+return;
+}
+
+$shield.animate({opacity:0},300,function(){$shield.remove();});
+this.$el.animate({opacity:1},300);
+if(wisp){
+wisp.anim({opacity:0,time:300});
+setTimeout(function(){wisp.destroy();},300);
+}
+};_proto3.
 beforeMove=function beforeMove(){
 if(!this.scene.animating)return false;
 if(!this.isSubActive)return false;
@@ -1981,9 +2182,6 @@ if(this.$el)this.scene.$sprites[+this.isFrontSprite].append(this.$el);
 this.recalculatePos(pokemon.slot);
 
 
-
-
-
 if((_pokemon$holdDownTarg=pokemon.holdDownTarget)!=null&&_pokemon$holdDownTarg.sprite&&pokemon.volatiles['holddown']){
 this.x=pokemon.holdDownTarget.sprite.x;
 this.y=pokemon.holdDownTarget.sprite.y;
@@ -2008,10 +2206,6 @@ this.$el.stop(true,false);
 this.$el.css(this.scene.pos({x:this.x,y:this.y,z:this.z,scale:this.heightScale},this.sp));
 }
 };_proto3.
-
-
-
-
 updateHeightScale=function updateHeightScale(pokemon){
 var baseHeightm=pokemon.getSpecies().heightm||0;
 var currentHeightm=pokemon.currentHeightm;
@@ -2118,12 +2312,7 @@ this.scene.$sprites[+this.isFrontSprite].append(this.$el);
 this.recalculatePos(slot);
 
 this.$el.css(this.scene.pos({display:'block',x:this.leftof(-100),y:this.y,z:this.z,opacity:0},this.sp));
-this.delay(300).anim({
-x:this.x,
-y:this.y,
-z:this.z,
-time:400
-},'decel');
+this.delay(300).anim({x:this.x,y:this.y,z:this.z,time:400},'decel');
 if(!!this.scene.animating&&this.sp.shiny)BattleOtherAnims.shiny.anim(this.scene,[this]);
 this.scene.waitFor(this.$el);
 this.scene.timeOffset=700;
@@ -2190,8 +2379,7 @@ this.$el.promise().done(function(){_this10.$el.remove();});
 var $statbar=this.$statbar;
 if($statbar){
 this.$statbar=null;
-$statbar.animate({opacity:0},
-300,function(){$statbar.remove();});
+$statbar.animate({opacity:0},300,function(){$statbar.remove();});
 }
 };_proto3.
 
@@ -2222,6 +2410,7 @@ doCry=true;
 }else if(speciesid==='necrozmaultra'){
 BattleOtherAnims.ultraburst.anim(scene,[this]);
 doCry=true;
+scene.necrozmaUltraBurstCheck(pokemon);
 }else if(speciesid==='zygardecomplete'){BattleOtherAnims.powerconstruct.anim(scene,[this]);}else
 if(speciesid==='wishiwashischool'||speciesid==='greninjaash'){BattleOtherAnims.schoolingin.anim(scene,[this]);}else
 if(speciesid==='wishiwashi'){BattleOtherAnims.schoolingout.anim(scene,[this]);}else
@@ -2260,6 +2449,7 @@ return;
 }
 var spriten=+this.isFrontSprite;
 if(id==='substitute'||id==='shedtail'){this.animSub(instant);}else
+if(id==='shadowshielded'){this.animShadowShield(instant);}else
 if(id==='leechseed'){
 var pos1={display:'block',x:this.x-30,y:this.y-40,z:this.z,scale:0.2,opacity:0.6};
 var pos2={display:'block',x:this.x+40,y:this.y-35,z:this.z,scale:0.2,opacity:0.6};
@@ -2278,12 +2468,6 @@ this.scene.$spritesFront[spriten].append(protect.$el);
 this.effects[id]=[protect];
 protect.anim({opacity:0.9,time:instant?0:400}).anim({opacity:0.4,time:instant?0:300});
 }else if(id==='skyattack'){
-
-
-
-
-
-
 var concentrationWisps=buildDustWisps(14,'',10,16,8,14,2.2,3.2);
 var glints=buildDustGlints(7,10,80);
 var rawHTML="<div class=\"pokemoneffect-skyattack\" style=\"display:none;position:absolute\">"+concentrationWisps+glints+"</div>";
@@ -2291,24 +2475,43 @@ var skyattack=new Sprite({rawHTML:rawHTML,w:96,h:96},{display:'block',x:this.x,y
 this.scene.$spritesFront[spriten].append(skyattack.$el);
 this.effects[id]=[skyattack];
 skyattack.anim({opacity:1,time:instant?0:400});
+}else if(id==='magnetrise'){
+var RISE=30;
+this.magnetRiseBaseY=this.y;
+this.y+=RISE;
+this.anim({scale:this.heightScale,time:instant?0:500},'decel');
+var _rawHTML="<div class=\"pokemoneffect-magnetrise\" style=\"display:none;position:absolute\">"+buildMagnetRiseParticles(7,RISE+6,RISE+14)+"</div>";
+var magnetrise=new Sprite({rawHTML:_rawHTML,w:96,h:96},{display:'block',x:this.leftof(-18),y:this.magnetRiseBaseY,z:this.z,xscale:1,yscale:1,opacity:0.01},this.scene);
+this.scene.$spritesFront[spriten].append(magnetrise.$el);
+this.effects[id]=[magnetrise];
+magnetrise.anim({opacity:1,time:instant?0:400});
 }
 };_proto3.
 removeEffect=function removeEffect(id,instant){
 if(id==='formechange')this.removeTransform();
 if(id==='substitute')this.animSubFade(instant);
+if(id==='shadowshielded')this.animShadowShieldFade(instant);
+if(id==='magnetrise'&&this.magnetRiseBaseY!==null){
+this.y=this.magnetRiseBaseY;
+this.magnetRiseBaseY=null;
+this.anim({scale:this.heightScale,time:instant?0:500},'decel');
+}
 if(id==='skyattack'&&this.effects[id]&&!instant){
-
-
-
-
 var sprites=this.effects[id];for(var _i47=0;_i47<
 sprites.length;_i47++){var sprite=sprites[_i47];sprite.anim({opacity:0,time:400});}
 setTimeout(function(){for(var _i49=0;_i49<sprites.length;_i49++){var _sprite5=sprites[_i49];_sprite5.destroy();}},400);
 delete this.effects[id];
 return;
 }
-if(this.effects[id]){for(var _i51=0,_this$effects$id2=
-this.effects[id];_i51<_this$effects$id2.length;_i51++){var _sprite6=_this$effects$id2[_i51];_sprite6.destroy();}
+if(id==='magnetrise'&&this.effects[id]&&!instant){
+var _sprites=this.effects[id];for(var _i51=0;_i51<
+_sprites.length;_i51++){var _sprite6=_sprites[_i51];_sprite6.anim({opacity:0,time:400});}
+setTimeout(function(){for(var _i53=0;_i53<_sprites.length;_i53++){var _sprite7=_sprites[_i53];_sprite7.destroy();}},400);
+delete this.effects[id];
+return;
+}
+if(this.effects[id]){for(var _i55=0,_this$effects$id2=
+this.effects[id];_i55<_this$effects$id2.length;_i55++){var _sprite8=_this$effects$id2[_i55];_sprite8.destroy();}
 delete this.effects[id];
 }
 };_proto3.
@@ -2402,14 +2605,12 @@ frostbite:"Frostbite_IS.png"
 };
 if(pokemon.status&&statusIcons[pokemon.status]){
 var file=statusIcons[pokemon.status];
-status+="<img src=\""+STATUS_ICON_PATH+file+"\"\n                class=\"status-icon\"\n                alt=\""+
-
-pokemon.status+"\" /> ";
+status+="<img src=\""+STATUS_ICON_PATH+file+"\" class=\"status-icon\" alt=\""+pokemon.status+"\" /> ";
 }
 if(pokemon.terastallized){status+="<img src=\""+Dex.resourcePrefix+"sprites/types/"+encodeURIComponent(pokemon.terastallized)+".png\" alt=\""+pokemon.terastallized+"\" class=\"pixelated\" /> ";}else
 if(pokemon.volatiles.typechange&&pokemon.volatiles.typechange[1]){
-var types=pokemon.volatiles.typechange[1].split('/');for(var _i53=0;_i53<
-types.length;_i53++){var type=types[_i53];status+='<img src="'+Dex.resourcePrefix+'sprites/types/'+encodeURIComponent(type)+'.png" alt="'+type+'" class="pixelated" /> ';}
+var types=pokemon.volatiles.typechange[1].split('/');for(var _i57=0;_i57<
+types.length;_i57++){var type=types[_i57];status+='<img src="'+Dex.resourcePrefix+'sprites/types/'+encodeURIComponent(type)+'.png" alt="'+type+'" class="pixelated" /> ';}
 }
 if(pokemon.volatiles.typeadd){
 var _type2=pokemon.volatiles.typeadd[1];
@@ -2420,11 +2621,11 @@ for(var i in pokemon.volatiles){
 if(i==='needles'&&pokemon.volatiles[i][2]){status+="<span class=\"bad\">Needles&nbsp;["+pokemon.volatiles[i][2]+"]</span> ";}else
 {status+=PokemonSprite.getEffectTag(i);}
 }
-for(var _i54 in pokemon.turnstatuses){
-if(_i54==='roost'&&!pokemon.getTypeList().includes('Flying'))continue;
-status+=PokemonSprite.getEffectTag(_i54);
+for(var _i58 in pokemon.turnstatuses){
+if(_i58==='roost'&&!pokemon.getTypeList().includes('Flying'))continue;
+status+=PokemonSprite.getEffectTag(_i58);
 }
-for(var _i55 in pokemon.movestatuses){status+=PokemonSprite.getEffectTag(_i55);}
+for(var _i59 in pokemon.movestatuses){status+=PokemonSprite.getEffectTag(_i59);}
 var statusbar=this.$statbar.find('.status');
 statusbar.html(status);
 };PokemonSprite.
@@ -2459,7 +2660,7 @@ $hptext.html(pokemon.hpWidth(100)+"%");
 $hptext.show();
 $hptextborder.show();
 }
-};return PokemonSprite;}(Sprite);PokemonSprite.statusTable={formechange:null,typechange:null,typeadd:null,trapped:null,throatchop:['Throat Chop','bad'],confusion:['Confused','bad'],healblock:['Heal Block','bad'],flashfire:['Flash Fire','good'],imprison:['Imprisoning foe','good'],autotomize:['Lightened','neutral'],miracleeye:['Miracle Eye','bad'],foresight:['Foresight','bad'],discombobulate:['Discombobulate','neutral'],transform:['Transformed','neutral'],powertrick:['Power Trick','neutral'],curse:['Curse','bad'],nightmare:['Nightmare','bad'],attract:['Infatuation','bad'],torment:['Torment','bad'],taunt:['Taunt','bad'],disable:['Disable','bad'],embargo:['Embargo','bad'],ingrain:['Ingrain','good'],aquaring:['Aqua Ring','good'],stockpile1:['Stockpile','good'],stockpile2:['Stockpile&times;2','good'],stockpile3:['Stockpile&times;3','good'],stockpile4:['Stockpile&times;4','good'],stockpile5:['Stockpile&times;5','good'],stockpile6:['Stockpile&times;6','good'],perish0:['Perish now','bad'],perish1:['Perish next turn','bad'],perish2:['Perish in 2','bad'],perish3:['Perish in 3','bad'],airballoon:['Balloon','good'],leechseed:['Leech Seed','bad'],encore:['Encore','bad'],mustrecharge:['Must recharge','bad'],bide:['Bide','good'],magnetrise:['Magnet Rise','good'],smackdown:['Smack Down','bad'],focusenergy:['Critical Hit Boost','good'],dragoncheer:['Dragon Cheer','good'],slowstart:['Slow Start','bad'],protosynthesisatk:['Protosynthesis: Atk','good'],protosynthesisdef:['Protosynthesis: Def','good'],protosynthesisspa:['Protosynthesis: SpA','good'],protosynthesisspd:['Protosynthesis: SpD','good'],protosynthesisspe:['Protosynthesis: Spe','good'],quarkdriveatk:['Quark Drive: Atk','good'],quarkdrivedef:['Quark Drive: Def','good'],quarkdrivespa:['Quark Drive: SpA','good'],quarkdrivespd:['Quark Drive: SpD','good'],quarkdrivespe:['Quark Drive: Spe','good'],fallen1:['Fallen: 1','good'],fallen2:['Fallen: 2','good'],fallen3:['Fallen: 3','good'],fallen4:['Fallen: 4','good'],fallen5:['Fallen: 5','good'],noretreat:['No Retreat','bad'],octolock:['Octolock','bad'],tarshot:['Tar Shot','bad'],saltcure:['Salt Cure','bad'],syrupbomb:['Syrupy','bad'],doomdesire:null,futuresight:null,mimic:['Mimic','good'],watersport:['Water Sport','good'],mudsport:['Mud Sport','good'],substitute:null,allured:['Allured','bad'],uproar:null,rage:['Rage','neutral'],roost:['Landed','neutral'],protect:['Protect','good'],guard:['Guard','good'],guardlv2:['GuardLv2','good'],mirrorshield:['Mirror Shield','good'],quickguard:['Quick Guard','good'],wideguard:['Wide Guard','good'],craftyshield:['Crafty Shield','good'],matblock:['Mat Block','good'],maxguard:['Max Guard','good'],helpinghand:['Helping Hand','good'],magiccoat:['Magic Coat','good'],destinybond:['Destiny Bond','good'],snatch:['Snatch','good'],grudge:['Grudge','good'],charge:['Charge','good'],endure:['Endure','good'],focuspunch:['Focusing','neutral'],shelltrap:['Trap set','neutral'],powder:['Powder','bad'],electrify:['Electrify','bad'],glaiverush:['Glaive Rush','bad'],ragepowder:['Rage Powder','good'],followme:['Follow Me','good'],instruct:['Instruct','neutral'],beakblast:['Beak Blast','neutral'],laserfocus:['Laser Focus','good'],spotlight:['Spotlight','neutral'],itemremoved:null,bind:['Bind','bad'],clamp:['Clamp','bad'],firespin:['Fire Spin','bad'],infestation:['Infestation','bad'],magmastorm:['Magma Storm','bad'],sandtomb:['Sand Tomb','bad'],snaptrap:['Snap Trap','bad'],thundercage:['Thunder Cage','bad'],whirlpool:['Whirlpool','bad'],wrap:['Wrap','bad'],mist:['Mist','good'],lightscreen:['Light Screen','good'],reflect:['Reflect','good'],burrow:['Burrowed','good'],defeathered:['Defeathered','bad'],disperse:['Dispersed','good'],fairylockfree:['Freed','good'],harden:['Hardened','good'],leap:['Sky High','good'],needles:['Needles','bad'],shelter:['Shelter','good'],spent:['Spent','bad'],tripped:['Tripped','bad'],skyattack:['Sky Attack','good'],windswept:['Windswept','good']};
+};return PokemonSprite;}(Sprite);PokemonSprite.statusTable={formechange:null,typechange:null,typeadd:null,trapped:null,throatchop:['Throat Chop','bad'],confusion:['Confused','bad'],healblock:['Heal Block','bad'],flashfire:['Flash Fire','good'],imprison:['Imprisoning foe','good'],autotomize:['Lightened','neutral'],miracleeye:['Miracle Eye','bad'],foresight:['Foresight','bad'],discombobulate:['Discombobulate','neutral'],transform:['Transformed','neutral'],powertrick:['Power Trick','neutral'],curse:['Curse','bad'],nightmare:['Nightmare','bad'],attract:['Infatuation','bad'],torment:['Torment','bad'],taunt:['Taunt','bad'],disable:['Disable','bad'],embargo:['Embargo','bad'],ingrain:['Ingrain','good'],aquaring:['Aqua Ring','good'],stockpile1:['Stockpile','good'],stockpile2:['Stockpile&times;2','good'],stockpile3:['Stockpile&times;3','good'],stockpile4:['Stockpile&times;4','good'],stockpile5:['Stockpile&times;5','good'],stockpile6:['Stockpile&times;6','good'],perish0:['Perish now','bad'],perish1:['Perish next turn','bad'],perish2:['Perish in 2','bad'],perish3:['Perish in 3','bad'],airballoon:['Balloon','good'],leechseed:['Leech Seed','bad'],encore:['Encore','bad'],mustrecharge:['Must recharge','bad'],bide:['Bide','good'],magnetrise:['Magnet Rise','good'],smackdown:['Smack Down','bad'],focusenergy:['Critical Hit Boost','good'],dragoncheer:['Dragon Cheer','good'],slowstart:['Slow Start','bad'],protosynthesisatk:['Protosynthesis: Atk','good'],protosynthesisdef:['Protosynthesis: Def','good'],protosynthesisspa:['Protosynthesis: SpA','good'],protosynthesisspd:['Protosynthesis: SpD','good'],protosynthesisspe:['Protosynthesis: Spe','good'],quarkdriveatk:['Quark Drive: Atk','good'],quarkdrivedef:['Quark Drive: Def','good'],quarkdrivespa:['Quark Drive: SpA','good'],quarkdrivespd:['Quark Drive: SpD','good'],quarkdrivespe:['Quark Drive: Spe','good'],fallen1:['Fallen: 1','good'],fallen2:['Fallen: 2','good'],fallen3:['Fallen: 3','good'],fallen4:['Fallen: 4','good'],fallen5:['Fallen: 5','good'],noretreat:['No Retreat','bad'],octolock:['Octolock','bad'],tarshot:['Tar Shot','bad'],saltcure:['Salt Cure','bad'],syrupbomb:['Syrupy','bad'],doomdesire:null,futuresight:null,mimic:['Mimic','good'],watersport:['Water Sport','good'],mudsport:['Mud Sport','good'],substitute:null,allured:['Allured','bad'],uproar:null,rage:['Rage','neutral'],roost:['Landed','neutral'],protect:['Protect','good'],guard:['Guard','good'],guardlv2:['GuardLv2','good'],mirrorshield:['Mirror Shield','good'],quickguard:['Quick Guard','good'],wideguard:['Wide Guard','good'],craftyshield:['Crafty Shield','good'],matblock:['Mat Block','good'],maxguard:['Max Guard','good'],helpinghand:['Helping Hand','good'],magiccoat:['Magic Coat','good'],destinybond:['Destiny Bond','good'],snatch:['Snatch','good'],grudge:['Grudge','good'],charge:['Charge','good'],endure:['Endure','good'],focuspunch:['Focusing','neutral'],shelltrap:['Trap set','neutral'],powder:['Powder','bad'],electrify:['Electrify','bad'],glaiverush:['Glaive Rush','bad'],ragepowder:['Rage Powder','good'],followme:['Follow Me','good'],instruct:['Instruct','neutral'],beakblast:['Beak Blast','neutral'],laserfocus:['Laser Focus','good'],spotlight:['Spotlight','neutral'],itemremoved:null,bind:['Bind','bad'],clamp:['Clamp','bad'],firespin:['Fire Spin','bad'],infestation:['Infestation','bad'],magmastorm:['Magma Storm','bad'],sandtomb:['Sand Tomb','bad'],snaptrap:['Snap Trap','bad'],thundercage:['Thunder Cage','bad'],whirlpool:['Whirlpool','bad'],wrap:['Wrap','bad'],bubbletrap:['Bubble Trap','bad'],burrow:['Burrowed','good'],defeathered:['Defeathered','bad'],disperse:['Dispersed','good'],fairylockfree:['Freed','good'],harden:['Hardened','good'],hyperspacebarrier:['Hyperspace Barrier','good'],lagging:['Lagging','bad'],leap:['Sky High','good'],liquify:['Liquified','good'],needles:['Needles','bad'],shadowshielded:['Obscured','good'],shelter:['Shelter','good'],spent:['Spent','bad'],tripped:['Tripped','bad'],skyattack:['Sky Attack','good'],windswept:['Windswept','good'],revealed:['Revealed','bad'],rainboweffect:['Rainbow','good'],luckeffect:['Luck','good'],airborne:['Airborne','good']};
 
 
 

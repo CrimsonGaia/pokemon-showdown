@@ -41,6 +41,8 @@ export class BattleLog {
 	 */
 	perspective: -1 | 0 | 1 = -1;
 	getHighlight: ((line: Args) => boolean) | null = null;
+	/** The currently-open Best-of-set game section that new lines nest into - see addDiv/addNode. */
+	gameSectionElem: HTMLDivElement | null = null;
 	constructor(elem: HTMLDivElement, scene?: BattleScene | null, innerElem?: HTMLDivElement) {
 		this.elem = elem;
 		if (!innerElem) {
@@ -82,6 +84,7 @@ export class BattleLog {
 		this.innerElem.innerHTML = '';
 		this.atBottom = true;
 		this.skippedLines = false;
+		this.gameSectionElem = null;
 	}
 	destroy() {
 		this.elem.onscroll = null;
@@ -853,6 +856,7 @@ export class BattleLog {
 				// Marks the highest/lowest effectiveness tiers (see battle-text-parser.ts) so they
 				// stand out 2pt larger than the otherwise-uniform effectiveness text size.
 				text = text.replace(/\^\^(.*?)\^\^/, '<span style="font-size:calc(1em + 2pt)">$1</span>');
+				text = text.replace(/%%(.*?)%%/, '<span style="font-size:calc(1em - 2pt)">$1</span>');
 				const replacement = `<span class="has-tooltip" style="text-decoration:underline dotted;cursor:help;" data-tooltip="effectiveness|${effMatch[1]}">${text}</span>`;
 				line = line.slice(0, effMatch.index) + replacement + line.slice(effMatch.index! + effMatch[0].length);
 			} else if (explMatch) {
@@ -863,6 +867,8 @@ export class BattleLog {
 				line = line.replace(/~~(.*?)~~/, '<s>$1</s>');
 				line = line.replace(/\|\|([^|]*)\|\|([^|]*)\|\|/, '<abbr title="$1" style="cursor:help;">$2</abbr>');
 				line = line.replace(/\^\^(.*?)\^\^/, '<span style="font-size:calc(1em + 2pt)">$1</span>');
+				// Ability change/swap lines (e.g. Mummy, Skill Swap) are marked with %%..%% to render 2pt smaller.
+				line = line.replace(/%%(.*?)%%/, '<span style="font-size:calc(1em - 2pt)">$1</span>');
 			}
 			if (line.startsWith('  ')) line = '<small>' + line.trim() + '</small>';
 			return line;
@@ -874,11 +880,18 @@ export class BattleLog {
 		this.addDiv('battle-history', message);
 	}
 	addNode(node: HTMLElement, preempt?: boolean) {
-		(preempt ? this.preemptElem : this.innerElem).appendChild(node);
+		(preempt ? this.preemptElem : (this.gameSectionElem || this.innerElem)).appendChild(node);
 		if (this.atBottom) { this.elem.scrollTop = this.elem.scrollHeight; }
 	}
 	updateScroll = () => { if (this.atBottom) { this.elem.scrollTop = this.elem.scrollHeight; } };
 	addDiv(className: string, innerHTML: string, preempt?: boolean) {
+		const dividerMatch = /\bset-game-divider\b[^"]*\bset-game-(\w+)\b/.exec(innerHTML);
+		if (dividerMatch) {
+			const section = document.createElement('div');
+			section.className = 'set-game-log-section set-game-log-' + dividerMatch[1];
+			this.innerElem.appendChild(section);
+			this.gameSectionElem = section;
+		}
 		const el = document.createElement('div');
 		el.className = className;
 		el.innerHTML = innerHTML;
@@ -1059,20 +1072,29 @@ export class BattleLog {
 			const text = `${abilityName} makes the user Immune to ${triggerLabel} ${triggerKind === 'flag' ? 'moves' : 'type moves'}`;
 			return { text, color: ABILITY_TEXT_COLOR, bg: ABILITY_COLOR + '22', border: ABILITY_COLOR + '66' };
 		}
-		if (tag === 'EFFECT_QUIRK' || tag === 'ABILITY_QUIRK') {
-			// EFFECT_QUIRK: a side-channel note (Battle#registerEffectivenessNote) for a source that
-			// can't hook the real Effectiveness event itself (an attacker's own ability, like Phantom
-			// Frost, or a move flag) - added next to its real, untouched chainModify purely for
-			// display. ABILITY_QUIRK: a real onEffectiveness contribution (Pokemon#
-			// getAbilityEffectivenessLabel) shown as its own row separate from the natural type
-			// interaction it stacks on top of. Same generated-from-parts caption either way - just
-			// "resistant/weak to" instead of ABILITY_IMMUNE's "Immune to", since this is a partial
-			// modifier, not a full block.
+		if (tag === 'REVEALED') {
+			const REVEALED_COLOR = '#705898';
+			return { text: "Revealed strips a Ghost-type's immunities and flips its contact resistance into a weakness", color: '#4b3a73', bg: REVEALED_COLOR + '22', border: REVEALED_COLOR + '66' };
+		}
+		if (tag === 'ITEM_IMMUNE') {
+			const [itemName, triggerLabel, triggerKind] = rest;
+			if (!itemName || !triggerLabel) return null;
+			const text = `${itemName} makes the holder Immune to ${triggerLabel} ${triggerKind === 'flag' ? 'moves' : 'type moves'}`;
+			return { text, color: ITEM_TEXT_COLOR, bg: ITEM_COLOR + '22', border: ITEM_COLOR + '66' };
+		}
+		if (tag === 'EFFECT_QUIRK' || tag === 'ABILITY_QUIRK' || tag === 'ITEM_QUIRK') {
+			// Partial modifier from a named source (ability, item or condition) - "weak/resistant to" instead of ABILITY_IMMUNE's "Immune to".
 			const [sourceName, typeLabel, direction] = rest;
 			if (!sourceName || !typeLabel) return null;
+			if (sourceName === 'Adept Fighter') {
+				const text = `Adept Fighter makes Ice/Rock/Steel types weak to ${typeLabel} moves`;
+				return { text, color: ABILITY_TEXT_COLOR, bg: ABILITY_COLOR + '22', border: ABILITY_COLOR + '66' };
+			}
 			const isRealType = Dex.types.get(typeLabel).exists;
-			const text = `${sourceName} makes the user ${direction === 'weak' ? 'weak' : 'resistant'} to ` +
+			const isItem = tag === 'ITEM_QUIRK';
+			const text = `${sourceName} makes the ${isItem ? 'holder' : 'user'} ${direction === 'weak' ? 'weak' : 'resistant'} to ` +
 				(isRealType ? `${typeLabel} type moves` : `${typeLabel} moves`);
+			if (isItem) return { text, color: ITEM_TEXT_COLOR, bg: ITEM_COLOR + '22', border: ITEM_COLOR + '66' };
 			return { text, color: ABILITY_TEXT_COLOR, bg: ABILITY_COLOR + '22', border: ABILITY_COLOR + '66' };
 		}
 		if (tag === 'FIELD') {
@@ -1110,7 +1132,7 @@ export class BattleLog {
 			}
 			// Magnet Rise/Discombobulate (volatiles) and Air Balloon (item) are, like Windswept
 			// above, not abilities either - same ground/weather color, not ability green.
-			if (['Magnet Rise', 'Discombobulate', 'Air Balloon'].includes(ability)) {
+			if (['Magnet Rise', 'Discombobulate', 'Air Balloon', 'Utility Umbrella'].includes(ability)) {
 				return {
 					text: `${ability} keeps ${targetName || 'this Pokémon'} off the ground`,
 					color: GROUND_TEXT_COLOR, bg: GROUND_COLOR + '22', border: GROUND_COLOR + '66',

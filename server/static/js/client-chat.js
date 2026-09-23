@@ -52,7 +52,9 @@
 
 		focus: function (e, focusTextbox) {
 			var target = e && e.target;
-			if (target && ['TEXTAREA', 'INPUT', 'SELECT'].includes(target.tagName)) {
+			// Also covers clicks on icons/spans nested inside a button (e.g. team preview
+			// picons) - tagName alone misses those since e.target is the innermost element.
+			if (target && $(target).closest('button, input, select, textarea').length) {
 				// this workaround works for iOS 12 but not iOS 13
 				/* if (window.isiOS) {
 					// iOS will not bring up a keyboard unless you manually blur and refocus

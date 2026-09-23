@@ -216,6 +216,7 @@ export const TypeChart: import('../sim/dex-data').TypeDataTable = {
 	fairy: {
 		damageTaken: {
 			// Weak
+			aura: 1,
 			binding: 1,
 			magic: 1,
 			solar: 1,
@@ -237,7 +238,6 @@ export const TypeChart: import('../sim/dex-data').TypeDataTable = {
 			Stellar: 0,
 			Water: 0,
 			// Resist
-			aura: 2,
 			weapon: 2,
 			Banal: 2,
 			Dragon: 2,
@@ -594,6 +594,7 @@ export const TypeChart: import('../sim/dex-data').TypeDataTable = {
 			Psychic: 0,
 			Stellar: 0,
 			// Resist
+			aura: 2,
 			beam: 2,
 			kick: 2,
 			punch: 2,
@@ -781,6 +782,7 @@ export const TypeChart: import('../sim/dex-data').TypeDataTable = {
 			Psychic: 0,
 			Stellar: 0,
 			// Resist
+			aura: 2,
 			bite: 2,
 			crash: 2,
 			kick: 2,

@@ -738,6 +738,91 @@ License: GPLv2
 	80%  { opacity: 0.45; }
 	100% { transform: translate(var(--dx, 0px), -60px) scale(1.25); opacity: 0; }
 }
+/* Teravolt/Turboblaze Overdrive - see updateWeather/randomizeOverdriveArcs in battle-animations.ts. */
+.overdrivefx {
+	position: absolute;
+	top: 0; left: 0; right: 0; bottom: 0;
+	overflow: hidden;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.6s ease;
+}
+.overdrivefx.active { opacity: 1; }
+.overdrivefx .overdrive-arc {
+	/* left/top/width/height/--rot are randomized per arc in JS (see buildOverdriveArcs in
+	   battle-animations.ts); the bolt/fork paths inside carry their own --len and timing. */
+	position: absolute;
+	overflow: visible;
+	transform: rotate(var(--rot, 0deg));
+	filter: drop-shadow(0 0 3px #7fd8ff) drop-shadow(0 0 6px #3ba7f0);
+}
+.overdrivefx .overdrive-arc-bolt, .overdrivefx .overdrive-arc-fork {
+	/* d/--len/animation-duration/animation-delay are randomized per bolt in JS - each is a fresh
+	   procedural (midpoint-displacement) path, so stroke-dasharray/dashoffset "draw" it on. */
+	fill: none;
+	stroke: #eaf6ff;
+	stroke-linejoin: miter;
+	stroke-linecap: round;
+	stroke-dasharray: var(--len, 40);
+	stroke-dashoffset: var(--len, 40);
+	opacity: 0;
+	animation-name: overdrive-arc-flash;
+	animation-iteration-count: infinite;
+	animation-timing-function: ease-out;
+}
+.overdrivefx .overdrive-arc-bolt { stroke-width: 1.4; }
+.overdrivefx .overdrive-arc-fork { stroke-width: 0.9; }
+/* A real strike: an almost-instant flash to full brightness (with the stroke drawing on in the
+   same instant), one quick stutter right at the strike, then a longer decaying afterglow - not
+   two evenly-spaced flashes of the same brightness. */
+@keyframes overdrive-arc-flash {
+	0%, 50% { opacity: 0; stroke-dashoffset: var(--len, 40); }
+	51% { opacity: 1; stroke-dashoffset: 0; }
+	52.5% { opacity: 0.5; }
+	54% { opacity: 0.95; }
+	58% { opacity: 0.55; }
+	64% { opacity: 0.28; }
+	72% { opacity: 0.1; }
+	80%, 100% { opacity: 0; stroke-dashoffset: 0; }
+}
+/* Heat-hazes the whole field (background + sprites) via backdrop-filter, not any one sprite's own pixels. */
+.overdrivehaze {
+	position: absolute;
+	inset: -15%;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.6s ease;
+}
+.overdrivehaze.active {
+	opacity: 1;
+	backdrop-filter: url(#overdrive-air-distortion);
+	-webkit-backdrop-filter: url(#overdrive-air-distortion);
+	/* Fades the whole effect out near the top/bottom instead of hard-clipping at the field edge. */
+	mask-image: linear-gradient(to bottom, transparent 8%, black 22%, black 78%, transparent 92%);
+	-webkit-mask-image: linear-gradient(to bottom, transparent 8%, black 22%, black 78%, transparent 92%);
+}
+.overdrivehaze-glow {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+}
+/* A few large, blurred blobs clustered around the Turboblaze holder - one continuous aura, not particles. */
+.aureglow {
+	position: absolute;
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(255, 120, 45, 0.65) 0%, rgba(255, 90, 30, 0.32) 45%, rgba(255, 80, 20, 0) 75%);
+	filter: blur(22px);
+	opacity: 0;
+	animation-name: aureglow-drift;
+	animation-iteration-count: infinite;
+	animation-timing-function: ease-in-out;
+}
+@keyframes aureglow-drift {
+	0%   { transform: translate(0, 0) scale(0.85); opacity: 0; }
+	30%  { opacity: 1; }
+	70%  { opacity: 0.85; }
+	100% { transform: translate(var(--dx, 0px), var(--dy, -10px)) scale(1.15); opacity: 0; }
+}
 .gravityweather {
 	background: #DDAAEE url(../fx/weather-gravity.png) no-repeat scroll left top;
 	color: #661155;
@@ -899,6 +984,14 @@ License: GPLv2
 	background: #4FC3F7;
 	box-shadow: 0 0 6px 2px rgba(79,195,247,0.95);
 }
+/* Shadow Shield's body + edge wisps, tinted a dark spirit-purple instead of sky-blue. */
+.pokemoneffect-shadowshield {
+	pointer-events: none;
+	overflow: visible;
+}
+.pokemoneffect-shadowshield .dustwisp {
+	filter: brightness(0) saturate(100%) invert(20%) sepia(45%) saturate(1500%) hue-rotate(230deg) brightness(85%) contrast(105%);
+}
 /* --dx/--dy are set per-wisp inline (see addSideCondition in battle-animations.ts) so each
    particle drifts its own randomized direction instead of every wisp rising in lockstep;
    the fallback here only applies if a wisp is ever created without them. */
@@ -931,6 +1024,51 @@ License: GPLv2
 	0%, 70%, 100% { opacity: 0; transform: scale(0.3); }
 	85% { opacity: 1; transform: scale(1.15); }
 	92% { opacity: 0.6; transform: scale(0.9); }
+}
+/* Magnet Rise's "maglev" trail (PokemonSprite#addEffect in battle-animations.ts) - anchored at
+   the Pokemon's original (pre-lift) ground position, filling the gap the lift opens up
+   underneath it. Small blue light streaks rise toward the Pokemon from a ring around its feet
+   (left/top set per-particle inline by buildMagnetRiseParticles); a paired electric spark sits
+   at each streak's own spot, sharing its exact animation-duration/delay so the spark always
+   flashes right as that streak reaches its own fade-out instead of on unrelated timing. */
+.pokemoneffect-magnetrise {
+	pointer-events: none;
+	overflow: visible;
+}
+.magnetrise-streak {
+	position: absolute;
+	width: 3px;
+	background: linear-gradient(to top, rgba(79,195,247,0) 0%, rgba(79,195,247,0.9) 45%, rgba(179,236,255,1) 100%);
+	border-radius: 2px;
+	opacity: 0;
+	animation-name: magnetrise-streak-rise;
+	animation-iteration-count: infinite;
+	animation-timing-function: ease-out;
+}
+/* --rise is set per-streak inline (see buildMagnetRiseParticles in battle-animations.ts) so they
+   don't all top out at the same height; the fallback only applies if one is ever built without it. */
+@keyframes magnetrise-streak-rise {
+	0%   { transform: translateY(0); opacity: 0; }
+	15%  { opacity: 0.9; }
+	80%  { opacity: 0.35; }
+	100% { transform: translateY(calc(-1 * var(--rise, 20px))); opacity: 0; }
+}
+.magnetrise-spark {
+	position: absolute;
+	width: 5px;
+	height: 5px;
+	background: #fff9c4;
+	border-radius: 50%;
+	box-shadow: 0 0 5px 2px rgba(79,195,247,0.9), 0 0 2px 1px #ffffff;
+	opacity: 0;
+	animation-name: magnetrise-spark-flash;
+	animation-iteration-count: infinite;
+	animation-timing-function: ease-out;
+}
+@keyframes magnetrise-spark-flash {
+	0%, 75%, 100% { opacity: 0; transform: scale(0.4); }
+	85% { opacity: 1; transform: scale(1.2); }
+	92% { opacity: 0.5; transform: scale(0.8); }
 }
 .turnstatus-protect {
 	background: #DD88DD;
@@ -1229,8 +1367,8 @@ License: GPLv2
 	gap: 2px;
 }
 #tooltipwrapper .tooltip .movetooltip-flagrow + .movetooltip-flagrow {
-	margin-top: -6px;
-	margin-right: 32px;
+	margin-top: 0px;
+	margin-right: 10px;
 }
 #tooltipwrapper .tooltip-itemcard .item-grid-name {
 	font-size: 15px;
@@ -1388,3 +1526,20 @@ License: GPLv2
 .set-game-green { background: rgba(60,180,90,0.20); border: 1px solid rgba(60,180,90,0.5); }
 .set-game-blue { background: rgba(60,120,220,0.20); border: 1px solid rgba(60,120,220,0.5); }
 .set-game-purple { background: rgba(165,70,200,0.20); border: 1px solid rgba(165,70,200,0.5); }
+/* One continuous section per game (see BattleLog#addDiv/addNode), bled to the log's true edges like .chat.highlighted. */
+.set-game-log-section {
+	margin: 4px -8px 0;
+	padding: 4px 8px 2px;
+	border-top: 2px solid rgba(0,0,0,0.15);
+}
+.set-game-log-grey { background: rgba(130,130,130,0.09); }
+.set-game-log-yellow { background: rgba(210,180,40,0.09); }
+.set-game-log-green { background: rgba(60,180,90,0.09); }
+.set-game-log-blue { background: rgba(60,120,220,0.09); }
+.set-game-log-purple { background: rgba(165,70,200,0.09); }
+/* Turn headers have their own opaque background (.message-log h2, incl. .dark) that would otherwise hide the section tint - h2.battle-history outranks both regardless of stylesheet load order. */
+.set-game-log-section.set-game-log-grey h2.battle-history { background: rgba(130,130,130,0.28); }
+.set-game-log-section.set-game-log-yellow h2.battle-history { background: rgba(210,180,40,0.28); }
+.set-game-log-section.set-game-log-green h2.battle-history { background: rgba(60,180,90,0.28); }
+.set-game-log-section.set-game-log-blue h2.battle-history { background: rgba(60,120,220,0.28); }
+.set-game-log-section.set-game-log-purple h2.battle-history { background: rgba(165,70,200,0.28); }

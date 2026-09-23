@@ -164,7 +164,7 @@ export abstract class RoomGame<PlayerClass extends RoomGamePlayer = RoomGamePlay
 	}
 	/**
 	 * This is purely for cleanup, suitable for calling from `destroy()`.
-	 * You should make a different function, call it `end` or something, to end a game properly. See BestOfGame for an example of an `end` function.
+	 * You should make a different function, call it `end` or something, to end a game properly. See RoomBattle.end for an example of an `end` function.
 	 */
 	setEnded() {
 		if (this.ended) return;

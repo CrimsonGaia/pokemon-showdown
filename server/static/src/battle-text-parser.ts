@@ -652,6 +652,10 @@ export class BattleTextParser {
 				const template = this.template('activateWeaken');
 				return line1 + template.replace('[POKEMON]', this.pokemon(pokemon)).replace('[ITEM]', this.effect(item));
 			}
+			if (kwArgs.broken) {
+				const template = this.template('activateBroken');
+				return line1 + template.replace('[POKEMON]', this.pokemon(pokemon)).replace('[ITEM]', this.effect(item));
+			}
 			let template = this.template('end', item, 'NODEFAULT');
 			if (!template) template = this.template('activateItem').replace('[ITEM]', this.effect(item));
 			return line1 + template.replace('[POKEMON]', this.pokemon(pokemon)).replace('[TARGET]', this.pokemon(kwArgs.of));

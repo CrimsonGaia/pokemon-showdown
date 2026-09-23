@@ -5,6 +5,14 @@ ingress:
     service: http://127.0.0.1:8080
 
   - hostname: indigostarstorm.com
+    path: ^/~~[^/]+/action\.php$
+    service: http://127.0.0.1:8080
+
+  - hostname: www.indigostarstorm.com
+    path: ^/~~[^/]+/action\.php$
+    service: http://127.0.0.1:8080
+
+  - hostname: indigostarstorm.com
     service: http://127.0.0.1:8000
 
   - hostname: www.indigostarstorm.com

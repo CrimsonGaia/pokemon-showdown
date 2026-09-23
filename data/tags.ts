@@ -219,11 +219,6 @@ export const Tags: { [id: IDEntry]: TagData } = {
 		desc: "Move is a wing-based attack.",
 		moveFilter: move => 'wing' in move.flags,
 	},
-	bypassprotect: {
-		name: "Bypass Protect",
-		desc: "Bypasses Protect, Detect, King's Shield, and Spiky Shield.",
-		moveFilter: move => move.target !== 'self' && !('protect' in move.flags),
-	},
 	nonreflectable: {
 		name: "Nonreflectable",
 		desc: "Can't be bounced by Magic Coat or Magic Bounce.",

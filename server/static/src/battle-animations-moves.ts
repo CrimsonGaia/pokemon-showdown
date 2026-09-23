@@ -4935,6 +4935,23 @@ export const BattleMoveAnims: AnimTable = {
 			}, 'linear');
 		},
 	},
+	abduct: {
+		anim: BattleOtherAnims.flight.anim,
+		prepareAnim(scene, [attacker, defender]) {
+			attacker.anim({ x: defender.x, y: defender.y, z: defender.behind(-30), time: 300, }, 'ballistic');
+			attacker.anim({
+				opacity: 0.2,
+				y: defender.y + 80,
+				time: 300,
+			}, 'linear');
+			defender.delay(300);
+			defender.anim({
+				opacity: 0.2,
+				y: defender.y + 80,
+				time: 300,
+			}, 'linear');
+		},
+	},
 	skydrop: {
 		anim: BattleOtherAnims.contactattack.anim,
 		prepareAnim(scene, [attacker, defender]) {
@@ -9423,6 +9440,74 @@ export const BattleMoveAnims: AnimTable = {
 			defender.anim({
 				time: 300,
 			}, 'swing');
+		},
+	},
+	leap: {
+		anim: BattleOtherAnims.selfstatus.anim,
+		prepareAnim(scene, [attacker]) {
+			attacker.anim({
+				opacity: 0.2,
+				y: attacker.y + 80,
+				time: 300,
+			}, 'linear');
+		},
+	},
+	burrow: {
+		anim: BattleOtherAnims.selfstatus.anim,
+		prepareAnim(scene, [attacker]) {
+			attacker.anim({
+				opacity: 0.2,
+				y: attacker.y - 80,
+				time: 300,
+			}, 'linear');
+		},
+	},
+	disperse: {
+		anim: BattleOtherAnims.selfstatus.anim,
+		prepareAnim(scene, [attacker]) {
+			scene.showEffect(attacker.sp, {
+				x: attacker.x,
+				y: attacker.y,
+				z: attacker.z,
+				opacity: 0.4,
+				time: 0,
+			}, {
+				x: attacker.x - 30,
+				y: attacker.y + 20,
+				scale: 1.5,
+				opacity: 0,
+				time: 400,
+			}, 'accel');
+			scene.showEffect(attacker.sp, {
+				x: attacker.x,
+				y: attacker.y,
+				z: attacker.z,
+				opacity: 0.4,
+				time: 150,
+			}, {
+				x: attacker.x + 30,
+				y: attacker.y - 20,
+				scale: 1.5,
+				opacity: 0,
+				time: 550,
+			}, 'accel');
+			scene.showEffect(attacker.sp, {
+				x: attacker.x,
+				y: attacker.y,
+				z: attacker.z,
+				opacity: 0.4,
+				time: 300,
+			}, {
+				x: attacker.x,
+				y: attacker.y - 40,
+				scale: 1.5,
+				opacity: 0,
+				time: 700,
+			}, 'accel');
+			attacker.anim({
+				opacity: 0.2,
+				time: 300,
+			}, 'linear');
 		},
 	},
 	leechlife: {

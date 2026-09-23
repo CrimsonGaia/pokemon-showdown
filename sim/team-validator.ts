@@ -8,30 +8,7 @@ import { Tags } from '../data/tags';
 import { Teams } from './teams';
 import { PRNG } from './prng';
 import { type RuleTable } from './dex-formats';
-// Every natural type is barred from Terastallizing into one specific other type (independent of
-// the Banal -> Stellar ban below, which is handled separately since Banal is a move-flag
-// pseudo-type rather than a real one). A dual-type Pokemon is barred from each of its two types'
-// banned Tera types.
-const NATURAL_TYPE_TERA_BANS: { [typeid: string]: string } = {
-	bug: 'Dragon',
-	dark: 'Fighting',
-	dragon: 'Fairy',
-	electric: 'Ice',
-	fairy: 'Dark',
-	fighting: 'Poison',
-	fire: 'Water',
-	flying: 'Ground',
-	ghost: 'Normal',
-	grass: 'Ghost',
-	ground: 'Flying',
-	ice: 'Rock',
-	normal: 'Psychic',
-	poison: 'Steel',
-	psychic: 'Bug',
-	rock: 'Electric',
-	steel: 'Grass',
-	water: 'Fire',
-};
+import { NATURAL_TYPE_TERA_BANS, getDefaultTeraType } from './dex-data';
 /**
  * Describes a possible way to get a pokemon. Is not exhaustive!
  * sourcesBefore covers all sources that do not have exclusive
@@ -235,10 +212,10 @@ export class TeamValidator {
 		if (ability2.id && !ability2.exists) { { return [`"${set.ability2}" is an invalid ability.`]; } }
 		if (nature.id && !nature.exists) { { problems.push(`"${set.nature}" is an invalid nature.`); } }
 		if (!ruleTable.has('terastalclause') || ruleTable.has('bonustypemod')) {
-			// Banal is a move-flag pseudo-type, not a real Tera Type - a naturally Banal-typed
-			// Pokemon (e.g. Type: Null) defaults to Normal instead when no Tera Type is chosen.
 			const isNaturallyBanal = species.types.some(t => toID(t) === 'banal');
-			const defaultTeraType = toID(species.types[0]) === 'banal' ? 'Normal' : species.types[0];
+			const defaultTeraType = getDefaultTeraType(
+				species.types, dex.types.names(), pool => pool[Math.floor(Math.random() * pool.length)]
+			);
 			const type = dex.types.get(set.teraType || species.requiredTeraType || defaultTeraType);
 			const naturallyBannedType = species.types.map(t => NATURAL_TYPE_TERA_BANS[toID(t)]).find(banned => banned === type.name);
 			if (!type.exists || type.isNonstandard) { problems.push(`${name}'s Terastal type (${set.teraType}) is invalid.`); }
@@ -267,11 +244,14 @@ export class TeamValidator {
 			problem = this.checkAbility(set, ability2, setHas);
 			if (problem) problems.push(problem);
 		}
-		// Guard Action validation: species pool first, then let the ability override it.
+		// Guard Action validation: species pool first, then let the item/ability override it.
+		// Precedence matches Pokemon#getGuardActionMove: item, then ability slot 1, then ability slot 2.
 		const guardActionPool = [...new Set([...(species.guardAction || []), ...(tierSpecies.guardAction || [])])].map(m => toID(m));
-		const abilityForcedGuardAction = (ability as any).forcedGuardAction ? toID((ability as any).forcedGuardAction) : '';
-		const abilityBlocksGuardAction = !!(ability as any).blocksGuardAction;
-		if (abilityBlocksGuardAction) { delete set.guardAction; } 
+		const hasGuardActionOpinion = (source: AnyObject) => !!(source.forcedGuardAction || source.blocksGuardAction);
+		const guardActionSource = hasGuardActionOpinion(item) ? item : hasGuardActionOpinion(ability) ? ability : hasGuardActionOpinion(ability2) ? ability2 : null;
+		const abilityForcedGuardAction = guardActionSource?.forcedGuardAction ? toID(guardActionSource.forcedGuardAction) : '';
+		const abilityBlocksGuardAction = !!guardActionSource?.blocksGuardAction;
+		if (abilityBlocksGuardAction) { delete set.guardAction; }
 		else if (abilityForcedGuardAction) { set.guardAction = dex.moves.get(abilityForcedGuardAction).name; } 
 		else if (guardActionPool.length) {
 			let guardActionId = toID(set.guardAction);
@@ -406,12 +386,12 @@ export class TeamValidator {
 			} else { problems.push(`Necrozma-Ultra must start the battle as Necrozma-Dusk-Mane or Necrozma-Dawn-Wings holding Ultranecrozium Z. Please specify which Necrozma it should start as.`); }
 		} else if (species.baseSpecies === 'Zygarde') {
 			if (species.name === 'Zygarde-Complete' || species.name === 'Zygarde-Mega') { problems.push(`${species.name} must start the battle as Zygarde or Zygarde-10% with Power Construct. Please specify which Zygarde it should start as.`); }
-			if (item.id === 'zygardite' && set.ability !== 'Power Construct') { problems.push(`Zygarde holding Zygardite can only Mega Evolve with the Power Construct ability.`); }
+			if (item.id === 'zygardite' && set.ability !== 'Power Construct' && set.ability2 !== 'Power Construct') { problems.push(`Zygarde holding Zygardite can only Mega Evolve with the Power Construct ability.`); }
 		} else if (species.baseSpecies === 'Terapagos') {
 			set.species = 'Terapagos';
 			set.ability = 'Tera Shift';
 		} else if (species.battleOnly) {
-			if (species.requiredAbility && set.ability !== species.requiredAbility) { problems.push(`${species.name} transforms in-battle with ${species.requiredAbility}, please fix its ability.`); } // Darmanitan-Zen
+			if (species.requiredAbility && set.ability !== species.requiredAbility && set.ability2 !== species.requiredAbility) { problems.push(`${species.name} transforms in-battle with ${species.requiredAbility}, please fix its ability.`); } // Darmanitan-Zen
 			if (species.requiredItems) { if (!species.requiredItems.includes(item.name)) { problems.push(`${species.name} transforms in-battle with ${species.requiredItem}, please fix its item.`); } } // Mega or Primal
 			if (species.requiredMove && !set.moves.map(toID).includes(toID(species.requiredMove))) { problems.push(`${species.name} transforms in-battle with ${species.requiredMove}, please fix its moves.`); } // Meloetta-Pirouette, Rayquaza-Mega
 			if (typeof species.battleOnly !== 'string') { throw new Error(`${species.name} should have a string battleOnly`); } // Ultra Necrozma and Complete Zygarde are already checked above

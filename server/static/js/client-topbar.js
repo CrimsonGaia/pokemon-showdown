@@ -420,6 +420,7 @@
 			var onePanel = !!Dex.prefs('onepanel');
 			if ($(window).width() >= 660) { buf += '<p><label class="optlabel">Layout: <select name="onepanel" class="button"><option value=""' + (!onePanel ? ' selected="selected"' : '') + '>&#x25EB; Left and right panels</option><option value="1"' + (onePanel ? ' selected="selected"' : '') + '>&#x25FB; Single panel</option></select></label></p>'; }
 			buf += '<p><label class="optlabel">Background: <button class="button" name="background">Change background</button></label></p>';
+			buf += '<p><label class="optlabel">Music: <button class="button" name="battlemusic">Battle Music...</button></label></p>';
 			buf += '<p><label class="checkbox"><input type="checkbox" name="noanim"' + (Dex.prefs('noanim') ? ' checked' : '') + ' /> Disable animations</label></p>';
 			if (navigator.userAgent.includes(' Chrome/64.')) { buf += '<p><label class="checkbox"><input type="checkbox" name="nogif"' + (Dex.prefs('nogif') ? ' checked' : '') + ' /> Disable GIFs for Chrome 64 bug</label></p>'; }
 			buf += '<p><label class="checkbox"><input type="checkbox" name="bwgfx"' + (Dex.prefs('bwgfx') ? ' checked' : '') + ' /> Use 2D sprites instead of 3D models</label></p>';
@@ -536,6 +537,7 @@
 			Storage.prefs('leavePopupRoom', leavePopupRoom);
 		},
 		background: function (e) { app.addPopup(CustomBackgroundPopup); },
+		battlemusic: function (e) { app.addPopup(BattleMusicPopup); },
 		setOnePanel: function (e) {
 			app.singlePanelMode = !!e.currentTarget.value;
 			Storage.prefs('onepanel', !!e.currentTarget.value);
@@ -606,19 +608,34 @@
 	});
 	var AvatarsPopup = this.AvatarsPopup = Popup.extend({
 		type: 'semimodal',
+		events: {
+			'input input[name=avatarsearch]': 'filterAvatars'
+		},
 		initialize: function () {
-			var cur = +app.user.get('avatar');
+			var rawCur = app.user.get('avatar');
+			var curName = (window.BattleAvatarNumbers && Object.prototype.hasOwnProperty.call(window.BattleAvatarNumbers, rawCur)) ?
+				window.BattleAvatarNumbers[rawCur] : rawCur;
+			var avatarList = window.BattleAvatarList || [];
 			var buf = '';
 			buf += '<p>Choose an avatar or <button name="close" class="button">Cancel</button></p>';
+			buf += '<p><input type="text" class="textbox autofocus" name="avatarsearch" placeholder="Search avatars…" autocomplete="off" /></p>';
 			buf += '<div class="avatarlist">';
-			for (var i = 1; i <= 293; i++) {
-				if (i === 162 || i === 168) continue;
-				var offset = '-' + (((i - 1) % 16) * 80 + 1) + 'px -' + (Math.floor((i - 1) / 16) * 80 + 1) + 'px';
-				buf += '<button name="setAvatar" value="' + i + '" style="background-position:' + offset + '" class="option pixelated' + (i === cur ? ' cur' : '') + '" title="/avatar ' + i + '"></button>';
+			for (var i = 0; i < avatarList.length; i++) {
+				var name = avatarList[i];
+				buf += '<button name="setAvatar" value="' + name + '" data-name="' + name + '" class="option pixelated' + (name === curName ? ' cur' : '') + '" title="/avatar ' + name + '">' +
+					'<img src="' + Dex.resolveAvatar(name) + '" width="64" height="64" class="pixelated" alt="" />' +
+					'<span class="avatarname">' + BattleLog.escapeHTML(name) + '</span></button>';
 			}
 			buf += '</div><div style="clear:left"></div>';
 			buf += '<p><button name="close" class="button">Cancel</button></p>';
 			this.$el.html(buf).css('max-width', 780);
+		},
+		filterAvatars: function (e) {
+			var term = ('' + e.currentTarget.value).toLowerCase();
+			this.$('.avatarlist button').each(function () {
+				var name = this.getAttribute('data-name') || '';
+				this.style.display = (!term || name.indexOf(term) >= 0) ? '' : 'none';
+			});
 		},
 		setAvatar: function (avatar) {
 			// Replace avatar number with name before sending it to the server, only the client knows what to do with the numbers
@@ -722,6 +739,35 @@
 		};
 		reader.readAsDataURL(file);
 	};
+	var BattleMusicPopup = this.BattleMusicPopup = Popup.extend({
+		type: 'semimodal',
+		initialize: function () {
+			var buf = '';
+			buf += '<p>Choose which songs can be rolled for battle music, or <button name="close" class="button">Cancel</button></p>';
+			buf += '<p>All are on by default. Click one to turn it off - it\'ll never be picked until you turn it back on.</p>';
+			buf += '<div class="musiclist">';
+			var disabled = Storage.prefs('disabledbgm') || {};
+			var tracks = window.BattleBGMTracks || [];
+			for (var i = 0; i < tracks.length; i++) {
+				var track = tracks[i];
+				var isOn = !disabled[track.id];
+				buf += '<button type="button" class="textbox" name="toggleBgmTrack" value="' + track.id + '" style="' +
+					'font-weight: bold; font-size: 10.5px; cursor: pointer; padding: 3px 8px; margin: 2px; ' +
+					'background: ' + (isOn ? 'rgba(60,180,90,0.35)' : 'rgba(130,130,130,0.22)') + '; ' +
+					'color: ' + (isOn ? 'inherit' : '#888') + '; text-decoration: ' + (isOn ? 'none' : 'line-through') + ';' +
+					'">' + BattleLog.escapeHTML(track.name) + '</button>';
+			}
+			buf += '</div><div style="clear:left"></div>';
+			buf += '<p><button name="close" class="button">Done</button></p>';
+			this.$el.html(buf).css('max-width', 520);
+		},
+		toggleBgmTrack: function (trackId) {
+			var disabled = Storage.prefs('disabledbgm') || {};
+			if (disabled[trackId]) { delete disabled[trackId]; } else { disabled[trackId] = true; }
+			Storage.prefs('disabledbgm', disabled);
+			this.initialize();
+		}
+	});
 	var ConfirmBackgroundPopup = this.ConfirmBackgroundPopup = Popup.extend({
 		initialize: function (data) {
 			var buf = '<br>';

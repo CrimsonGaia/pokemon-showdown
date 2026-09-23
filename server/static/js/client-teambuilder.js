@@ -1,6 +1,10 @@
 (function (exports, $) {
 	// this is a useful global
 	var teams;
+	// Box-type teams (created via "New Box" or imported as "-box") use a capacity well above any
+	// real format's team size (max 10, for ISL formats) - anything bigger is a box, regardless of
+	// which historical box capacity (24, 50, 200) it happens to carry.
+	function isBoxCapacity(capacity) { return capacity > 10; }
 	var isIndigoStarstorm = this.curTeam && this.curTeam.format && (this.curTeam.format.includes('indigostarstorm') || this.curTeam.format.includes('isl'));
 	//region Affinity/Aversion
 	exports.TypeAffinityAversion = {
@@ -69,6 +73,10 @@
 		steel: 'Grass',
 		water: 'Fire',
 	};
+	// getEffectiveTeraType's resolved default is cached per set object (WeakMap, so it never leaks) -
+	// otherwise the Ground/Flying, Fire/Water random-fallback branch would re-roll a new type on
+	// every render (switching Pokemon, revisiting the team page), making the shown default flicker.
+	var randomDefaultTeraTypeCache = new WeakMap();
 	//region Self-inflicted Aura triggers
 	// The Aura status replaces a Pokemon's 2nd ability slot while active. These are every move and
 	// ability in the dex that grants an Aura to its OWN user (not to an opponent) with a fixed,
@@ -162,6 +170,8 @@
 			'click button.teraforme': 'teraFormeSelect',
 			'click button[name=formeToggle]': 'formeToggleSelect',
 			'click button[name=genderToggle]': 'genderToggleChange',
+			'click button[name=viewModeToggle]': 'viewModeToggleChange',
+			'click .gridcard-editlink': 'gridCardClick',
 			// stats
 			'keyup .statform input.numform': 'statChange',
 			'input .statform input[type=number].numform': 'statChange',
@@ -236,7 +246,7 @@
 				var moveName = set.moves && set.moves[m];
 				if (!moveName) continue;
 				var move = dex.moves.get(moveName);
-				if (move && move.exists && move.flags && move.flags.infusible) infusedMoves.push(move);
+				if (move && move.exists && move.flags && move.flags.infusible && !this.speciesLearnsMoveNaturally(species, move.id)) infusedMoves.push(move);
 			}
 			var $teamchart = this.$('.teamchart li[value="' + chartIndex + '"]');
 			for (var slot = 0; slot < infusibleSlots; slot++) {
@@ -613,7 +623,7 @@
 					if (team.folder) formatText += team.folder + '/';
 					// teams and boxes are <div>s rather than <button>s because Firefox doesn't support dragging and dropping buttons.
 					buf += '<li><div name="edit" data-value="' + i + '" class="team';
-					if (team.capacity === 24) buf += ' pc-box';
+					if (isBoxCapacity(team.capacity)) buf += ' pc-box';
 					buf += '" draggable="true">' + BattleLog.escapeHTML(formatText) + '<strong>' + BattleLog.escapeHTML(team.name) + '</strong><br /><small>';
 					buf += Storage.getTeamIcons(team);
 					buf += '</small></div><button name="edit" value="' + i + '"><i class="fa fa-pencil" aria-label="Edit" title="Edit (you can also just click on the team)"></i></button><button name="duplicate" value="' + i + '" title="Duplicate" aria-label="Duplicate"><i class="fa fa-clone"></i></button><button name="delete" value="' + i + '"><i class="fa fa-trash"></i> Delete</button></li>';
@@ -749,6 +759,23 @@
 			}
 		},
 		//region button actions
+		// Calls fn(obj, prop) once per room+side with a real team selected, so team-index shifts stay in sync everywhere (mainmenu/tournament's single curTeamIndex, and test battle's separate p1/p2TeamIndex).
+		forEachTeamSelection: function (fn) {
+			for (var room in app.rooms) {
+				var curRoom = app.rooms[room];
+				if (curRoom.type === 'testbattle') {
+					var p1Selection = curRoom.$('button.teamselect[data-side=p1]').val();
+					var p2Selection = curRoom.$('button.teamselect[data-side=p2]').val();
+					if (p1Selection && p1Selection !== 'random') fn(curRoom, 'p1TeamIndex');
+					if (p2Selection && p2Selection !== 'random') fn(curRoom, 'p2TeamIndex');
+					continue;
+				}
+				var selection = curRoom.$('button.teamselect').val();
+				if (!selection || selection === 'random') continue;
+				var obj = curRoom.id === "" ? curRoom : curRoom.tournamentBox;
+				if (obj) fn(obj, 'curTeamIndex');
+			}
+		},
 		revealFolder: function () { Storage.revealFolder(); },
 		reloadTeamsFolder: function () { Storage.nwLoadTeams(); },
 		edit: function (i) {
@@ -760,9 +787,13 @@
 			this.curTeam.gen = this.getGen(this.curTeam.format);
 			this.curTeam.dex = Dex.forGen(this.curTeam.gen);
 			if (this.curTeam.format.includes('indigostarstorm') || this.curTeam.format.toLowerCase().includes('isl')) { this.curTeam.dex = Dex.mod('gen9indigostarstorm'); }
-			if (this.curTeam.capacity !== 24 && this.curTeam.capacity !== 50) {
-				if ((this.curTeam.format.includes('indigostarstorm') || this.curTeam.format.toLowerCase().includes('isl')) && this.curTeam.capacity !== 10) { this.curTeam.capacity = 10; } 
+			if (!isBoxCapacity(this.curTeam.capacity)) {
+				if ((this.curTeam.format.includes('indigostarstorm') || this.curTeam.format.toLowerCase().includes('isl')) && this.curTeam.capacity !== 10) { this.curTeam.capacity = 10; }
 				else if (!(this.curTeam.format.includes('indigostarstorm') || this.curTeam.format.toLowerCase().includes('isl')) && this.curTeam.capacity !== 6) { this.curTeam.capacity = 6; }
+			} else if (this.curTeam.capacity < 200) {
+				// Older boxes (capacity 24 or 50, from before the box limit was raised) get bumped
+				// up to the current limit the first time they're opened, instead of staying capped.
+				this.curTeam.capacity = 200;
 			}
 			Storage.activeSetList = this.curSetList = Storage.unpackTeam(this.curTeam.team);
 			for (var k = 0; k < this.curSetList.length; k++) {
@@ -793,13 +824,10 @@
 			i = +i;
 			this.deletedTeamLoc = i;
 			this.deletedTeam = teams.splice(i, 1)[0];
-			for (var room in app.rooms) {
-				var selection = app.rooms[room].$('button.teamselect').val();
-				if (!selection || selection === 'random') continue;
-				var obj = app.rooms[room].id === "" ? app.rooms[room] : app.rooms[room].tournamentBox;
-				if (i < obj.curTeamIndex) { obj.curTeamIndex--; } 
-				else if (i === obj.curTeamIndex) { obj.curTeamIndex = -1; }
-			}
+			this.forEachTeamSelection(function (obj, prop) {
+				if (i < obj[prop]) { obj[prop]--; }
+				else if (i === obj[prop]) { obj[prop] = -1; }
+			});
 			Storage.deleteTeam(this.deletedTeam);
 			app.user.trigger('saveteams');
 			this.updateTeamList();
@@ -807,13 +835,11 @@
 		undoDelete: function () { 
 			if (this.deletedTeamLoc >= 0) {
 				teams.splice(this.deletedTeamLoc, 0, this.deletedTeam);
-				for (var room in app.rooms) {
-					var selection = app.rooms[room].$('button.teamselect').val();
-					if (!selection || selection === 'random') continue;
-					var obj = app.rooms[room].id === "" ? app.rooms[room] : app.rooms[room].tournamentBox;
-					if (this.deletedTeamLoc < obj.curTeamIndex + 1) { obj.curTeamIndex++; } 
-					else if (obj.curTeamIndex === -1) { obj.curTeamIndex = this.deletedTeamLoc; }
-				}
+				var deletedTeamLoc = this.deletedTeamLoc;
+				this.forEachTeamSelection(function (obj, prop) {
+					if (deletedTeamLoc < obj[prop] + 1) { obj[prop]++; }
+					else if (obj[prop] === -1) { obj[prop] = deletedTeamLoc; }
+				});
 				var undeletedTeam = this.deletedTeam;
 				this.deletedTeam = null;
 				this.deletedTeamLoc = -1;
@@ -827,12 +853,7 @@
 			Storage.importTeam(this.$('.teamedit textarea').val(), true);
 			teams = Storage.teams;
 			Storage.saveAllTeams();
-			for (var room in app.rooms) {
-				var selection = app.rooms[room].$('button.teamselect').val();
-				if (!selection || selection === 'random') continue;
-				var obj = app.rooms[room].id === "" ? app.rooms[room] : app.rooms[room].tournamentBox;
-				obj.curTeamIndex = 0;
-			}
+			this.forEachTeamSelection(function (obj, prop) { obj[prop] = 0; });
 			this.back();
 		},
 		"new": function (type) {
@@ -843,24 +864,17 @@
 		newTop: function (type) {
 			var newTeam = this.createTeam(null, type === "box");
 			teams.unshift(newTeam);
-			for (var room in app.rooms) {
-				var selection = app.rooms[room].$('button.teamselect').val();
-				if (!selection || selection === 'random') continue;
-				var obj = app.rooms[room].id === "" ? app.rooms[room] : app.rooms[room].tournamentBox;
-				obj.curTeamIndex++;
-				obj.updateTeams();
-			}
+			this.forEachTeamSelection(function (obj, prop) {
+				obj[prop]++;
+				if (typeof obj.updateTeams === "function") { obj.updateTeams(); }
+				else if (typeof obj.update === "function") { obj.update(); }
+			});
 			this.edit(0);
 		},
 		duplicate: function (i) {
 			var newTeam = this.createTeam(i ? teams[i] : null);
 			teams.unshift(newTeam);
-			for (var room in app.rooms) {
-				var selection = app.rooms[room].$('button.teamselect').val();
-				if (!selection || selection === 'random') continue;
-				var obj = app.rooms[room].id === "" ? app.rooms[room] : app.rooms[room].tournamentBox;
-				obj.curTeamIndex++;
-			}
+			this.forEachTeamSelection(function (obj, prop) { obj[prop]++; });
 			this.edit(0);
 		},
 		createTeam: function (orig, isBox) {
@@ -884,7 +898,7 @@
 					name: (isBox ? 'Box ' : 'Untitled ') + (teams.length + 1),
 					format: format,
 					team: '',
-					capacity: isBox ? 24 : (format && (format.includes('indigostarstorm') || format.includes('isl')) ? 10 : 6),
+					capacity: isBox ? 200 : (format && (format.includes('indigostarstorm') || format.includes('isl')) ? 10 : 6),
 					folder: folder,
 					iconCache: ''
 				};
@@ -1128,7 +1142,7 @@
 						if (format && format.slice(0, 3) !== 'gen') format = 'gen6' + format;
 						if (format && format.endsWith('-box')) {
 							format = format.slice(0, -4);
-							capacity = 50;
+							capacity = 200;
 						} else if (format && (format.includes('indigostarstorm') || format.includes('isl'))) { capacity = 10; }
 						name = $.trim(name.substr(bracketIndex + 1));
 					}
@@ -1175,12 +1189,26 @@
 					buf += '<li class="format-select">';
 					buf += '<label class="label">Format:</label><button class="select formatselect teambuilderformatselect" name="format" value="' + this.curTeam.format + '">' + (isGenericFormat(this.curTeam.format) ? '<em>Select a format</em>' : BattleLog.escapeFormat(this.curTeam.format)) + '</button>';
 					var btnClass = 'button' + (!this.curSetList.length || app.isDisconnected ? ' disabled' : '');
-					buf += ' <button name="validate" class="' + btnClass + '"><i class="fa fa-check"></i> Validate</button></li>';
+					buf += ' <button name="validate" class="' + btnClass + '"><i class="fa fa-check"></i> Validate</button>';
+					var viewMode = this.teamViewMode || 'list';
+					buf += ' <span class="viewmodetoggle" style="float:right; display:inline-flex; align-items:center; border:1px solid #888; border-radius:4px; overflow:hidden; vertical-align:middle;">';
+					buf += '<button type="button" name="viewModeToggle" data-value="list" style="padding:3px 10px; font-size:11px; font-weight:bold; border:none; cursor:pointer; ' + (viewMode === 'list' ? 'background:rgba(0,150,255,0.4);' : 'background:rgba(128,128,128,0.15);') + '"><i class="fa fa-list"></i> List</button>';
+					buf += '<button type="button" name="viewModeToggle" data-value="grid" style="padding:3px 10px; font-size:11px; font-weight:bold; border:none; cursor:pointer; ' + (viewMode === 'grid' ? 'background:rgba(0,150,255,0.4);' : 'background:rgba(128,128,128,0.15);') + '"><i class="fa fa-th"></i> Grid</button>';
+					buf += '</span></li>';
 				}
 				if (!this.curSetList.length) { buf += '<li><em>you have no pokemon lol</em></li>'; }
-				for (i = 0; i < this.curSetList.length; i++) {
-					if (this.curSetList.length < this.curTeam.capacity && this.deletedSet && i === this.deletedSetLoc) { buf += '<li><button name="undeleteSet" class="button"><i class="fa fa-undo"></i> Undo Delete</button></li>'; }
-					buf += this.renderSet(this.curSetList[i], i);
+				if ((this.teamViewMode || 'list') === 'grid') {
+					// Each card is a real <li value="i"> (nested ol inside one wrapper li) so all the
+					// existing closest('li').attr('value')-based handlers (guard action, chart inputs,
+					// ability set, etc.) work unmodified, same as List view.
+					buf += '<li class="teamgrid-wrapper"><ol class="teamgrid" style="display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; list-style:none; margin:0; padding:0;">';
+					for (i = 0; i < this.curSetList.length; i++) { buf += this.renderSetGrid(this.curSetList[i], i); }
+					buf += '</ol></li>';
+				} else {
+					for (i = 0; i < this.curSetList.length; i++) {
+						if (this.curSetList.length < this.curTeam.capacity && this.deletedSet && i === this.deletedSetLoc) { buf += '<li><button name="undeleteSet" class="button"><i class="fa fa-undo"></i> Undo Delete</button></li>'; }
+						buf += this.renderSet(this.curSetList[i], i);
+					}
 				}
 				if (this.deletedSet && i === this.deletedSetLoc) { buf += '<li><button name="undeleteSet" class="button"><i class="fa fa-undo"></i> Undo Delete</button></li>'; }
 				if (i === 0) { buf += '<li><button name="import" class="button big"><i class="fa fa-upload"></i> Import from text or URL</button></li>'; }
@@ -1368,9 +1396,16 @@
 			buf += this.getTeraFormeIconHTML(set, species);
 			// Infusion
 			var infusibleSlots = species.infusibleSlots || 0;
+			var infusedMovesInit = [];
+			for (var im = 0; im < 4 && infusedMovesInit.length < infusibleSlots; im++) {
+				var candidateMoveName = set.moves && set.moves[im];
+				if (!candidateMoveName) continue;
+				var candidateMove = this.curTeam.dex.moves.get(candidateMoveName);
+				if (candidateMove && candidateMove.exists && candidateMove.flags && candidateMove.flags.infusible && !this.speciesLearnsMoveNaturally(species, candidateMove.id)) infusedMovesInit.push(candidateMove);
+			}
 			for (var slot = 0; slot < infusibleSlots; slot++) {
-				var move = (set.moves && set.moves[slot])? this.curTeam.dex.moves.get(set.moves[slot]): null;
-				var infusionType = move && move.exists ? move.type : '';
+				var move = infusedMovesInit[slot] || null;
+				var infusionType = move ? move.type : '';
 				buf += '<button type="button" class="infusion" data-slot="' + slot + '" name="infusion" value="' + BattleLog.escapeHTML(move ? move.name : '') + '" style="background: none; border: none; padding: 0; cursor: pointer; width: 22px; height: 22px; margin-left: 8px; position: relative; top: 4px;">'
 				if (infusionType) {
 					buf += '<span style="position:relative; display:block; width:22px; height:22px;">';
@@ -1420,14 +1455,14 @@
 			var speciesGender = species.gender; 
 			var currentGender = set.gender || '';
 			var genderButton = '';
-			if (speciesGender === 'N') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: rgba(128, 128, 128, 0.3); text-align: center;"><span style="position: relative; top: -2px;">—</span></button>'; } 
-			else if (speciesGender === 'M') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="M" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: rgba(0, 150, 255, 0.3); text-align: center;"><span style="position: relative; top: -0.75px; left: -1px; color: #0004ffff;">♂</span></button>'; } 
-			else if (speciesGender === 'F') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="F" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: rgba(255, 100, 150, 0.3); text-align: center;"><span style="position: relative; top: -2px; left: -1px; color: #ff0055ff;">♀</span></button>'; } 
+			if (speciesGender === 'N') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: var(--ts-gender-n); text-align: center;"><span style="position: relative; top: -2px;">—</span></button>'; }
+			else if (speciesGender === 'M') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="M" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: var(--ts-gender-m); text-align: center;"><span style="position: relative; top: -0.75px; left: -1px; color: #0004ffff;">♂</span></button>'; }
+			else if (speciesGender === 'F') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="F" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: var(--ts-gender-f); text-align: center;"><span style="position: relative; top: -2px; left: -1px; color: #ff0055ff;">♀</span></button>'; }
 			// Male or Female - toggleable
 			else {
 				var isMale = currentGender === 'M' || !currentGender;
-				if (isMale) { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="M" style="width: 36px; font-weight: bold; font-size: 12px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to right, rgba(0, 150, 255, 0.3) 50%, transparent 50%); text-align: left; padding-left: 6px;"><span style="position: relative; top: -0.75px; right: 2px; color: #0004ffff;">♂</span></button>'; } 
-				else { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="F" style="width: 36px; font-weight: bold; font-size: 12px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to left, rgba(255, 100, 150, 0.3) 50%, transparent 50%); text-align: right; padding-right: 6px;"><span style="position: relative; top: -1.5px; left: 1px; color: #ff0055ff;">♀</span></button>'; }
+				if (isMale) { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="M" style="width: 36px; font-weight: bold; font-size: 12px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to right, var(--ts-gender-m) 50%, transparent 50%); text-align: left; padding-left: 6px;"><span style="position: relative; top: -0.75px; right: 2px; color: #0004ffff;">♂</span></button>'; }
+				else { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="F" style="width: 36px; font-weight: bold; font-size: 12px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to left, var(--ts-gender-f) 50%, transparent 50%); text-align: right; padding-right: 6px;"><span style="position: relative; top: -1.5px; left: 1px; color: #ff0055ff;">♀</span></button>'; }
 			}
 			buf += '<div style="display:flex; flex-direction:column; gap:3px; position:relative; margin-bottom: 4px; left: 16px;">';
 			buf += '<div style="display: flex; align-items: center; gap: 7px; margin-bottom: 4px;"><label style="font-size: 10.5px;">Gender</label>' + genderButton + '</div>';
@@ -1442,14 +1477,14 @@
 			var hasabilityset2 = !!(species.abilities['H'] || species.abilities['S']);
 			var buttonStyle, buttonClass, buttonName, buttonText;
 			if (!hasabilityset2) { // 1 Ability Set - show centered gold button, not toggleable
-				buttonStyle = 'width: 36px; font-weight: bold; font-size: 10.5px; padding: 1.5px 0; height: 18px; background: rgba(218, 165, 32, 0.4); text-align: center; pointer-events: none; text-indent: -1px;';
+				buttonStyle = 'width: 36px; font-weight: bold; font-size: 10.5px; padding: 1.5px 0; height: 18px; background: var(--ts-ability-gold); text-align: center; pointer-events: none; text-indent: -1px;';
 				buttonClass = '';
 				buttonName = '';
 				buttonText = '1';
 			} else { // 2 Sets - show toggleable button
-				buttonStyle = abilitySet === 1 
-					? 'width: 36px; font-weight: bold; font-size: 10.5px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to right, rgba(0, 255, 0, 0.3) 50%, transparent 50%); text-align: left; padding-left: 5.4px;'
-					: 'width: 36px; font-weight: bold; font-size: 10.5px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to left, rgba(0, 100, 255, 0.3) 50%, transparent 50%); text-align: right; padding-right: 5.4px;';
+				buttonStyle = abilitySet === 1
+					? 'width: 36px; font-weight: bold; font-size: 10.5px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to right, var(--ts-ability-set1) 50%, transparent 50%); text-align: left; padding-left: 5.4px;'
+					: 'width: 36px; font-weight: bold; font-size: 10.5px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to left, var(--ts-ability-set2) 50%, transparent 50%); text-align: right; padding-right: 5.4px;';
 				buttonClass = ' abilitySetToggle';
 				buttonName = ' name="abilitySetToggle" data-setindex="' + i + '"';
 				buttonText = abilitySet;
@@ -1676,6 +1711,45 @@
 			this.$('input[name=pokemon]').select();
 			var formatid = this.curTeam.format;
 		},
+		// Adds one blank set per species matching the pokemon search's current filter(s), up to however many empty slots the box has left.
+		fillBoxWith: function (speciesNames) {
+			var dex = this.curTeam.dex;
+			for (var j = 0; j < speciesNames.length; j++) {
+				var species = dex.species.get(speciesNames[j]);
+				this.curSetList.push({
+					name: '', species: species.name, item: '', nature: '',
+					level: this.getISLTeambuilderLevel(this.curTeam.format),
+					evs: {}, ivs: {}, moves: []
+				});
+			}
+			this.update();
+		},
+		fillBox: function () {
+			if (!this.curTeam || !isBoxCapacity(this.curTeam.capacity)) return;
+			var engine = this.search && this.search.engine;
+			if (!engine || !engine.typedSearch || engine.typedSearch.searchType !== 'pokemon') {
+				app.addPopupMessage("Focus the species field and pick a filter first, then Fill Box.");
+				return;
+			}
+			var results = engine.typedSearch.getResults(engine.filters, null, false) || [];
+			var illegalReasons = engine.typedSearch.illegalReasons || {};
+			var seen = {};
+			var speciesNames = [];
+			for (var i = 0; i < results.length; i++) {
+				var row = results[i];
+				if (row[0] !== 'pokemon' || seen[row[1]] || illegalReasons[row[1]]) continue;
+				seen[row[1]] = true;
+				speciesNames.push(row[1]);
+			}
+			if (!speciesNames.length) { app.addPopupMessage("No Pokémon match the current filter(s)."); return; }
+			var emptySlots = this.curTeam.capacity - this.curSetList.length;
+			if (emptySlots <= 0) { app.addPopupMessage("This box is already full."); return; }
+			if (speciesNames.length > emptySlots) {
+				app.addPopup(FillBoxConfirmPopup, { room: this, total: speciesNames.length, emptySlots: emptySlots, speciesNames: speciesNames.slice(0, emptySlots) });
+				return;
+			}
+			this.fillBoxWith(speciesNames);
+		},
 		pastePokemon: function (i, btn) {
 			if (!this.curTeam) return;
 			var team = this.curSetList;
@@ -1731,7 +1805,7 @@
 			if (this.curTeam.format.includes('letsgo')) { this.curTeam.dex = Dex.mod('gen7letsgo'); }
 			if (this.curTeam.format.includes('bdsp')) { this.curTeam.dex = Dex.mod('gen8bdsp'); }
 			if (this.curTeam.format.includes('indigostarstorm') || this.curTeam.format.toLowerCase().includes('isl')) { this.curTeam.dex = Dex.mod('gen9indigostarstorm'); }
-			if (this.curTeam.capacity !== 24 && this.curTeam.capacity !== 50) {
+			if (!isBoxCapacity(this.curTeam.capacity)) {
 				if (format.includes('indigostarstorm') || format.includes('isl')) { this.curTeam.capacity = 10; } 
 				else { this.curTeam.capacity = 6; }
 			}
@@ -1744,6 +1818,198 @@
 			var name = $.trim(e.currentTarget.value).replace(/\|/g, '');
 			e.currentTarget.value = set.name = name;
 			this.save();
+		},
+		// Compact grid-view card for one set: same fields and editability as List view, packed tight, Dex2D sprite.
+		// This is a real <li value="i">, same as List view's own <li>, so all the existing
+		// closest('li').attr('value')-based handlers (level, gender, ability set, guard action,
+		// chart inputs) work completely unmodified.
+		renderSetGrid: function (set, i) {
+			var dex = this.curTeam.dex;
+			var buf = '<li value="' + i + '" class="griditem" style="box-sizing:border-box; width:100%; min-width:0; list-style:none; border:1px solid #888; border-radius:4px; padding:3px; background: #DAE5F0 no-repeat scroll 10px 5px none;; font-size:8.5px; text-align: right; line-height:1.2; overflow:visible;">';
+			if (!set.species) {
+				buf += '<div style="width:100%; height:68px; display:flex; align-items:center; justify-content:center; color:#888;">Empty</div></li>';
+				return buf;
+			}
+			var species = dex.species.get(set.species);
+			var spriteName = species.id.replace(/mega/, '-mega');
+			// Special icons overlay the top of the sprite - exact same HTML as List view (Type row's Tera/Mega/Ultra Burst/Tera Forme/Infusion block), just relocated into the overlay instead of the Type row.
+			var specialIcons = '';
+			var teraType = this.getEffectiveTeraType(set, species);
+			specialIcons += '<button type="button" class="teratype" name="teraType" value="' + BattleLog.escapeHTML(teraType) + '" style="background: none; border: none; padding: 0; cursor: pointer; width: 20px; height: 20px; position: relative;">';
+			specialIcons += '<img src="' + Dex.resourcePrefix + 'sprites/types/Tera' + teraType + '.png" alt="' + teraType + '" style="width: 20px; height: 20px; object-fit: contain; display: block; filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.5));" />';
+			specialIcons += '</button>';
+			specialIcons += this.getMegaIconsHTML(set, species);
+			specialIcons += this.getUltraBurstIconHTML(set, species);
+			specialIcons += this.getTeraFormeIconHTML(set, species);
+			var infusibleSlots = species.infusibleSlots || 0;
+			var infusedMovesInit = [];
+			for (var im = 0; im < 4 && infusedMovesInit.length < infusibleSlots; im++) {
+				var candidateMoveName = set.moves && set.moves[im];
+				if (!candidateMoveName) continue;
+				var candidateMove = dex.moves.get(candidateMoveName);
+				if (candidateMove && candidateMove.exists && candidateMove.flags && candidateMove.flags.infusible && !this.speciesLearnsMoveNaturally(species, candidateMove.id)) infusedMovesInit.push(candidateMove);
+			}
+			for (var slot = 0; slot < infusibleSlots; slot++) {
+				var infuseMove = infusedMovesInit[slot] || null;
+				var infusionType = infuseMove ? infuseMove.type : '';
+				specialIcons += '<button type="button" class="infusion" data-slot="' + slot + '" name="infusion" value="' + BattleLog.escapeHTML(infuseMove ? infuseMove.name : '') + '" style="background: none; border: none; padding: 0; cursor: pointer; width: 22px; height: 22px; margin-left: 8px; position: relative;">';
+				if (infusionType) {
+					specialIcons += '<span style="position:relative; display:block; width:22px; height:22px;">';
+					specialIcons += '<span style="position:absolute; left:1px; top:1px; width:20px; height:20px; border-radius:50%; background:#fff; z-index:1; pointer-events:none; box-shadow:0 1px 3px rgba(0,0,0,0.35);"></span>';
+					specialIcons += '<img src="' + Dex.resourcePrefix + 'sprites/misc/uno.png" alt="" style="position:absolute; left:10px; top:-2px; width:22px; height:20px; z-index:20; pointer-events:none;" />';
+					specialIcons += '<img src="' + Dex.resourcePrefix + 'sprites/misc/infusebw.png" alt="Infusion" style="position:absolute; left:1px; top:1px; z-index:3; width:20px; height:20px; object-fit:contain; display:block; pointer-events:none; filter:' + this.getInfusionFilter(infusionType) + ';" />';
+					specialIcons += '</span>';
+				} else {
+					specialIcons += '<span style="position:relative; display:block; width:22px; height:22px;">';
+					specialIcons += '<span style="position:absolute; left:1px; top:1px; width:20px; height:20px; border-radius:50%; background:#fff; z-index:1; pointer-events:none; box-shadow:0 1px 3px rgba(0,0,0,0.35);"></span>';
+					specialIcons += '<img src="' + Dex.resourcePrefix + 'sprites/misc/infuse.png" alt="Infusion" style="position:absolute; left:1px; top:1px; z-index:2; width:20px; height:20px; object-fit:contain; display:block; pointer-events:none;" />';
+					specialIcons += '</span>';
+				}
+				specialIcons += '</button>';
+			}
+			var baseWeight = species.weightkg || 0;
+			var baseHeight = species.heightm || 0;
+			var sizeWeightModifier = species.sizeWeightModifier !== undefined ? species.sizeWeightModifier : 0.1;
+			var sizeTiers = 0;
+			var size = set.size || 'M';
+			if (size === 'XS') sizeTiers = -2;
+			else if (size === 'S') sizeTiers = -1;
+			else if (size === 'L') sizeTiers = 1;
+			else if (size === 'XL') sizeTiers = 2;
+			var modifiedWeight = baseWeight * (1 + (sizeTiers * sizeWeightModifier));
+			var modifiedHeight = baseHeight * (1 + (sizeTiers * sizeWeightModifier));
+			// Stat bars, underlaid behind the sprite (and extending down under the name) - same width scale
+			// as List view's statgraph bars but faint, labels running down the left edge starting 4px below
+			// the Tera icon (which is 20px tall). Contiguous rows, no gaps between them.
+			var statKeys = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+			var statBarsHTML = '';
+			for (var si = 0; si < statKeys.length; si++) {
+				var sKey = statKeys[si];
+				var sVal = this.getStat(sKey, set);
+				var barWidthPct = Math.min(100, sVal * 100 / 504);
+				var barColorNum = Math.floor(sVal * (sKey === 'hp' ? 343 : 475) / 714);
+				if (barColorNum > 360) barColorNum = 360;
+				if (barColorNum <= 25) barColorNum = Math.floor(barColorNum * 0.5);
+				else if (barColorNum >= 300) barColorNum = Math.floor(barColorNum * 1);
+				else { var colorM = 0.5 + (barColorNum - 25) * (1 - 0.5) / (300 - 25); barColorNum = Math.floor(barColorNum * colorM); }
+				var barColor = ((sKey === 'hp' ? sVal >= 700 : sVal >= 500) ? 'rgba(255,255,255,0.73)' : ('hsla(' + barColorNum + ',48%,78%,0.78)'));
+				var jv = (set.jvs && set.jvs[sKey]) || 0;
+				var baseStatVal = (species.baseStats && species.baseStats[sKey]) || 0;
+				statBarsHTML += '<div style="display:flex; align-items:center; gap:2px; height:12px;">';
+				statBarsHTML += '<span style="font-size:6pt; font-weight: bold; width:16px; flex-shrink:0; color:#555;">' + BattleStatNames[sKey] + '</span>';
+				statBarsHTML += '<span style="position:relative; flex:1; height:9px; background:rgba(0,0,0,0.10); border-radius:2px; overflow:hidden;">';
+				statBarsHTML += '<span style="display:block; height:100%; width:' + barWidthPct + '%; background:' + barColor + ';"></span>';
+				statBarsHTML += '<span style="position:absolute; left:2px; top:calc(50% - 1px); transform:translateY(-50%); font-size:7px; font-weight:900; line-height:1; color:#333; text-shadow:0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff;">' + baseStatVal + '</span>';
+				if (jv) { statBarsHTML += '<span style="position:absolute; right:2px; top:calc(50% - 1px); transform:translateY(-50%); font-size:7px; font-weight:900; line-height:1; color:#333; text-shadow:0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff;">' + jv + '</span>'; }
+				statBarsHTML += '</span>';
+				statBarsHTML += '</div>';
+			}
+			buf += '<div style="position:relative; width:100%; height:82px; margin-bottom:1px;">';
+			buf += '<div style="position:absolute; top:36px; left:0; width:100%; height:72px; z-index:0; display:flex; flex-direction:column;">' + statBarsHTML + '</div>';
+			buf += '<div style="position:absolute; top:0; left:0; right:0; z-index:2; display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap;">' + specialIcons + '</div>';
+			buf += '<div class="gridcard-editlink" style="position:relative; z-index:3; text-align:center; cursor:pointer;" title="Click to edit Pok&eacute;mon/Item/Shiny/Forme in List view"><img src="' + Dex.resourcePrefix + 'sprites/dex2d/' + spriteName + '.png" alt="' + BattleLog.escapeHTML(species.name) + '" style="position:relative; top:-14px; width:96px; height:96px; object-fit:contain;" /></div>';
+			// Size toggle (top-right), Height/Weight directly below it - same stacked-line style as List view
+			buf += '<div style="position:absolute; top:0; right:0; z-index:3; text-align:right;">';
+			buf += '<select name="size" class="textbox" style="width:30px; height:15px; padding-left:2px; font-size:9px; appearance:none; -webkit-appearance:none; -moz-appearance:none; padding-right:2px; text-align:center;">' +
+				'<option value="XS"' + (set.size === 'XS' ? ' selected' : '') + '>XS</option>' +
+				'<option value="S"' + (set.size === 'S' ? ' selected' : '') + '>S</option>' +
+				'<option value="M"' + (!set.size || set.size === 'M' ? ' selected' : '') + '>M</option>' +
+				'<option value="L"' + (set.size === 'L' ? ' selected' : '') + '>L</option>' +
+				'<option value="XL"' + (set.size === 'XL' ? ' selected' : '') + '>XL</option>' +
+				'</select>';
+			buf += '<div style="font-size: 9px; line-height: 1.1; color:#888;"><span class="height-display" style="display:block;">' + modifiedHeight.toFixed(1) + ' m</span><span class="weight-display" style="display:block;">' + modifiedWeight.toFixed(1) + ' kg</span></div>';
+			buf += '</div>';
+			buf += '</div>';
+			var displayName = set.name || species.baseSpecies;
+			buf += '<div class="gridcard-editlink" style="position:relative; z-index:2; cursor:pointer; font-weight:bold; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Click to edit Nickname in List view">' + BattleLog.escapeHTML(displayName) + (set.shiny ? ' <i class="fa fa-star" style="color:#e5b90a;"></i>' : '') + '</div>';
+			if (species.forme && species.baseSpecies !== species.name) { buf += '<div style="position:relative; z-index:2; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + BattleLog.escapeHTML(species.forme) + '</div>'; }
+			// Types, centered, own row
+			var types = species.types || [];
+			buf += '<div style="position:relative; z-index:2; text-align:center; margin-top:1px;">';
+			for (var ti = 0; ti < types.length; ti++) { buf += Dex.getTypeIcon(types[ti]); }
+			buf += '</div>';
+			// Level (editable) + Gender toggle, same row - exact genderToggle HTML/mechanism as List view
+			var speciesGender = species.gender;
+			var currentGender = set.gender || '';
+			var genderButton = '';
+			if (speciesGender === 'N') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: var(--ts-gender-n); text-align: center;"><span style="position: relative; top: -2px;">&mdash;</span></button>'; }
+			else if (speciesGender === 'M') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="M" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: var(--ts-gender-m); text-align: center;"><span style="position: relative; top: -0.75px; left: -1px; color: #0004ffff;">&#9794;</span></button>'; }
+			else if (speciesGender === 'F') { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="F" style="width: 36px; font-weight: bold; font-size: 12px; pointer-events: none; padding: 1.5px 0; height: 18px; background: var(--ts-gender-f); text-align: center;"><span style="position: relative; top: -2px; left: -1px; color: #ff0055ff;">&#9792;</span></button>'; }
+			else {
+				var isMale = currentGender === 'M' || !currentGender;
+				if (isMale) { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="M" style="width: 36px; font-weight: bold; font-size: 12px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to right, var(--ts-gender-m) 50%, transparent 50%); text-align: left; padding-left: 6px;"><span style="position: relative; top: -0.75px; right: 2px; color: #0004ffff;">&#9794;</span></button>'; }
+				else { genderButton = '<button type="button" class="textbox genderToggle" name="genderToggle" data-value="F" style="width: 36px; font-weight: bold; font-size: 12px; cursor: pointer; padding: 1.5px 0; height: 18px; background: linear-gradient(to left, var(--ts-gender-f) 50%, transparent 50%); text-align: right; padding-right: 6px;"><span style="position: relative; top: -1.5px; left: 1px; color: #ff0055ff;">&#9792;</span></button>'; }
+			}
+			buf += '<div style="position:relative; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:3px; margin-top:3px;">';
+			buf += '<span style="display:flex; align-items:center; gap:3px; flex-shrink:0;"><label style="margin:0;">Lv</label><input type="number" name="level" class="textbox" value="' + (set.level || 100) + '" min="1" max="100" style="width:34px; height:16px; font-size:10px; padding:1px 4px;" /></span>';
+			buf += genderButton;
+			buf += '</div>';
+			// Item, own row, proper editable text field like List view
+			var itemName = '';
+			if (set.item) { var itemId = toID(set.item); itemName = (itemId in BattleItems) ? BattleItems[itemId].name : set.item; }
+			if (this.curTeam.gen > 1) {
+				buf += '<div style="display:flex; align-items:center; gap:3px; margin-top:1px;">';
+				buf += '<label style="font-size:7px; color:#888; flex-shrink:0;">Item:</label>';
+				buf += '<span style="position:relative; flex:1; min-width:0;">';
+				buf += '<input type="text" name="item" class="textbox chartinput" value="' + BattleLog.escapeHTML(itemName) + '" autocomplete="off" style="width:100%; box-sizing:border-box; height:16px; font-size:8.5px; text-align: right; padding:1px 2px;" />';
+				if (itemName) { buf += '<span class="itemicon" style="position:absolute; top:-24px; right:60px; width:32px; height:32px; pointer-events:none; ' + Dex.getItemIcon(itemName, 1 / 3) + '"></span>'; }
+				buf += '</span>';
+				buf += '</div>';
+			}
+			// Ability Set, divided into Set 1 (0/1) and Set 2 (H/S) - clicking either toggles via the exact same abilitySetToggle mechanism List view uses
+			var abilitySet = set.abilitySet || 1;
+			var a0 = species.abilities && species.abilities['0'];
+			var a1 = species.abilities && species.abilities['1'];
+			var aH = species.abilities && species.abilities['H'];
+			var aS = species.abilities && species.abilities['S'];
+			var hasSet2 = !!(aH || aS);
+			buf += '<button type="button" name="abilitySetToggle" data-setindex="' + i + '" style="all:unset; box-sizing:border-box; display:flex; gap:2px; margin-top:2px; width:100%; cursor:pointer;">';
+			buf += '<div style="flex:1; min-width:0; border-radius:2px; height: 28px; padding:1px 2px; text-align:center; background:' + (abilitySet === 1 ? 'var(--ts-ability-set1-card)' : 'var(--ts-ability-inactive-card)') + ';">';
+			buf += '<div style="font-weight:bold; font-size:7px;">Set 1</div>';
+			if (a0) buf += '<div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + BattleLog.escapeHTML(a0) + '</div>';
+			if (a1) buf += '<div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + BattleLog.escapeHTML(a1) + '</div>';
+			buf += '</div>';
+			if (hasSet2) {
+				buf += '<div style="flex:1; min-width:0; border-radius:2px; height: 28px; padding:1px 2px; text-align:center; background:' + (abilitySet === 2 ? 'var(--ts-ability-set2-card)' : 'var(--ts-ability-inactive-card)') + ';">';
+				buf += '<div style="font-weight:bold; font-size:7px;">Set 2</div>';
+				if (aH) buf += '<div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + BattleLog.escapeHTML(aH) + '</div>';
+				if (aS) buf += '<div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + BattleLog.escapeHTML(aS) + '</div>';
+				buf += '</div>';
+			}
+			buf += '</button>';
+			// Guard Action - same clickable button as List view (opens the guard action picker), with a CD badge overlaying it like the item icon overlays the item field in List view
+			var guardActionHTML = this.getGuardActionButtonHTML(set, species);
+			var guardMove = set.guardAction ? dex.moves.get(set.guardAction) : null;
+			var guardCD = (guardMove && guardMove.exists) ? (guardMove.guardActionCD || 0) : null;
+			buf += '<div style="display:flex; align-items:center; gap:3px; margin-top:2px;">';
+			buf += '<label style="font-size:7px; color:#888; flex-shrink:0;">Guard Action:</label>';
+			buf += '<span style="position:relative; flex:1; min-width:0;">';
+			buf += guardActionHTML.replace('width:65px;', 'width:100%; box-sizing:border-box;');
+			if (guardCD !== null) {
+				buf += '<span style="position:absolute; top:-1px; right:4px; width:16px; height:16px; pointer-events:none;" title="Guard Action Cooldown: ' + guardCD + '">' +
+					'<img src="' + Dex.resourcePrefix + 'sprites/misc/GuardIcon.png" style="width:16px; height:16px; display:block;" />' +
+					'<span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:bold; color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000;">' + guardCD + '</span>' +
+					'</span>';
+			}
+			buf += '</span>';
+			buf += '</div>';
+			// Moves, header on the left (vertically centered against the 2x2 grid), 2x2 grid of the exact same editable chart inputs List view uses
+			var moves = set.moves || [];
+			buf += '<div style="display:flex; align-items:center; gap:3px; margin-top:2px;">';
+			buf += '<label style="font-size:7px; color:#888; flex-shrink:0; text-align:left;">Moves</label>';
+			buf += '<div style="display:grid; grid-template-columns:1fr 1fr; gap:1px; flex:1; min-width:0;">';
+			for (var mi = 0; mi < 4; mi++) { buf += '<input type="text" name="move' + (mi + 1) + '" class="textbox chartinput" value="' + BattleLog.escapeHTML(moves[mi]) + '" autocomplete="off" style="width:100%; box-sizing:border-box; font-size:8px; height:16px; padding:1px 2px;" />'; }
+			buf += '</div>';
+			buf += '</div>';
+			buf += '</li>';
+			return buf;
+		},
+		gridCardClick: function (e) {
+			var i = +$(e.currentTarget).closest('li').attr('value');
+			this.teamViewMode = 'list';
+			this.update();
+			var self = this;
+			setTimeout(function () { self.$('.teamchart > li[value="' + i + '"]')[0] && self.$('.teamchart > li[value="' + i + '"]')[0].scrollIntoView({ block: 'center' }); }, 0);
 		},
 		getScaledTeambuilderSpriteStyle: function (set) {
 			// Base sprite CSS (image + default positioning) from PS/Dex
@@ -1962,7 +2228,7 @@
 			var duplicateNameIndices = {};
 			for (var i = 0; i < teams.length; i++) {
 				var team = teams[i];
-				if (team.format !== format || team.capacity !== 24) continue;
+				if (team.format !== format || !isBoxCapacity(team.capacity)) continue;
 				var setList = Storage.unpackTeam(team.team);
 				for (var j = 0; j < setList.length; j++) {
 					var set = setList[j];
@@ -1977,7 +2243,7 @@
 		clearCachedUserSetsIfNecessary: function (format) {
 			if (!this.curTeam || !this.userSets) return;
 			// clear cached user sets if we have just been in a box for given format
-			if (this.curTeam.capacity === 24 && this.userSets[format]) { this.userSets[format] = undefined; }
+			if (isBoxCapacity(this.curTeam.capacity) && this.userSets[format]) { this.userSets[format] = undefined; }
 		},
 		importSetButtons: function () {
 			var format = this.curTeam.format;
@@ -2093,6 +2359,9 @@
 			if ($(window).width() < 640) this.show();
 			this.$chart = this.$('.teambuilder-results');
 			this.search = new BattleSearch(this.$chart, this.$chart);
+			if (isBoxCapacity(this.curTeam.capacity)) {
+				this.search.extraFilterRowHTML = '<button name="fillBox" class="button"><i class="fa fa-magic"></i> Fill Box with all Pokémon that match current filter(s)</button>';
+			}
 			var self = this;
 			// fun fact: Backbone DOM events don't support scroll... I guess scroll doesn't bubble like other events
 			this.$chart.on('scroll', function () { if (self.curChartType in self.searchChartTypes) { self.search.updateScroll(); } });
@@ -2132,8 +2401,8 @@
 			this.$('.setchart').attr('style', this.getScaledTeambuilderSpriteStyle(set));
 			this.$('.pokemonicon-' + this.curSetLoc).css('background', Dex.getPokemonIcon(set).substr(11));
 			var item = this.curTeam.dex.items.get(set.item);
-			if (item.id) { this.$('.setcol-details .itemicon').css('background', Dex.getItemIcon(item).substr(11)); } 
-			else { this.$('.setcol-details .itemicon').css('background', 'none'); }
+			if (item.exists) { this.$('.setrow-icons .itemicon').attr('style', Dex.getItemIcon(item, 3 / 8)); }
+			else { this.$('.setrow-icons .itemicon').removeAttr('style'); }
 			this.updateStatGraph();
 		},
 		updateStatGraph: function () {
@@ -2291,7 +2560,8 @@
 				this.search.setType(type, this.curTeam.format || 'gen9', this.curSet, cur);
 				this.qInitial = q;
 				this.search.qName = this.curChartName;
-				if (wasIncomplete) { if (this.search.find(q)) { if (this.search.q) this.$chart.find('a').first().addClass('hover'); } }
+				var refocused = !!this.lastBlur && this.lastBlur.filtered && this.lastBlur.name === this.curChartName && this.lastBlur.value === q;
+				if (wasIncomplete || refocused) { if (this.search.find(q)) { if (this.search.q) this.$chart.find('a').first().addClass('hover'); } }
 			} else if (q !== this.qInitial) {
 				this.qInitial = undefined;
 				if (this.search.find(q)) { if (this.search.q) this.$chart.find('a').first().addClass('hover'); }
@@ -2361,10 +2631,33 @@
 			return 'http://smogon.com/dex/' + generation + '/pokemon/' + smogdexid + '/';
 		},
 		getEffectiveTeraType: function (set, species) {
-			// Banal is a move-flag pseudo-type, not a real Tera Type - a naturally Banal-typed Pokemon
-			// (e.g. Type: Null) defaults to Normal instead when nothing else overrides the default.
-			var defaultType = toID(species.types[0]) === 'banal' ? 'Normal' : species.types[0];
-			return set.teraType || species.requiredTeraType || defaultType;
+			if (set.teraType) return set.teraType;
+			if (species.requiredTeraType) return species.requiredTeraType;
+			// The random-fallback branch of getDefaultTeraType (Ground/Flying, Fire/Water) must be
+			// rolled once and remembered per set, not re-rolled on every render - otherwise the shown
+			// default would change every time the set re-renders (e.g. reselecting the Pokemon).
+			var speciesId = toID(species.id || species.name);
+			var cached = randomDefaultTeraTypeCache.get(set);
+			if (cached && cached.speciesId === speciesId) return cached.value;
+			var value = this.getDefaultTeraType(species);
+			randomDefaultTeraTypeCache.set(set, { speciesId: speciesId, value: value });
+			return value;
+		},
+		getDefaultTeraType: function (species) {
+			// Default Tera type: the Pokemon's 1st type (Banal substitutes to Normal), unless that's
+			// barred by one of its own types' Tera bans, then its 2nd type, and if that's barred too
+			// (e.g. Ground/Flying, where each type bars the other), a random legal, non-Banal type.
+			var restriction = this.getTeraTypeRestriction(species);
+			var speciesTypes = species.types || [];
+			for (var i = 0; i < speciesTypes.length; i++) {
+				var candidate = toID(speciesTypes[i]) === 'banal' ? 'Normal' : speciesTypes[i];
+				if (this.isTeraTypeLegal(species, candidate, restriction)) return candidate;
+			}
+			var self = this;
+			var legalTypes = Dex.types.all().filter(function (type) {
+				return type.name !== 'Banal' && self.isTeraTypeLegal(species, type.name, restriction);
+			});
+			return legalTypes.length ? legalTypes[Math.floor(Math.random() * legalTypes.length)].name : 'Normal';
 		},
 		getTeraTypeRestriction: function (species) {
 			// Some Pokemon can only Terastallize into one specific type (Ogerpon's masks, Terapagos),
@@ -2961,16 +3254,22 @@
 			$btn.attr('data-value', newGender);
 			if (newGender === 'M') {
 				$btn.html('<span style="position: relative; top: -0.75px; right: 2px; color: #0004ffff;">♂</span>').css({
-					'background': 'linear-gradient(to right, rgba(0, 150, 255, 0.3) 50%, transparent 50%)',
+					'background': 'linear-gradient(to right, var(--ts-gender-m) 50%, transparent 50%)',
 					'text-align': 'left', 'padding-left': '6px', 'padding-right': '0'
 				});
 			} else {
 				$btn.html('<span style="position: relative; top: -1.5px; left: 1px; color: #ff0055ff;">♀</span>').css({
-					'background': 'linear-gradient(to left, rgba(255, 100, 150, 0.3) 50%, transparent 50%)',
+					'background': 'linear-gradient(to left, var(--ts-gender-f) 50%, transparent 50%)',
 					'text-align': 'right', 'padding-right': '6px', 'padding-left': '0'
 				});
 			}
 			this.save();
+		},
+		viewModeToggleChange: function (e) {
+			var newMode = $(e.currentTarget).attr('data-value');
+			if (newMode === this.teamViewMode) return;
+			this.teamViewMode = newMode;
+			this.update();
 		},
 		formeToggleSelect: function (e) {
 			e.preventDefault();
@@ -3021,12 +3320,12 @@
 			function applyAbilitySetButtonStyle(btnEl, which) {
 				if (!btnEl) return;
 				if (which === 2) {
-					btnEl.style.background = 'linear-gradient(to left, rgba(0, 100, 255, 0.3) 50%, transparent 50%)';
+					btnEl.style.background = 'linear-gradient(to left, var(--ts-ability-set2) 50%, transparent 50%)';
 					btnEl.style.textAlign = 'right';
 					btnEl.style.paddingRight = '5.4px';
 					btnEl.style.paddingLeft = '';
 				} else {
-					btnEl.style.background = 'linear-gradient(to right, rgba(0, 100, 255, 0.3) 50%, transparent 50%)';
+					btnEl.style.background = 'linear-gradient(to right, var(--ts-ability-set1) 50%, transparent 50%)';
 					btnEl.style.textAlign = 'left';
 					btnEl.style.paddingLeft = '5.4px';
 					btnEl.style.paddingRight = '';
@@ -3064,7 +3363,7 @@
 			var pool = species.guardAction || [];
 			if (source && source.blocksGuardAction) {
 				set.guardAction = '';
-				return '<span class="guardActionCell" style="color:#d33; font-size:8.5px; line-height:11px; display:inline-block; max-width:70px;">Blocked by ' + BattleLog.escapeHTML(source.name) + '</span>';
+				return '<span class="guardActionCell" style="color:#d33; font-size:8.5px; text-align: right; line-height:11px; display:inline-block; max-width:70px;">Blocked by ' + BattleLog.escapeHTML(source.name) + '</span>';
 			}
 			if (source && source.forcedGuardAction) {
 				var forcedMove = dex.moves.get(source.forcedGuardAction);
@@ -3073,7 +3372,7 @@
 			}
 			if (!pool.length) {
 				set.guardAction = '';
-				return '<span class="guardActionCell" style="color:#d33; font-size:8.5px; line-height:11px; display:inline-block; max-width:70px;">No Guard Action</span>';
+				return '<span class="guardActionCell" style="color:#d33; font-size:8.5px; text-align: right; line-height:11px; display:inline-block; max-width:70px;">No Guard Action</span>';
 			}
 			if (!set.guardAction || pool.map(function (m) { return toID(m); }).indexOf(toID(set.guardAction)) === -1) { set.guardAction = dex.moves.get(pool[0]).name; }
 			return '<button type="button" name="guardActionButton" class="textbox guardActionCell" style="height:18px; width:65px; font-size:7pt; cursor:pointer; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + BattleLog.escapeHTML(set.guardAction) + '</button>';
@@ -3228,21 +3527,22 @@
 				}
 			});
 			Object.keys(flagSet).sort().forEach(function (flag) {
-				var multiplier = 1;
+				var steps = 0;
 				var immune = false;
 				defTypes.forEach(function (defendType) {
 					var defendTypeData = Dex.types.get(defendType);
 					var val = defendTypeData.damageTaken ? defendTypeData.damageTaken[flag] : undefined;
 					if (val === 3) { immune = true; }
-					// Matches sim/pokemon.ts runEffectiveness's additive flag steps (+0.585/-0.415 on the log2 typeMod).
-					else if (val === 1) { multiplier *= Math.pow(2, 0.585); }
-					else if (val === 2) { multiplier *= Math.pow(2, -0.415); }
+					// Matches sim/pokemon.ts runEffectiveness: each flag weakness is +0.585 and each resistance -0.585 on the log2 typeMod.
+					else if (val === 1) { steps += 1; }
+					else if (val === 2) { steps -= 1; }
 				});
 				if (immune) { immunities.push({ kind: 'flag', name: flag }); } 
-				else if (multiplier !== 1) { defense.push({ kind: 'flag', name: flag, multiplier: multiplier, thick: false }); }
+				else if (steps !== 0) { defense.push({ kind: 'flag', name: flag, multiplier: Math.pow(2, 0.585 * steps), thick: false }); }
 			});
 			var offense = [];
-			offense.push({ kind: 'stab', name: 'Single-type STAB', multiplier: 1.5, thick: true, type1: defTypes[0] || null });
+			// One Single-type STAB entry per type the user has, not just the first - a dual-type user gets 1.5x for either of its own types.
+			defTypes.forEach(function (t) { offense.push({ kind: 'stab', name: 'Single-type STAB', multiplier: 1.5, thick: true, type1: t }); });
 			if (defTypes.length === 2) { offense.push({ kind: 'stab', name: 'Dual-type STAB', multiplier: 1.7, thick: true, type1: defTypes[0], type2: defTypes[1] }); }
 			var offenseFlagSet = {};
 			defTypes.forEach(function (atkType) {
@@ -3265,15 +3565,8 @@
 			var height = (typeof entry.typeMod === 'number') ? entry.typeMod : Math.log2(entry.multiplier);
 			var multiplier = (typeof entry.typeMod === 'number') ? this.computeStepMultiplier(entry.typeMod) : entry.multiplier;
 			var iconHtml, iconWidth, iconHeight;
-			if (entry.kind === 'flag' && Dex.isStatusName(entry.name)) {
-				iconHtml = Dex.getStatusIcon(entry.name);
-				iconWidth = 60; iconHeight = 14;
-			}
-			else if (entry.kind === 'flag' && Dex.isFieldEffectName(entry.name)) {
-				iconHtml = Dex.getFieldEffectIcon(entry.name);
-				iconWidth = 60; iconHeight = 14;
-			}
-			else if (entry.kind === 'flag') {
+			// Every 'flag' entry here is a move flag from the type chart - isStatusName wrongly matched 'aura' against the unrelated "Aura" status.
+			if (entry.kind === 'flag') {
 				iconHtml = Dex.getFlagIcon(entry.name);
 				iconWidth = 66; iconHeight = 16;
 			}
@@ -3431,7 +3724,7 @@
 				var requiredItem = (megaSpecies.requiredItems && megaSpecies.requiredItems[0]) || '';
 				var stoneEquipped = toID(set.item) === toID(requiredItem);
 				var stellarActive = !!group.stellarSpecies && stoneEquipped && toID(set.teraType) === 'stellar';
-				var imgStyle = 'width:30px;height:30px;object-fit:contain; position: relative; top: -6px; right: 6px;display:block;opacity:' + (stoneEquipped ? '1' : '0.4') + ';';
+				var imgStyle = 'width:30px;height:30px;object-fit:contain; position: relative; top: -7px; right: 7px;display:block;opacity:' + (stoneEquipped ? '1' : '0.4') + ';';
 				if (stellarActive) { imgStyle += 'animation:megaRainbowGlow 2s linear infinite;'; }
 				buf += '<button type="button" class="mega" data-mega="' + megaSpecies.id + '" data-letter="' + group.letter + '" style="background:none;border:none;padding:0;cursor:pointer;width:20px;height:20px;margin-left:8px;position:relative;top:4px;">';
 				buf += '<img src="' + Dex.resourcePrefix + 'sprites/misc/MegaSymbol' + group.letter + '.png" alt="' + megaSpecies.name + '" class="mega-icon-img" style="' + imgStyle + '" />';
@@ -3633,7 +3926,7 @@
 			else { delete set.hpType; }
 			// Tera type
 			var teraType = $container.find('select[name=teratype]').val();
-			if (Dex.types.isName(teraType) && teraType !== species.types[0]) { set.teraType = teraType; } 
+			if (Dex.types.isName(teraType) && teraType !== this.getEffectiveTeraType({}, species)) { set.teraType = teraType; }
 			else { delete set.teraType; }
 			// Size
 			var size = $container.find('select[name=size]').val();
@@ -4065,10 +4358,12 @@
 			this.curChartName = name;
 			this.curChartType = type;
 			this.updateChart(false, wasIncomplete);
+			this.lastBlur = null;
 		},
 		chartChange: function (e, selectNext) {
 			var name = e.currentTarget.name;
 			if (this.curChartName !== name) return;
+			this.lastBlur = { name: name, value: e.currentTarget.value, filtered: !!(this.search && this.search.q) }; // lets a same-field refocus restore the filtered list
 			// Clear qName on blur to force refresh when refocusing
 			this.search.qName = null;
 			var id = toID(e.currentTarget.value);
@@ -4456,6 +4751,21 @@
 		},
 		submit: function (data) {
 			this.room.deleteFolder(this.folder, !!this.$('input[name=addname]')[0].checked);
+			this.close();
+		}
+	});
+	var FillBoxConfirmPopup = this.FillBoxConfirmPopup = Popup.extend({
+		type: 'semimodal',
+		initialize: function (data) {
+			this.room = data.room;
+			this.speciesNames = data.speciesNames;
+			var buf = '<form><p>This filter matches <strong>' + data.total + '</strong> Pokémon, but this box only has <strong>' + data.emptySlots + '</strong> free slot' + (data.emptySlots === 1 ? '' : 's') + '.</p>';
+			buf += '<p>Only the first ' + data.emptySlots + ' will be added - not all results will fit. Continue?</p>';
+			buf += '<p><button type="submit"><strong>Fill Box</strong></button> <button type="button" name="close" class="autofocus">Cancel</button></p></form>';
+			this.$el.html(buf);
+		},
+		submit: function () {
+			this.room.fillBoxWith(this.speciesNames);
 			this.close();
 		}
 	});
@@ -4941,6 +5251,18 @@
 			var species = this.room.curTeam.dex.species.get(this.curSet.species);
 			var $teamchart = this.room.$('.teamchart li[value="' + this.chartIndex + '"]');
 			$teamchart.find('input[name=item]').val(this.curSet.item);
+			// Grid view's item icon overlay (an itemicon span, absent from List view) isn't covered by
+			// the surgical DOM patches below, so refresh its background image here too.
+			var $itemIcon = $teamchart.find('.itemicon');
+			if ($itemIcon.length) {
+				var newItemName = this.curSet.item ? (Dex.items.get(this.curSet.item).name || this.curSet.item) : '';
+				if (newItemName) {
+					var iconCSS = Dex.getItemIcon(newItemName, 1 / 3);
+					var bgMatch = /background:([^;]*);/.exec(iconCSS);
+					var sizeMatch = /background-size:([^;]*);/.exec(iconCSS);
+					$itemIcon.css('background', bgMatch ? bgMatch[1] : '').css('background-size', sizeMatch ? sizeMatch[1] : '').attr('title', 'Item: ' + newItemName).show();
+				} else { $itemIcon.hide(); }
+			}
 			var teraType = this.room.getEffectiveTeraType(this.curSet, species);
 			$teamchart.find('button.teratype').attr('value', teraType);
 			$teamchart.find('button.teratype img')

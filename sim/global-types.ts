@@ -186,7 +186,7 @@ interface ModdedBattlePokemon {
 	getItem?: (this: Pokemon) => Item;
 	getMoveRequestData?: (this: Pokemon) => { moves: { move: string, id: ID, target?: string, disabled?: boolean }[], maybeDisabled?: boolean, trapped?: boolean, maybeTrapped?: boolean, canUltraBurst?: boolean, canZMove?: ZMoveOptions, };
 	getMoves?: (this: Pokemon, lockedMove?: string | null, restrictData?: boolean) => { move: string, id: string, disabled?: string | boolean, disabledSource?: string, target?: string, pp?: number, maxpp?: number, }[];
-	getMoveTargets?: (this: Pokemon, move: ActiveMove, target: Pokemon) => { targets: Pokemon[], pressureTargets: Pokemon[], };
+	getMoveTargets?: (this: Pokemon, move: ActiveMove, target: Pokemon) => { targets: Pokemon[], };
 	getStat?: ( this: Pokemon, statName: StatIDExceptHP, unboosted?: boolean, unmodified?: boolean, fastReturn?: boolean ) => number;
 	getTypes?: (this: Pokemon, excludeAdded?: boolean, preterastallized?: boolean) => string[];
 	getWeight?: (this: Pokemon) => number;

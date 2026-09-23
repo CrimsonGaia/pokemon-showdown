@@ -18,7 +18,7 @@ import {
 	ladder, loginthrottle, loginattempts, sessions, users, usermodlog,
 } from './tables';
 
-const SID_DURATION = 2 * 7 * 24 * 60 * 60;
+const SID_DURATION = 30 * 24 * 60 * 60;
 const LOGINTIME_INTERVAL = 24 * 60 * 60;
 
 export class User {
@@ -119,7 +119,7 @@ export class Session {
 		const rawsid = encodeURIComponent([name, this.session, this.sidhash].join(','));
 		this.context.setHeader(
 			'Set-Cookie',
-			`sid=${rawsid}; Max-Age=31363200; Domain=${Config.routes.root}; Path=/; Secure; SameSite=None`
+			`sid=${rawsid}; Max-Age=2592000; Domain=${Config.routes.root}; Path=/; Secure; SameSite=None`
 		);
 	}
 

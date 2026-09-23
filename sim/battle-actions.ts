@@ -1,5 +1,8 @@
 import { Dex, toID } from './dex';
+import { moveDisplayCategory } from './dex-moves';
 const CHOOSABLE_TARGETS = new Set(['normal', 'any', 'adjacentAlly', 'adjacentAllyOrSelf', 'adjacentFoe']);
+/** Move fields that abilities reshape before damage is calculated; Ability Shield restores their pre-ability values. */
+const SHIELD_MOVE_KEYS = ['type', 'type2', 'flags', 'ignoreImmunity', 'critRatio', 'willCrit'];
 export class BattleActions {
 	battle: Battle;
 	dex: ModdedDex;
@@ -11,9 +14,9 @@ export class BattleActions {
 	}
 	canUseWeaponMove(pokemon: Pokemon, move: ActiveMove) {
 		if (!move.weaponmove) return true;
-		if (pokemon.maxWeaponDurability > 0 && pokemon.weaponDurability > 0) return true;
-		if (move.weaponmoveCallback?.call(this.battle, pokemon)) return true;
-		return false;
+		if (move.weaponmoveCallback) return !!move.weaponmoveCallback.call(this.battle, pokemon);
+		if (pokemon.maxWeaponDurability <= 0) return true;
+		return pokemon.weaponDurability > 0;
 	}
 	getWeaponMoveDamage(move: ActiveMove, reason: 'hit' | 'protect') {
 		if (!move.weaponmove) return 0;
@@ -81,9 +84,18 @@ export class BattleActions {
 		pokemon.activeTurns = 0;
 		pokemon.activeMoveActions = 0;
 		for (const moveSlot of pokemon.moveSlots) { moveSlot.used = false; }
+		const oldAbilityState1 = pokemon.abilityState1 as AnyObject;
+		const oldAbilityState2 = pokemon.abilityState2 as AnyObject;
 		pokemon.abilityState1 = this.battle.initEffectState({ id: pokemon.ability1, target: pokemon });
 		pokemon.abilityState2 = this.battle.initEffectState({ id: pokemon.ability2, target: pokemon });
+		// an ability's charge counter (e.g. Slow Start) survives switching, like item charge does below
+		if (oldAbilityState1?.id === pokemon.ability1 && 'counter' in oldAbilityState1) (pokemon.abilityState1 as AnyObject).counter = oldAbilityState1.counter;
+		if (oldAbilityState2?.id === pokemon.ability2 && 'counter' in oldAbilityState2) (pokemon.abilityState2 as AnyObject).counter = oldAbilityState2.counter;
+		const oldItemState = pokemon.itemState as AnyObject;
 		pokemon.itemState = this.battle.initEffectState({ id: pokemon.item, target: pokemon });
+		if (oldItemState?.id === pokemon.item) { // item charge survives switching; it only resets when the battle ends
+			for (const key of ['chargeditem', 'charged', 'charge', 'hitDull', 'hitDullTurn', 'envDull', 'count']) { if (key in oldItemState) (pokemon.itemState as AnyObject)[key] = oldItemState[key]; }
+		}
 		this.battle.runEvent('BeforeSwitchIn', pokemon);
 		if (sourceEffect) { this.battle.add(isDrag ? 'drag' : 'switch', pokemon, pokemon.getFullDetails, `[from] ${sourceEffect}`); }
 		else { this.battle.add(isDrag ? 'drag' : 'switch', pokemon, pokemon.getFullDetails); }
@@ -117,6 +129,7 @@ export class BattleActions {
 			if (!poke.hp) continue;
 			poke.isStarted = true;
 			poke.draggedIn = null;
+			poke.addVolatile('trackgroundedstate');
 			// boosts.crit reset to 0 with the rest of this Pokemon's boosts on switch-out - restore
 			// Dragon Cheer's contribution to it from the persistent stack count that survived that.
 			if (poke.m.dragoncheer) poke.syncDragonCheerCrit();
@@ -213,13 +226,24 @@ export class BattleActions {
 			if (this.battle.activeMove) move = this.battle.activeMove;
 			this.battle.singleEvent('AfterMove', move, null, pokemon, target, move);
 			this.battle.runEvent('AfterMove', pokemon, target, move);
-			// Guard Action cooldown only decrements when the Pokemon successfully uses a move.
-			// It doesn't decrease when Pokemon are switched out or immobilized by flinch, para, etc.
-			if (moveDidSomething && pokemon.guardActionCooldown && pokemon.guardActionCooldown > 0) {
+			// Guard Action cooldown decrements on any attempted move, blocked or not - only
+			// immobilization (flinch, para, etc.) skips it, and that returns before reaching here.
+			if (pokemon.guardActionCooldown && pokemon.guardActionCooldown > 0) {
 				pokemon.guardActionCooldown--;
 				const guardMove = pokemon.getGuardActionMove();
 				const max = guardMove?.guardActionCD ?? 2;
 				this.battle.add('-guardactioncd', pokemon, Math.max(0, max - pokemon.guardActionCooldown), max);
+			}
+			// Web Armor regrows on the same "actions taken" cooldown as Guard Action.
+			if (pokemon.webArmorRecoveryLeft && pokemon.webArmorRecoveryLeft > 0) {
+				pokemon.webArmorRecoveryLeft--;
+				if (pokemon.webArmorRecoveryLeft <= 0) {
+					pokemon.webArmorBroken = false;
+					this.battle.add('-activate', pokemon, 'ability: Web Armor');
+					this.battle.add('-message', `${pokemon.name}'s Web Armor regrew!`);
+				} else {
+					this.battle.add('-webarmorcd', pokemon, 4 - pokemon.webArmorRecoveryLeft, 4);
+				}
 			}
 			if (move.flags['cantusetwice'] && pokemon.removeVolatile(move.id)) { this.battle.add('-hint', `Some effects can force a Pokemon to use ${move.name} again in a row.`); }
 			// TODO: Refactor to use BattleQueue#prioritizeAction in onAnyAfterMove handlers
@@ -351,12 +375,13 @@ export class BattleActions {
 			this.battle.add('-fail', pokemon);
 			return false;
 		}
-		const { targets, pressureTargets } = pokemon.getMoveTargets(move, target);
+		const { targets } = pokemon.getMoveTargets(move, target);
 		if (targets.length) { target = targets[targets.length - 1]; } // in case of redirection
 		const callerMoveForPressure = sourceEffect && (sourceEffect as ActiveMove).pp ? sourceEffect as ActiveMove : null;
 		if (!sourceEffect || callerMoveForPressure || sourceEffect.id === 'pursuit') {
 			let extraPP = 0;
-			for (const source of pressureTargets) {
+			for (const source of this.battle.getAllActive()) {
+				if (source === pokemon) continue;
 				const ppDrop = this.battle.runEvent('DeductPP', source, pokemon, move);
 				if (ppDrop !== true) { extraPP += ppDrop || 0; }
 			}
@@ -423,12 +448,13 @@ export class BattleActions {
 		const hitResult = this.battle.singleEvent('Try', move, null, pokemon, targets[0], move) &&
 			this.battle.singleEvent('PrepareHit', move, {}, targets[0], pokemon, move) &&
 			this.battle.runEvent('PrepareHit', pokemon, targets[0], move);
-		if (move.multihitType === 'betterthanone' && targets.length === 1) {
+		if ((move.multihitType === 'betterthanone' || move.multihitType === 'threeminded') && targets.length === 1) {
 			const foes = pokemon.side.foe.active.filter(foe => foe && foe.hp);
-			const front = pokemon.side.foe.active[pokemon.side.foe.active.length - 1 - pokemon.position];
-			if (front && foes.includes(front)) {
-				const other = foes.find(foe => foe !== front);
-				targets = other ? [front, other] : [front];
+			// First hit goes to the actually-chosen foe, not always the one directly opposite.
+			const chosen = targets[0];
+			if (chosen && foes.includes(chosen)) {
+				const other = foes.find(foe => foe !== chosen);
+				targets = other ? [chosen, other] : [chosen];
 			} else if (foes.length) { targets = [foes[0]]; }
 		}
 		if (!hitResult) {
@@ -471,11 +497,38 @@ export class BattleActions {
 		}
 		return hitResults;
 	}
+	isProtectionBreakImmune(target: Pokemon, source: Pokemon, move: ActiveMove) {
+		if (!move.pierce && !move.breaksProtect) return false;
+		return this.battle.runEvent('ProtectionBreak', target, source, move) === false;
+	}
+	// For break-immune targets the move is evaluated as an ordinary Protect-blockable hit (no pierce, protect flag on).
+	tryHitTreatingBreakAsBlocked(targets: Pokemon[], pokemon: Pokemon, move: ActiveMove, breakImmune: boolean[]) {
+		const hitResults: any[] = [];
+		const { pierce } = move;
+		const hadProtectFlag = !!move.flags['protect'];
+		try {
+			for (const [i, target] of targets.entries()) {
+				if (breakImmune[i]) {
+					delete move.pierce;
+					move.flags['protect'] = 1;
+				} else {
+					move.pierce = pierce;
+					if (!hadProtectFlag) delete move.flags['protect'];
+				}
+				hitResults[i] = this.battle.runEvent('TryHit', [target], pokemon, move)[0];
+			}
+		} finally {
+			move.pierce = pierce;
+			if (!hadProtectFlag) delete move.flags['protect'];
+		}
+		return hitResults;
+	}
 	hitStepTryHitEvent(targets: Pokemon[], pokemon: Pokemon, move: ActiveMove) {
-		const hitResults = this.battle.runEvent('TryHit', targets, pokemon, move);
+		const breakImmune = targets.map(target => this.isProtectionBreakImmune(target, pokemon, move));
+		const hitResults = breakImmune.some(Boolean) ? this.tryHitTreatingBreakAsBlocked(targets, pokemon, move, breakImmune) : this.battle.runEvent('TryHit', targets, pokemon, move);
 		if (move.weaponmove && move.weaponDamageOnProtect !== false) { for (let i = 0; i < targets.length; i++) { if (hitResults[i] === false) { this.applyWeaponMoveDamage(pokemon, move, 'protect'); } } }
 		for (let i = 0; i < targets.length; i++) {
-			if (hitResults[i] === false && move.pierce) {
+			if (hitResults[i] === false && move.pierce && !breakImmune[i]) {
 				const target = targets[i];
 				const protectedByVolatile = [ 'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield', 'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2' ].some(effectid => target.volatiles[effectid]);
 				const protectedBySide = [ 'craftyshield', 'matblock', 'quickguard', 'wideguard', ].some(effectid => target.side.getSideCondition(effectid));
@@ -499,113 +552,151 @@ export class BattleActions {
 		}
 		return hitResults;
 	}
+	/** Ignores the shielded target's foes' abilities and puts the move's type, flags and immunity bypass back to what they were before those abilities reshaped it; returns the undo. */
+	enterAbilityShield(source: Pokemon, target: Pokemon | null | undefined, move: ActiveMove | null): () => void {
+		if (!target || source === target || this.battle.abilityShieldTarget || !target.hasItem('abilityshield')) return () => {};
+		this.battle.abilityShieldTarget = target;
+		const saved: AnyObject = {};
+		const variant = move ? this.abilityFreeMove(source, target, move) : null;
+		if (move && variant) {
+			for (const key of SHIELD_MOVE_KEYS) { saved[key] = (move as any)[key]; (move as any)[key] = (variant as any)[key]; }
+		}
+		return () => {
+			for (const key in saved) (move as any)[key] = saved[key];
+			this.battle.abilityShieldTarget = null;
+		};
+	}
+	withAbilityShield<T>(source: Pokemon, target: Pokemon | null | undefined, move: ActiveMove | null, fn: () => T): T {
+		const exit = this.enterAbilityShield(source, target, move);
+		try { return fn(); } finally { exit(); }
+	}
+	/** The move as it would be with the shielded target's foes' abilities ignored: rebuilt from the dex and pushed through the type/move modification events again. */
+	abilityFreeMove(source: Pokemon, target: Pokemon, move: ActiveMove): ActiveMove | null {
+		const cached = (move as any).abilityFreeVariant;
+		if (cached !== undefined) return cached;
+		const battle = this.battle;
+		const logLength = battle.log.length;
+		const { activeMove, activePokemon, activeTarget } = battle;
+		let variant: ActiveMove | null = null;
+		try {
+			const fresh = this.dex.getActiveMove(move.id);
+			battle.setActiveMove(fresh, source, target);
+			battle.singleEvent('ModifyType', fresh, null, source, target, fresh, fresh);
+			battle.singleEvent('ModifyMove', fresh, null, source, target, fresh, fresh);
+			battle.runEvent('ModifyType', source, target, fresh, fresh);
+			battle.runEvent('ModifyMove', source, target, fresh, fresh);
+			variant = fresh;
+		} catch { variant = null; }
+		battle.log.length = logLength;
+		battle.activeMove = activeMove;
+		battle.activePokemon = activePokemon;
+		battle.activeTarget = activeTarget;
+		(move as any).abilityFreeVariant = variant;
+		return variant;
+	}
 	hitStepTypeImmunity(targets: Pokemon[], pokemon: Pokemon, move: ActiveMove) {
 		const hitResults = [];
-		for (const i of targets.keys()) { hitResults[i] = targets[i].runImmunity(move, !move.smartTarget); }
+		for (const i of targets.keys()) { hitResults[i] = this.withAbilityShield(pokemon, targets[i], move, () => targets[i].runImmunity(move, !move.smartTarget)); }
 		return hitResults;
 	}
 	hitStepTryImmunity(targets: Pokemon[], pokemon: Pokemon, move: ActiveMove) {
 		const hitResults = [];
 		for (const [i, target] of targets.entries()) {
-			let flagImmune = false;
-			if (!move.ignoreImmunity && target !== pokemon) {
-				for (const flag in move.flags) {
-					// Flag-based immunity is a base-type property (see Pokemon#runEffectiveness/
-					// runImmunity) - never affected by whatever type Terastallizing currently overlays.
-					if (!this.dex.getImmunity(flag, target.getTypes(false, true))) {
-						// Mirrors runImmunity's magic bypass: this flag-based immunity check
-						// (Dex.getImmunity, keyed on move flags like Flying's `sweep: 3`) is a
-						// separate hit-step gate from runImmunity, so magic/magicdust has to be
-						// re-checked here too or it stays hard-blocked even after runImmunity lets it through.
-						if (move.flags?.magic || target.side.getSideCondition('magicdust')) continue;
-						this.battle.debug(`natural ${flag} immunity`);
-						this.battle.add('-immune', target);
-						hitResults[i] = false;
-						flagImmune = true;
-						break;
+			const exitShield = this.enterAbilityShield(pokemon, target, move);
+			try {
+				let flagImmune = false;
+				if (!move.ignoreImmunity && target !== pokemon) {
+					for (const flag in move.flags) {
+						// Flag-based immunity is NOT affected by Tera
+						if (!this.dex.getImmunity(flag, target.immunityTypes(true))) {
+							if (move.flags?.magic || target.side.getSideCondition('magicdust')) continue;
+							this.battle.debug(`natural ${flag} immunity`);
+							this.battle.add('-immune', target);
+							hitResults[i] = false;
+							flagImmune = true;
+							break;
+						}
 					}
 				}
-			}
-			if (flagImmune) { continue; } 
-			else if (!this.battle.singleEvent('TryImmunity', move, {}, target, pokemon, move)) {
-				this.battle.add('-immune', target);
-				hitResults[i] = false;
-			} else if (move.pranksterBoosted && pokemon.hasAbility('prankster') && !targets[i].isAlly(pokemon) && !this.dex.getImmunity('prankster', target)) {
-				this.battle.debug('natural prankster immunity');
-				if (target.illusion || !(move.status && !this.dex.getImmunity(move.status, target))) { this.battle.hint("Since gen 7, Dark is immune to Prankster moves."); }
-				this.battle.add('-immune', target);
-				hitResults[i] = false;
-			} 
-			else { hitResults[i] = true; }
+				if (flagImmune) { continue; } 
+				else if (!this.battle.singleEvent('TryImmunity', move, {}, target, pokemon, move)) {
+					this.battle.add('-immune', target);
+					hitResults[i] = false;
+				} else if (move.pranksterBoosted && pokemon.hasAbility('prankster') && !targets[i].isAlly(pokemon) && !this.dex.getImmunity('prankster', target)) {
+					this.battle.debug('natural prankster immunity');
+					if (target.illusion || !(move.status && !this.dex.getImmunity(move.status, target))) { this.battle.hint("Since gen 7, Dark is immune to Prankster moves."); }
+					this.battle.flagImmuneMessage(target, move, 'prankster', 'Dark');
+					hitResults[i] = false;
+				} 
+				else { hitResults[i] = true; }
+			} finally { exitShield(); }
 		}
 		return hitResults;
 	}
 	hitStepAccuracy(targets: Pokemon[], pokemon: Pokemon, move: ActiveMove) {
 		const hitResults = [];
 		for (const [i, target] of targets.entries()) {
-			if (move.smartTarget) {
-				// smartTarget's `targets` array is a pool of candidates for future hits, not a
-				// simultaneous spread-hit - rolling accuracy for all of them right now (before it's
-				// even a given target's turn to be hit) would let a miss on target B silently cancel
-				// smartTarget and strand every hit on target A. Defer entirely to the independent
-				// per-hit roll in hitStepMoveHitLoop, which checks accuracy against whichever target
-				// is actually chosen for that specific hit.
-				hitResults[i] = true;
-				continue;
-			}
-			this.battle.activeTarget = target;
-			let accuracy = move.accuracy;
-			if (move.ohko) { // bypasses accuracy modifiers
-				if (!target.isSemiInvulnerable()) {
-					accuracy = 30;
-					if (move.ohko === 'Ice' && !pokemon.hasType('Ice')) { accuracy = 20; }
-					if (pokemon.level >= target.level && (move.ohko === true || !target.hasType(move.ohko))) { accuracy += (pokemon.level - target.level); } 
+			const exitShield = this.enterAbilityShield(pokemon, target, move);
+			try {
+				if (move.smartTarget) {
+					hitResults[i] = true;
+					continue;
+				}
+				this.battle.activeTarget = target;
+				let accuracy = move.accuracy;
+				if (move.ohko) { // bypasses accuracy modifiers
+					if (!target.isSemiInvulnerable()) {
+						accuracy = 30;
+						if (move.ohko === 'Ice' && !pokemon.hasType('Ice')) { accuracy = 20; }
+						if (pokemon.level >= target.level && (move.ohko === true || !target.hasType(move.ohko))) { accuracy += (pokemon.level - target.level); } 
+						else {
+							this.battle.add('-immune', target, '[ohko]');
+							hitResults[i] = false;
+							continue;
+						}
+					}
+				} else {
+					accuracy = this.battle.runEvent('ModifyAccuracy', target, pokemon, move, accuracy);
+					if (accuracy !== true) {
+						let boost = 0;
+						if (!move.ignoreAccuracy) {
+							const boosts = this.battle.runEvent('ModifyBoost', pokemon, null, null, { ...pokemon.boosts });
+							boost = this.battle.clampIntRange(boosts['accuracy'], -6, 6);
+						}
+						if (!move.ignoreEvasion) {
+							const boosts = this.battle.runEvent('ModifyBoost', target, null, null, { ...target.boosts });
+							boost = this.battle.clampIntRange(boost - boosts['evasion'], -6, 6);
+						}
+						if (boost > 0) { accuracy = this.battle.trunc(accuracy * (3 + boost) / 3); } 
+						else if (boost < 0) { accuracy = this.battle.trunc(accuracy * 3 / (3 - boost)); }
+					}
+				}
+				if ( move.alwaysHit || (move.id === 'toxic' && pokemon.hasType('Poison')) || (move.target === 'self' && move.category === 'Status' && !target.isSemiInvulnerable()))  { accuracy = true; }
+				else { accuracy = this.battle.runEvent('Accuracy', target, pokemon, move, accuracy); }
+				if (accuracy !== true && !this.battle.randomChance(accuracy, 100)) {
+					if (move.smartTarget) { move.smartTarget = false; } 
 					else {
-						this.battle.add('-immune', target, '[ohko]');
-						hitResults[i] = false;
-						continue;
+						if (!move.spreadHit) this.battle.attrLastMove('[miss]');
+						// runEvent defaults to `true` when nothing handles 'Miss' (or a handler runs
+						// without returning anything, e.g. Double Team's onMiss below) - only an
+						// explicit `false` return means a handler is showing its own message in
+						// place of the default '-miss' line, so gate on that instead of truthiness.
+						const missHandled = this.battle.runEvent('Miss', target, pokemon, move);
+						if (missHandled !== false) this.battle.add('-miss', pokemon, target);
 					}
+					if (!move.ohko && pokemon.hasItem('blunderpolicy') && pokemon.useItem()) { this.battle.boost({ spe: 2 }, pokemon); }
+					hitResults[i] = false;
+					continue;
 				}
-			} else {
-				accuracy = this.battle.runEvent('ModifyAccuracy', target, pokemon, move, accuracy);
-				if (accuracy !== true) {
-					let boost = 0;
-					if (!move.ignoreAccuracy) {
-						const boosts = this.battle.runEvent('ModifyBoost', pokemon, null, null, { ...pokemon.boosts });
-						boost = this.battle.clampIntRange(boosts['accuracy'], -6, 6);
-					}
-					if (!move.ignoreEvasion) {
-						const boosts = this.battle.runEvent('ModifyBoost', target, null, null, { ...target.boosts });
-						boost = this.battle.clampIntRange(boost - boosts['evasion'], -6, 6);
-					}
-					if (boost > 0) { accuracy = this.battle.trunc(accuracy * (3 + boost) / 3); } 
-					else if (boost < 0) { accuracy = this.battle.trunc(accuracy * 3 / (3 - boost)); }
-				}
-			}
-			if ( move.alwaysHit || (move.id === 'toxic' && pokemon.hasType('Poison')) || (move.target === 'self' && move.category === 'Status' && !target.isSemiInvulnerable()))  { accuracy = true; }
-			else { accuracy = this.battle.runEvent('Accuracy', target, pokemon, move, accuracy); }
-			if (accuracy !== true && !this.battle.randomChance(accuracy, 100)) {
-				if (move.smartTarget) { move.smartTarget = false; } 
-				else {
-					if (!move.spreadHit) this.battle.attrLastMove('[miss]');
-					// runEvent defaults to `true` when nothing handles 'Miss' (or a handler runs
-					// without returning anything, e.g. Double Team's onMiss below) - only an
-					// explicit `false` return means a handler is showing its own message in
-					// place of the default '-miss' line, so gate on that instead of truthiness.
-					const missHandled = this.battle.runEvent('Miss', target, pokemon, move);
-					if (missHandled !== false) this.battle.add('-miss', pokemon, target);
-				}
-				if (!move.ohko && pokemon.hasItem('blunderpolicy') && pokemon.useItem()) { this.battle.boost({ spe: 2 }, pokemon); }
-				hitResults[i] = false;
-				continue;
-			}
-			hitResults[i] = true;
+				hitResults[i] = true;
+			} finally { exitShield(); }
 		}
 		return hitResults;
 	}
 	hitStepBreakProtect(targets: Pokemon[], pokemon: Pokemon, move: ActiveMove) {
 		if (move.breaksProtect) {
 			for (const target of targets) {
+				if (this.isProtectionBreakImmune(target, pokemon, move)) continue;
 				let broke = false;
 				for (const effectid of [ 'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield', 'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2' ]) { if (target.removeVolatile(effectid)) broke = true; }
 				for (const effectid of ['craftyshield', 'matblock', 'quickguard', 'wideguard']) { if (target.side.removeSideCondition(effectid)) broke = true; }
@@ -714,16 +805,7 @@ export class BattleActions {
 				targetsCopy = [targets[hit - 1]];
 				damage = [damage[hit - 1]];
 			} else if (move.smartTarget && targets.length > 1) {
-				// smartTarget's `targets` array only ever holds the (at most 2) foes returned by
-				// getSmartTargets, regardless of how many hits the move has - a flat `targets[hit - 1]`
-				// index goes out of bounds for any move with more hits than targets (e.g. Triple Kick's
-				// 3 hits vs. 2 possible foes), handing spreadMoveHit an undefined target and crashing.
-				// Cycling through the alive, non-protecting subset instead fixes the crash and also
-				// implements "redirect to the survivor if one faints" and "avoid protecting foes".
-				const protectEffects = [
-					'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield',
-					'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2',
-				];
+				const protectEffects = ['banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield', 'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2',];
 				const aliveTargets = targets.filter(t => t?.hp);
 				const nonProtecting = aliveTargets.filter(t => !protectEffects.some(id => t.volatiles[id]));
 				const pool = nonProtecting.length ? nonProtecting : aliveTargets;
@@ -776,11 +858,12 @@ export class BattleActions {
 			else { moveDamage = moveDamageThisHit; }
 			if (!moveDamage.some(val => val !== false)) break;
 			nullDamage = false;
+			let weaponBroke = false;
 			if (move.weaponmove) { // weapons lose durability each hit
 				for (const md of moveDamageThisHit) {
 					if (md !== false) {
 						this.applyWeaponMoveDamage(pokemon, move, 'hit');
-						if (pokemon.maxWeaponDurability > 0 && pokemon.weaponDurability <= 0) break;
+						if (pokemon.maxWeaponDurability > 0 && pokemon.weaponDurability <= 0) { weaponBroke = true; break; }
 					}
 				}
 			}
@@ -802,6 +885,10 @@ export class BattleActions {
 			}
 			this.battle.eachEvent('Update');
 			if (!pokemon.hp && targets.length === 1) {
+				hit++;
+				break;
+			}
+			if (weaponBroke) { // this hit already landed - just stop the multi-hit sequence here
 				hit++;
 				break;
 			}
@@ -929,6 +1016,7 @@ export class BattleActions {
 					}
 				}
 				t.tryLightCharge(pokemon, move);
+				t.tryGrassLightHeal(move);
 			}
 			if (moveData.onAfterHit) { for (const t of damagedTargets) { this.battle.singleEvent('AfterHit', moveData, {}, t, pokemon, move); } }
 			if (pokemon.hp && pokemon.hp <= pokemon.maxhp / 2 && pokemonOriginalHP > pokemon.maxhp / 2) { this.battle.runEvent('EmergencyExit', pokemon); }
@@ -1156,7 +1244,7 @@ export class BattleActions {
 	 * Normal PS return value rules apply:
 	 * undefined = success, null = silent failure, false = loud failure
 	 */
-	getDamage( source: Pokemon, target: Pokemon, move: string | number | ActiveMove, suppressMessages = false, skipAbilityShield = false): number | undefined | null | false {
+	getDamage( source: Pokemon, target: Pokemon, move: string | number | ActiveMove, suppressMessages = false, skipFusionSplit = false): number | undefined | null | false {
 		if (typeof move === 'string') move = this.dex.getActiveMove(move);
 		if (typeof move === 'number') {
 			const basePower = move;
@@ -1167,6 +1255,10 @@ export class BattleActions {
 			const originalOverride = (move as any).overrideDefensiveStat;
 			try {
 				(move as any).overrideDefensiveStat = 'def';
+				// skipFusionSplit (not touching move.fusionMode itself) keeps these two sub-calls
+				// from re-entering calculateFusionDamage - move.fusionMode has to stay true, since
+				// it's also read elsewhere (e.g. the effectiveness tooltip's category display) to
+				// mean "this hit is fusion-mode", independent of this recursion guard.
 				const damageWithDef = this.getDamage(source, target, move, suppressMessages, true);
 				(move as any).overrideDefensiveStat = 'spd';
 				const damageWithSpD = this.getDamage(source, target, move, suppressMessages, true);
@@ -1179,38 +1271,9 @@ export class BattleActions {
 				else { delete (move as any).overrideDefensiveStat; }
 			}
 		};
-		const isFusionMode = (move.id === 'fusionbolt' || move.id === 'fusionflare') && (move as any).fusionMode;
-		// Ability Shield: ignore enemy abilities during defensive damage calculation
-		if (!skipAbilityShield && source && target && source !== target && target.hasItem?.('abilityshield')) {
-			const s = source as any;
-			const saved = {
-				ability: s.ability,
-				baseAbility: s.baseAbility,
-				ability1: s.ability1,
-				ability2: s.ability2,
-				abilityState: s.abilityState,
-				abilityState1: s.abilityState1,
-				abilityState2: s.abilityState2,
-			};
-			s.ability = 'noability';
-			s.baseAbility = 'noability';
-			s.ability1 = 'noability';
-			s.ability2 = '';
-			s.abilityState = this.battle.initEffectState({id: 'noability', target: source});
-			s.abilityState1 = s.abilityState;
-			delete s.abilityState2;
-			try {
-				if (isFusionMode) return calculateFusionDamage();
-				return this.getDamage(source, target, move, suppressMessages, true);
-			} finally {
-				s.ability = saved.ability;
-				s.baseAbility = saved.baseAbility;
-				s.ability1 = saved.ability1;
-				s.ability2 = saved.ability2;
-				s.abilityState = saved.abilityState;
-				s.abilityState1 = saved.abilityState1;
-				s.abilityState2 = saved.abilityState2;
-			}
+		const isFusionMode = !skipFusionSplit && (move.id === 'fusionbolt' || move.id === 'fusionflare') && (move as any).fusionMode;
+		if (source && target && source !== target && !this.battle.abilityShieldTarget && target.hasItem('abilityshield')) {
+			return this.withAbilityShield(source, target, move, () => this.getDamage(source, target, move, suppressMessages, skipFusionSplit));
 		}
 		if (isFusionMode) return calculateFusionDamage();
 		if(!target.runImmunity(move,!suppressMessages))return false;
@@ -1284,6 +1347,39 @@ export class BattleActions {
 		// Calculate damage modifiers separately (order differs between generations)
 		return this.modifyDamage(baseDamage, source, target, move, suppressMessages);
 	}
+	/**
+	 * Type affinity/aversion based on move/effect flags, keyed off the acting Pokemon's own
+	 * (pre-Tera) types - each matching affinity adds +0.1, each matching aversion subtracts 0.1,
+	 * stacking additively into a single multiplier. Shared between damage (modifyDamage) and
+	 * healing (Battle#heal) so both read from the same type data.
+	 */
+	getFlagAffinityModifier(pokemon: Pokemon, flags: AnyObject | undefined): number {
+		if (!flags) return 1;
+		let flagModifier = 0;
+		for (const type of pokemon.getTypes(false, true)) {
+			const typeData = this.dex.types.get(type);
+			if (!typeData) continue;
+			if (typeData.affinity) {
+				for (const flag in flags) {
+					if (!flags[flag]) continue;
+					if (typeData.affinity[flag] === 5) {
+						this.battle.debug(`${type} has affinity with ${flag} flag`);
+						flagModifier += 0.1;
+					}
+				}
+			}
+			if (typeData.aversion) {
+				for (const flag in flags) {
+					if (!flags[flag]) continue;
+					if (typeData.aversion[flag] === 6) {
+						this.battle.debug(`${type} has aversion to ${flag} flag`);
+						flagModifier -= 0.1;
+					}
+				}
+			}
+		}
+		return 1 + flagModifier;
+	}
 	modifyDamage( baseDamage: number, pokemon: Pokemon, target: Pokemon, move: ActiveMove, suppressMessages = false )  {
 		const tr = this.battle.trunc;
 		if (!move.type) move.type = '???';
@@ -1345,34 +1441,11 @@ export class BattleActions {
 		stab = this.battle.runEvent('ModifySTAB', pokemon, target, move, stab);
 		baseDamage = this.battle.modify(baseDamage, stab);
 		//region Affinity/Aversion
-		// Type affinity/aversion based on move flags stack additively: each affinity adds +0.1, each aversion adds -0.1
 		// Uses original types, not affected by Terastallization
-		let flagModifier = 0;
-		for (const type of pokemon.getTypes(false, true)) {
-			const typeData = this.dex.types.get(type);
-			if (!typeData) continue;
-			if (typeData.affinity && move.flags) {
-				for (const flag in move.flags) {
-					if (typeData.affinity[flag] === 5) {
-						this.battle.debug(`${type} has affinity with ${flag} flag`);
-						flagModifier += 0.1;
-					}
-				}
-			}
-			if (typeData.aversion && move.flags) {
-				for (const flag in move.flags) {
-					if (typeData.aversion[flag] === 6) {
-						this.battle.debug(`${type} has aversion to ${flag} flag`);
-						flagModifier -= 0.1;
-					}
-				}
-			}
-		}
-		// Apply the total flag modifier
-		if (flagModifier !== 0) {
-			const totalMultiplier = 1 + flagModifier;
-			this.battle.debug(`Total flag modifier: ${totalMultiplier}x`);
-			baseDamage = this.battle.modify(baseDamage, totalMultiplier);
+		const flagAffinityModifier = this.getFlagAffinityModifier(pokemon, move.flags);
+		if (flagAffinityModifier !== 1) {
+			this.battle.debug(`Total flag modifier: ${flagAffinityModifier}x`);
+			baseDamage = this.battle.modify(baseDamage, flagAffinityModifier);
 		}
 		// types
 		const effectivenessChain: {
@@ -1397,7 +1470,7 @@ export class BattleActions {
 			const ignoresTera = !!(move as any).ignoresTera || !!move.flags?.magic;
 			const targetTypes = ignoresTera ? target.getTypes(false, true) : target.getTypes();
 			const header = [
-				move.name, move.type, move.type2 || '', move.category, moveFlags.join(','),
+				move.name, move.type, move.type2 || '', moveDisplayCategory(move), moveFlags.join(','),
 				target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', typeMod,
 				target.terastallized ? '1' : '0',
 			].join('~');
@@ -1480,8 +1553,8 @@ export class BattleActions {
 		/**
 	 * Shared eligibility check for all five lettered Megas. A Pokemon is
 	 * eligible for letter L if: its held item's `megaStone` dict has an entry
-	 * for its base species, that entry's forme name ends in `-Mega` (letter
-	 * defaults to X) or `-Mega-<L>`, no Pokemon on the side already has an
+	 * for its base species, that entry's `forme` field is `Mega` (letter
+	 * defaults to X) or `Mega-<L>`, no Pokemon on the side already has an
 	 * active lettered Mega (fainted ones don't count), and the side's Mega
 	 * Charge is full. Charge itself never gets touched here — filling and
 	 * draining is entirely handled by the per-turn residual logic in battle.ts,
@@ -1495,7 +1568,7 @@ export class BattleActions {
 		if (!targetName) return null;
 		const target = this.dex.species.get(targetName);
 		if (!target.exists) return null;
-		const match = target.name.match(/-Mega(?:-([A-Z]))?$/);
+		const match = target.forme.match(/^Mega(?:-([A-Z]))?$/);
 		if (!match) return null;
 		const targetLetter = match[1] || 'X';
 		if (targetLetter !== letter) return null;
@@ -1554,13 +1627,10 @@ export class BattleActions {
 		const p: any = pokemon;
 		if (!p.preTeraState) {
 			p.preTeraState = {
-				speciesId: pokemon.species.id,
-				baseSpeciesId: pokemon.baseSpecies.id,
+				speciesId: pokemon.species.id, baseSpeciesId: pokemon.baseSpecies.id,
 				details: pokemon.details,
-				types: pokemon.types?.slice ? pokemon.types.slice() : null,
-				addedType: pokemon.addedType,
-				knownType: pokemon.knownType,
-				apparentType: pokemon.apparentType,
+				types: pokemon.types?.slice ? pokemon.types.slice() : null, addedType: pokemon.addedType,
+				knownType: pokemon.knownType, apparentType: pokemon.apparentType,
 			};
 		}
 		// remember original form so we can revert when charge hits 0
@@ -1570,6 +1640,7 @@ export class BattleActions {
 		pokemon.terastallized = type;
 		// Reset Tera Shell type tracking when Terastallizing
 		if (pokemon.teraShellUsedTypes) {pokemon.teraShellUsedTypes = []; }
+		if (pokemon.hasAbility('terashell')) this.battle.add('-terashell', pokemon, '');
 		pokemon.teraShellAddedType = undefined;
 		pokemon.addedType = '';
 		pokemon.knownType = true;
@@ -1654,15 +1725,16 @@ export class BattleActions {
 		// the Pokemon never actually acted).
 		const guardMove = this.dex.getActiveMove(guardMoveData);
 		this.battle.setActiveMove(guardMove, pokemon, pokemon);
-		const willTryMove = this.battle.runEvent('BeforeMove', pokemon, pokemon, guardMove);
-		if (!willTryMove) {
-			this.battle.runEvent('MoveAborted', pokemon, pokemon, guardMove);
-			this.battle.clearActiveMove(true);
-			pokemon.moveThisTurnResult = willTryMove;
-			return;
-		}
+		// Must be set before this BeforeMove check - Rage Room's bypass relies on it.
 		pokemon.usingGuardAction = true;
 		try {
+			const willTryMove = this.battle.runEvent('BeforeMove', pokemon, pokemon, guardMove);
+			if (!willTryMove) {
+				this.battle.runEvent('MoveAborted', pokemon, pokemon, guardMove);
+				this.battle.clearActiveMove(true);
+				pokemon.moveThisTurnResult = willTryMove;
+				return;
+			}
 			this.useMove(guardMove, pokemon, { sourceEffect: null });
 		} finally {
 			pokemon.usingGuardAction = false;

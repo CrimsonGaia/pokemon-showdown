@@ -900,7 +900,12 @@ export class Item implements Effect {
 	readonly itemUser?: readonly string[];
 	readonly itemClass?: readonly string[];
 	readonly isFragile?: boolean;
-	readonly isMildlyFragile?: boolean;
+	readonly isVolatile?: boolean;
+	readonly isBerry?: boolean;
+	/** What Belch does once this berry was the last one eaten (effect functions aren't shipped, only the data-driven parts). */
+	readonly belch?: { basePower?: number, status?: string, volatileStatus?: string, chance?: number };
+	readonly chargeState?: 'chargeditem' | 'charged' | 'dulled' | 'counter';
+	readonly chargeMax?: number;
 	readonly forcedGuardAction: string;
 	readonly blocksGuardAction: boolean;
 	constructor(id: ID, name: string, data: any) {
@@ -925,7 +930,11 @@ export class Item implements Effect {
 		this.itemUser = data.itemUser;
 		this.itemClass = data.itemClass;
 		this.isFragile = data.isFragile;
-		this.isMildlyFragile = data.isMildlyFragile;
+		this.isVolatile = data.isVolatile;
+		this.isBerry = !!data.isBerry;
+		this.belch = data.belch;
+		this.chargeState = data.chargeState;
+		this.chargeMax = data.chargeMax;
 		this.forcedGuardAction = data.forcedGuardAction || '';
 		this.blocksGuardAction = !!data.blocksGuardAction;
 		if (!this.gen) {
@@ -1036,7 +1045,8 @@ export class Move implements Effect {
 	readonly secondaries: readonly any[] | null;
 	readonly num: number;
 	readonly isInfusible: boolean;
-	readonly guardActionCD: number;
+	/** undefined if this move can't be used as a Guard Action at all - 0 is a valid (no-cooldown) Guard Action. */
+	readonly guardActionCD: number | undefined;
 	constructor(id: ID, name: string, data: any) {
 		if (!data || typeof data !== 'object') data = {};
 		if (data.name) name = data.name;
@@ -1071,7 +1081,7 @@ export class Move implements Effect {
 		this.secondaries = data.secondaries || (data.secondary ? [data.secondary] : null);
 		this.num = data.num || 0;
 		this.isInfusible = !!data.isInfusible;
-		this.guardActionCD = data.guardActionCD || 0;
+		this.guardActionCD = data.guardActionCD === 0 ? 0 : (data.guardActionCD || undefined);
 		if (!this.gen) {
 			if (this.num >= 743) { this.gen = 8; } 
 			else if (this.num >= 622) { this.gen = 7; } 
@@ -1135,6 +1145,8 @@ export class Ability implements Effect {
 	readonly forcedGuardAction: string;
 	readonly blocksGuardAction: boolean;
 	readonly isNonstandard: boolean;
+	readonly chargeState?: 'counter';
+	readonly chargeMax?: number;
 	constructor(id: ID, name: string, data: any) {
 		if (!data || typeof data !== 'object') data = {};
 		if (data.name) name = data.name;
@@ -1150,6 +1162,8 @@ export class Ability implements Effect {
 		this.forcedGuardAction = data.forcedGuardAction || '';
 		this.blocksGuardAction = !!data.blocksGuardAction;
 		this.isNonstandard = !!data.isNonstandard;
+		this.chargeState = data.chargeState;
+		this.chargeMax = data.chargeMax;
 		if (!this.gen) {
 			if (this.num >= 234) { this.gen = 8; } 
 			else if (this.num >= 192) { this.gen = 7; } 

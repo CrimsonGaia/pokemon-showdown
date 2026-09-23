@@ -754,7 +754,11 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 		hasValue: 'positive-integer',
 		onValidateRule(value) {
 			const num = Number(value);
-			if (num > 9 || num < 3 || num % 2 !== 1) { throw new Error("Series length must be an odd number between three and nine (inclusive)."); }
+			// 1 is a valid explicit override too - it means "just one game", overriding a base
+			// ruleset or default that would otherwise make this a best-of series.
+			if (num !== 1 && (num > 9 || num < 3 || num % 2 !== 1)) {
+				throw new Error("Series length must be 1, or an odd number between three and nine (inclusive).");
+			}
 			if (!['singles', 'doubles'].includes(this.format.gameType)) { throw new Error("Only single and doubles battles can be a Best-of series."); }
 			return value;
 		},

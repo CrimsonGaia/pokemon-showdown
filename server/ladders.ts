@@ -470,12 +470,28 @@ class Ladder extends LadderStore {
 		}
 		const format = Dex.formats.get(formatid);
 		const delayedStart = format.playerCount > players.length ? 'multi' : false;
+		const challengeType = readies[0].challengeType;
+		let bestOf: number | undefined;
+		let finalFormatid = formatid;
+		if (
+			(challengeType === 'rated' || challengeType === 'challenge') &&
+			(format.gameType === 'singles' || format.gameType === 'doubles') &&
+			format.playerCount === 2 &&
+			!Dex.formats.getRuleTable(format).valueRules.get('bestof')
+		) {
+			bestOf = 3;
+			// The sim itself only learns about the set from the format's own ruleset string (this
+			// is what makes it emit the |gamenum| line the client's topbar reads) - setting
+			// options.bestOf alone only drives the room wrapper's own bookkeeping, not the sim.
+			finalFormatid = formatid + (formatid.includes('@@@') ? ',Best Of = 3' : '@@@Best Of = 3');
+		}
 		return Rooms.createBattle({
-			format: formatid,
+			format: finalFormatid,
 			players,
 			rated: minRating,
 			challengeType: readies[0].challengeType,
 			delayedStart,
+			bestOf,
 		});
 	}
 }

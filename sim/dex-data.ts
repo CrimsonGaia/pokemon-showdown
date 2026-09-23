@@ -239,6 +239,50 @@ export class DexTypes {
 		return this.allCache;
 	}
 }
+// Every natural type is barred from Terastallizing into one specific other type (independent of
+// the Banal -> Stellar ban, which is handled separately since Banal is a move-flag pseudo-type
+// rather than a real one). A dual-type Pokemon is barred from each of its two types' banned types.
+export const NATURAL_TYPE_TERA_BANS: { [typeid: string]: string } = {
+	bug: 'Dragon',
+	dark: 'Fighting',
+	dragon: 'Fairy',
+	electric: 'Ice',
+	fairy: 'Dark',
+	fighting: 'Poison',
+	fire: 'Water',
+	flying: 'Ground',
+	ghost: 'Normal',
+	grass: 'Ghost',
+	ground: 'Flying',
+	ice: 'Rock',
+	normal: 'Psychic',
+	poison: 'Steel',
+	psychic: 'Bug',
+	rock: 'Electric',
+	steel: 'Grass',
+	water: 'Fire',
+};
+/**
+ * Legal default Tera type for a Pokemon with the given natural types: its first type (Banal
+ * substitutes to Normal), unless that's barred by one of its own types' Tera bans, in which case
+ * its second type, and if that's barred too (e.g. Ground/Flying, where each type bars the other),
+ * a random type that isn't barred and isn't Banal (which was never a real Tera type to begin with).
+ */
+export function getDefaultTeraType(
+	types: readonly string[], allTypeNames: readonly string[], randomPick: (pool: string[]) => string
+): string {
+	const bannedTypes = new Set<string>();
+	for (const t of types) {
+		const banned = NATURAL_TYPE_TERA_BANS[toID(t)];
+		if (banned) bannedTypes.add(banned);
+	}
+	for (const t of types) {
+		const candidate = toID(t) === 'banal' ? 'Normal' : t;
+		if (!bannedTypes.has(candidate)) return candidate;
+	}
+	const legalPool = allTypeNames.filter(t => t !== 'Banal' && !bannedTypes.has(t));
+	return randomPick(legalPool);
+}
 const idsCache: readonly StatID[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 const reverseCache: { readonly [k: IDEntry]: StatID } = {
 	__proto: null as any,

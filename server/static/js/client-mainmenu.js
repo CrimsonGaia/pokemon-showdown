@@ -703,6 +703,34 @@
 			});
 			if (atLeastOneGen5 && !Dex.loadedSpriteData['bw']) Dex.loadSpriteData('bw');
 		},
+		renderChallengeBestOfButtons: function (cur) {
+			var options = [
+				{ n: 1, color: '130,130,130' }, // grey
+				{ n: 3, color: '60,180,90' },   // green
+				{ n: 5, color: '165,70,200' },  // purple
+			];
+			var buf = '<span class="bestof-picker" style="display: inline-flex; align-items: end; gap: 4px;">';
+			buf += '<input type="hidden" name="bestof" value="' + cur + '" />';
+			for (var i = 0; i < options.length; i++) {
+				var opt = options[i];
+				var isCur = cur === opt.n;
+				// Only selected backgrounds are darker
+				var bgColor = isCur
+					? (opt.n === 1 ? '80,80,80' : opt.n === 3 ? '35,120,55' : opt.color)
+					: opt.color;
+				var alpha = isCur ? '0.65' : '0.22';
+				var style = 'font-weight: bold; font-size: 10.5px; cursor: pointer; padding: 1.5px 6px; height: 18px; ' +
+					'background: rgba(' + bgColor + ', ' + alpha + '); text-align: center; ' +
+					'color: ' + (isCur ? 'white' : 'inherit') + ';' +
+					(isCur ? ' box-shadow: inset 0 0 0 1px rgba(' + opt.color + ', 0.9);' : '');
+				buf += '<button type="button" class="textbox" name="selectChallengeBestOf" value="' + opt.n + '" style="' + style + '">Best of ' + opt.n + '</button>';
+			}
+			buf += '</span>';
+			return buf;
+		},
+		selectChallengeBestOf: function (value, target) {
+			$(target).closest('.bestof-picker').replaceWith(this.renderChallengeBestOfButtons(parseInt(value, 10)));
+		},
 		openChallenge: function (name, $pmWindow) {
 			if (!$pmWindow) $pmWindow = this.openPM(name, true);
 			var $challenge = $pmWindow.find('.challenge');
@@ -761,9 +789,7 @@
 			buf += '<p><label class="label">Format:</label>' + this.renderFormats(format) + '</p>';
 			buf += '<p><label class="label">Team:</label>' + this.renderTeams(format) + '</p>';
 			buf += '<p><label class="checkbox"><input type="checkbox" name="private" ' + (Storage.prefs('disallowspectators') ? 'checked' : '') + ' /> <abbr title="You can still invite spectators by giving them the URL or using the /invite command">Don\'t allow spectators</abbr></label></p>';
-			var bestOfDefault = format && BattleFormats[format] ? BattleFormats[format].bestOfDefault : false;
-			buf += '<p' + (!bestOfDefault ? ' class="hidden">' : '>');
-			buf += '<label class="checkbox"><input type="checkbox" name="bestof" /> <abbr title="Start a team-locked best-of-n series">Best-of-<input name="bestofvalue" type="number" min="3" max="9" step="2" value="3" style="width: 28px; vertical-align: initial;"></abbr></label></p>';
+			buf += '<p><label class="label">Set Length:</label> ' + this.renderChallengeBestOfButtons(3) + '</p>';
 			var teraPreviewDefault = format && BattleFormats[format] ? BattleFormats[format].teraPreviewDefault : false;
 			buf += '<p' + (!teraPreviewDefault ? ' class="hidden">' : '>');
 			buf += '<label class="checkbox"><input type="checkbox" name="terapreview" /> <abbr title="Start a battle with Tera Type Preview">Tera Type Preview</abbr></label></p>';
@@ -807,12 +833,15 @@
 			var format = $pmWindow.find('button[name=format]').val();
 			var teamIndex = $pmWindow.find('button[name=team]').val();
 			var privacy = this.adjustPrivacy($pmWindow.find('input[name=private]').is(':checked'));
-			var bestOf = $pmWindow.find('input[name=bestof]').is(':checked');
-			var bestOfValue = $pmWindow.find('input[name=bestofvalue]').val();
-			if (bestOf && bestOfValue) {
+			var bestOfValue = $pmWindow.find('input[name=bestof]').val();
+			// 3 is the default everywhere (either baked into the format's own ruleset or applied
+			// server-side as a fallback) - only send an explicit override for a non-default pick,
+			// since sending "Best Of = 3" on top of a format that already says exactly that is
+			// rejected as a redundant rule.
+			if (bestOfValue && bestOfValue !== '3') {
 				var hasCustomRules = format.includes('@@@');
 				format += hasCustomRules ? ', ' : '@@@';
-				format += 'Best of = ' + bestOfValue;
+				format += 'Best Of = ' + bestOfValue;
 			}
 			var teraPreview = $pmWindow.find('input[name=terapreview]').is(':checked');
 			if (teraPreview) {

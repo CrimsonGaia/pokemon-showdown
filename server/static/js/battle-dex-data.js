@@ -903,7 +903,12 @@ Item=
 
 
 
-function Item(id,name,data){this.effectType='Item';this.id=void 0;this.name=void 0;this.gen=void 0;this.exists=void 0;this.num=void 0;this.spritenum=void 0;this.desc=void 0;this.shortDesc=void 0;this.megaStone=void 0;this.megaEvolves=void 0;this.onPlate=void 0;this.onMemory=void 0;this.onDrive=void 0;this.fling=void 0;this.naturalGift=void 0;this.isPokeball=void 0;this.itemUser=void 0;this.itemClass=void 0;this.isFragile=void 0;this.isMildlyFragile=void 0;this.forcedGuardAction=void 0;this.blocksGuardAction=void 0;
+
+
+
+
+
+function Item(id,name,data){this.effectType='Item';this.id=void 0;this.name=void 0;this.gen=void 0;this.exists=void 0;this.num=void 0;this.spritenum=void 0;this.desc=void 0;this.shortDesc=void 0;this.megaStone=void 0;this.megaEvolves=void 0;this.onPlate=void 0;this.onMemory=void 0;this.onDrive=void 0;this.fling=void 0;this.naturalGift=void 0;this.isPokeball=void 0;this.itemUser=void 0;this.itemClass=void 0;this.isFragile=void 0;this.isVolatile=void 0;this.isBerry=void 0;this.belch=void 0;this.chargeState=void 0;this.chargeMax=void 0;this.forcedGuardAction=void 0;this.blocksGuardAction=void 0;
 if(!data||typeof data!=='object')data={};
 if(data.name)name=data.name;
 this.name=Dex.sanitizeName(name);
@@ -925,7 +930,11 @@ this.isPokeball=!!data.isPokeball;
 this.itemUser=data.itemUser;
 this.itemClass=data.itemClass;
 this.isFragile=data.isFragile;
-this.isMildlyFragile=data.isMildlyFragile;
+this.isVolatile=data.isVolatile;
+this.isBerry=!!data.isBerry;
+this.belch=data.belch;
+this.chargeState=data.chargeState;
+this.chargeMax=data.chargeMax;
 this.forcedGuardAction=data.forcedGuardAction||'';
 this.blocksGuardAction=!!data.blocksGuardAction;
 if(!this.gen){
@@ -1037,6 +1046,7 @@ Move=
 
 
 
+
 function Move(id,name,data){this.effectType='Move';this.id=void 0;this.name=void 0;this.gen=void 0;this.exists=void 0;this.basePower=void 0;this.accuracy=void 0;this.pp=void 0;this.type=void 0;this.type2=void 0;this.category=void 0;this.priority=void 0;this.target=void 0;this.pressureTarget=void 0;this.flags=void 0;this.critRatio=void 0;this.damage=void 0;this.desc=void 0;this.shortDesc=void 0;this.isNonstandard=void 0;this.ohko=void 0;this.recoil=void 0;this.heal=void 0;this.multihit=void 0;this.hasCrashDamage=void 0;this.basePowerCallback=void 0;this.noPPBoosts=void 0;this.status=void 0;this.secondaries=void 0;this.num=void 0;this.isInfusible=void 0;this.guardActionCD=void 0;
 if(!data||typeof data!=='object')data={};
 if(data.name)name=data.name;
@@ -1071,7 +1081,7 @@ this.status=data.status||'';
 this.secondaries=data.secondaries||(data.secondary?[data.secondary]:null);
 this.num=data.num||0;
 this.isInfusible=!!data.isInfusible;
-this.guardActionCD=data.guardActionCD||0;
+this.guardActionCD=data.guardActionCD===0?0:data.guardActionCD||undefined;
 if(!this.gen){
 if(this.num>=743){this.gen=8;}else
 if(this.num>=622){this.gen=7;}else
@@ -1135,7 +1145,9 @@ Ability=
 
 
 
-function Ability(id,name,data){this.effectType='Ability';this.id=void 0;this.name=void 0;this.gen=void 0;this.exists=void 0;this.num=void 0;this.shortDesc=void 0;this.desc=void 0;this.rating=void 0;this.flags=void 0;this.forcedGuardAction=void 0;this.blocksGuardAction=void 0;this.isNonstandard=void 0;
+
+
+function Ability(id,name,data){this.effectType='Ability';this.id=void 0;this.name=void 0;this.gen=void 0;this.exists=void 0;this.num=void 0;this.shortDesc=void 0;this.desc=void 0;this.rating=void 0;this.flags=void 0;this.forcedGuardAction=void 0;this.blocksGuardAction=void 0;this.isNonstandard=void 0;this.chargeState=void 0;this.chargeMax=void 0;
 if(!data||typeof data!=='object')data={};
 if(data.name)name=data.name;
 this.name=Dex.sanitizeName(name);
@@ -1150,6 +1162,8 @@ this.flags=data.flags||{};
 this.forcedGuardAction=data.forcedGuardAction||'';
 this.blocksGuardAction=!!data.blocksGuardAction;
 this.isNonstandard=!!data.isNonstandard;
+this.chargeState=data.chargeState;
+this.chargeMax=data.chargeMax;
 if(!this.gen){
 if(this.num>=234){this.gen=8;}else
 if(this.num>=192){this.gen=7;}else

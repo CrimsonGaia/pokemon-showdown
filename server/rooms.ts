@@ -24,7 +24,6 @@ import {
 	PM as RoomBattlePM, RoomBattle, RoomBattlePlayer, RoomBattleTimer, type RoomBattleOptions,
 	start as startBattleProcesses,
 } from "./room-battle";
-import { BestOfGame } from './room-battle-bestof';
 import { RoomGame, SimpleRoomGame, RoomGamePlayer } from './room-game';
 import { MinorActivity, type MinorActivityData } from './room-minor-activity';
 import { Roomlogs, type Roomlog } from './roomlogs';
@@ -151,11 +150,6 @@ export abstract class BasicRoom {
 	 */
 	battle: RoomBattle | null;
 	/**
-	 * The room's current best-of set. Best-of sets are a type of RoomGame, so in best-of set rooms (which can only be `GameRoom`s), `this.bestof === this.game`.
-	 * In all other rooms, `this.bestof` is `null`.
-	 */
-	bestOf: BestOfGame | null;
-	/**
 	 * The game room's current tournament. If the room is a battle room whose battle is part of a tournament, `this.tour === this.parent.game`.
 	 * In all other rooms, `this.tour` is `null`.
 	 */
@@ -203,7 +197,6 @@ export abstract class BasicRoom {
 		this.type = 'chat';
 		this.muteQueue = [];
 		this.battle = null;
-		this.bestOf = null;
 		this.game = null;
 		this.subGame = null;
 		this.tour = null;
@@ -643,7 +636,7 @@ export abstract class BasicRoom {
 				}
 			}
 		}
-		if (this.battle || this.bestOf) {
+		if (this.battle) {
 			if (privacy) {
 				if (this.roomid.endsWith('pw')) return true;
 				// This is the same password generation approach as genPassword in the client replays.lib.php but obviously will not match given mt_rand there uses a different RNG and seed.
@@ -657,7 +650,6 @@ export abstract class BasicRoom {
 				this.rename(this.title, this.roomid.slice(0, lastDashIndex) as RoomID);
 			}
 		}
-		this.bestOf?.setPrivacyOfGames(privacy);
 		if (this.game) {
 			for (const player of this.game.players) { player.getUser()?.updateSearch(); }
 		}
@@ -1494,7 +1486,6 @@ export class GameRoom extends BasicRoom {
 	 */
 	rated: number;
 	declare battle: RoomBattle | null;
-	declare bestOf: BestOfGame | null;
 	declare game: RoomGame;
 	modchatUser: string;
 	constructor(roomid: RoomID, title: string, options: Partial<RoomSettings & RoomBattleOptions>) {
@@ -1515,7 +1506,6 @@ export class GameRoom extends BasicRoom {
 		this.p4 = options.players?.[3]?.user || null;
 		this.rated = options.rated === true ? 1 : options.rated || 0;
 		this.battle = null;
-		this.bestOf = null;
 		this.game = null!;
 		this.modchatUser = '';
 		this.active = false;
@@ -1703,13 +1693,18 @@ export const Rooms = {
 		if (players.length > format.playerCount) { throw new Error(`${players.length} players were provided, but the format is a ${format.playerCount}-player format.`); }
 		if (new Set(players).size < players.length) { throw new Error(`Players can't battle themselves`); }
 		for (const user of players) { Ladders.cancelSearches(user); }
-		const isBestOf = Dex.formats.getRuleTable(format).valueRules.get('bestof');
-		if (Rooms.global.lockdown === 'pre' && isBestOf && !options.isBestOfSubBattle) {
-			for (const user of players) { user.popup(`The server will be restarting soon. Best-of-${isBestOf} battles cannot be started at this time.`); }
+		// A format can declare its own 'Best Of' ruleset value directly; options.bestOf (set by the
+		// ladder/challenge matcher) takes priority, but either source works.
+		if (options.bestOf !== 3 && options.bestOf !== 5) {
+			const formatBestOf = Number(Dex.formats.getRuleTable(format).valueRules.get('bestof')) || null;
+			if (formatBestOf === 3 || formatBestOf === 5) options.bestOf = formatBestOf;
+		}
+		const bestOf = options.bestOf === 3 || options.bestOf === 5 ? options.bestOf : null;
+		if (Rooms.global.lockdown === 'pre' && bestOf) {
+			for (const user of players) { user.popup(`The server will be restarting soon. Best-of-${bestOf} battles cannot be started at this time.`); }
 			return null;
 		}
-		// gotta allow new bo3 child battles to start
-		if (Rooms.global.lockdown === true && !options.isBestOfSubBattle) {
+		if (Rooms.global.lockdown === true) {
 			for (const user of players) { user.popup("The server is restarting. Battles will be available again in a few minutes."); }
 			return null;
 		}
@@ -1737,21 +1732,15 @@ export const Rooms = {
 		else if (format.gameType === 'freeforall') {
 			// p1 vs. p2 vs. p3 vs. p4 is too long of a title
 			roomTitle = `${p1name} and friends`;
-		} else if (isBestOf && !options.isBestOfSubBattle) {
-			roomTitle = `${p1name} vs. ${p2name}`;
-			roomid ||= `game-bestof${isBestOf}-${format.id}-${++Rooms.global.lastBattle}` as RoomID;
-		} else if (options.title) { roomTitle = options.title; } 
+		} else if (options.title) { roomTitle = options.title; }
 		else { roomTitle = `${p1name} vs. ${p2name}`; }
 		roomid ||= Rooms.global.prepBattleRoom(options.format);
 		options.isPersonal = true;
-		if (Rooms.rooms.has(roomid)) { return Rooms.rooms.get(roomid) as GameRoom; } // can happen if restoring a Bo3 game
+		if (Rooms.rooms.has(roomid)) { return Rooms.rooms.get(roomid) as GameRoom; } // can happen if restoring a battle
 		const room = Rooms.createGameRoom(roomid, roomTitle, options);
-		let game: RoomBattle | BestOfGame;
-		if (options.isBestOfSubBattle || !isBestOf) { game = new RoomBattle(room, options); } 
-		else { game = new BestOfGame(room, options); }
+		const game: RoomBattle = new RoomBattle(room, options);
 		room.game = game;
-		if (options.isBestOfSubBattle && room.parent) { room.setPrivate(room.parent.settings.isPrivate || false); } 
-		else { game.checkPrivacySettings(options); }
+		game.checkPrivacySettings(options);
 		for (const p of players) {
 			if (p) {
 				p.joinRoom(room);
@@ -1792,7 +1781,6 @@ export const Rooms = {
 	RETRY_AFTER_LOGIN,
 	Roomlogs,
 	RoomBattle,
-	BestOfGame,
 	RoomBattlePlayer,
 	RoomBattleTimer,
 	PM: RoomBattlePM,

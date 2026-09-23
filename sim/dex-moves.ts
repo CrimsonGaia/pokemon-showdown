@@ -47,7 +47,9 @@ export interface MoveFlags {
 	aura?: MoveFlag; //
 	beam?: MoveFlag; //
 	breath?: MoveFlag; //
+	burrow?: MoveFlag; // User goes underground, same as Dig.
 	claw?: MoveFlag; //
+	disperse?: MoveFlag; // User scatters into a diffuse form.
 	crush?: MoveFlag; //
 	kick?: MoveFlag; //
 	launch?: MoveFlag; //
@@ -219,7 +221,7 @@ export interface MoveData extends EffectData, MoveEventMethods, HitEffect {
 	ignorePositiveEvasion?: boolean;
 	multiaccuracy?: boolean;
 	multihit?: number | number[];
-	multihitType?: 'parentalbond' | 'betterthanone' | 'sixminded';
+	multihitType?: 'parentalbond' | 'betterthanone' | 'sixminded' | 'threeminded';
 	noDamageVariance?: boolean;
 	nonGhostTarget?: MoveTarget;
 	spreadModifier?: number;
@@ -249,6 +251,8 @@ interface MoveHitData {
 		/** The type effectiveness of this move against the target */
 		typeMod: number,
 		pierced?: [number, number],
+		/** Set by a resist berry's onEffectiveness when it applies to this hit, read by its damage-time hook */
+		itemResisted?: boolean,
 	};
 }
 type MutableMove = BasicEffect & MoveData;
@@ -433,9 +437,8 @@ export class DataMove extends BasicEffect implements Readonly<BasicEffect & Move
 			else if (this.num >= 1) { this.gen = 1; }
 		}
 		assignMissingFields(this, data);
-		// Magic moves ignore type immunities (treated as resistances instead) 
+		// Magic moves ignore type immunities (treated as resistances instead), NOT ability ones.
 		if (this.flags.magic) {
-			(this as any).ignoreImmunity = true;
 			const origEffectiveness = this.onEffectiveness;
 			(this as any).onEffectiveness = function (this: Battle, typeMod: number, target: Pokemon | null, type: string, move: ActiveMove) {
 				if (typeMod <= -99) return -1;
@@ -454,6 +457,11 @@ export class DataMove extends BasicEffect implements Readonly<BasicEffect & Move
 	}
 }
 const EMPTY_MOVE = Utils.deepFreeze(new DataMove({ name: '', exists: false }));
+/** The category shown in the effectiveness tooltip: Fusion Bolt/Fusion Flare's real category is unchanged in fusion mode, but the tooltip shows a hybrid Physical/Special icon since the hit is drawing from both Def and SpD. */
+export function moveDisplayCategory(move: ActiveMove): string {
+	if ((move as any).fusionMode && (move.id === 'fusionbolt' || move.id === 'fusionflare')) return 'Physical/Special';
+	return move.category;
+}
 export class DexMoves {
 	readonly dex: ModdedDex;
 	readonly moveCache = new Map<ID, Move>();

@@ -76,8 +76,8 @@ export class ModifiableValue {
 		else if (weatherName !== this.weatherName) return false;
 		for (const side of this.battle.sides) {
 			for (const active of side.active) {
-				if (active && ['Air Lock', 'Cloud Nine'].includes(active.ability)) {
-					this.comment.push(` (${weatherName} suppressed by ${active.ability})`);
+				if (active && (['Air Lock', 'Cloud Nine'].includes(active.ability) || ['Air Lock', 'Cloud Nine'].includes(active.ability2))) {
+					this.comment.push(` (${weatherName} suppressed by ${['Air Lock', 'Cloud Nine'].includes(active.ability) ? active.ability : active.ability2})`);
 					return false;
 				}
 			}
@@ -134,141 +134,36 @@ export class ModifiableValue {
 		return valueString + this.comment.join('');
 	}
 }
-// Every ability whose real effect changes a type's or move flag's effectiveness against its own
-// holder, beyond what the type chart alone already says (Thick Fat resisting Fire/Ice and punch,
-// Sap Sipper blocking Grass entirely, ...) - hand-derived from sim/data/abilities.ts and
-// sim/data/conditions.ts (this session's chainmodify-effectiveness-audit catalogued all of these),
-// since the client has no way to run the sim's own ability code and has to know this by hand, same
-// as Pokemon#getEffectivenessSourceLabel/getAbilityEffectivenessLabel do server-side. A full block
-// (Sap Sipper's Grass immunity) is represented as mult: 0, same as a genuine type-chart immunity.
-// Folded directly into the Weaknesses/Resistances/Immunities section - a type/flag whose bucket an
-// ability changes gets a "(Including <Ability>)" suffix on that section's header instead of a
-// separate row, and only once the ability is actually confirmed - see
-// BattleTooltips#getConfirmedAbilityName - never merely guessed from a list of possibilities.
-interface AbilityEffectivenessEntry { type?: Dex.TypeName; flag?: string; mult: number; }
-interface EffectivenessSource { name: string; entries: AbilityEffectivenessEntry[]; }
-const ABILITY_EFFECTIVENESS: Record<string, AbilityEffectivenessEntry[]> = {
-	// Full immunities - type
-	'Superconductor': [{ type: 'Electric' as Dex.TypeName, mult: 0 }],
-	'Ore Eater': [{ type: 'Steel' as Dex.TypeName, mult: 0 }],
-	'Rock Body': [{ type: 'Rock' as Dex.TypeName, mult: 0 }],
-	'Flash Fire': [{ type: 'Fire' as Dex.TypeName, mult: 0 }],
-	'Lightning Rod': [{ type: 'Electric' as Dex.TypeName, mult: 0 }],
-	'Plus': [{ type: 'Electric' as Dex.TypeName, mult: 0 }],
-	'Volt Absorb': [{ type: 'Electric' as Dex.TypeName, mult: 0 }],
-	'Water Absorb': [{ type: 'Water' as Dex.TypeName, mult: 0 }],
-	'Dry Skin': [{ type: 'Water' as Dex.TypeName, mult: 0 }],
-	'Ice Body': [{ type: 'Ice' as Dex.TypeName, mult: 0 }],
-	'Motor Drive': [{ type: 'Electric' as Dex.TypeName, mult: 0 }],
-	'Storm Drain': [{ type: 'Water' as Dex.TypeName, mult: 0 }],
-	'Water Compaction': [{ type: 'Water' as Dex.TypeName, mult: 0 }],
-	'Teravolt': [{ type: 'Fire' as Dex.TypeName, mult: 0 }],
-	'Turboblaze': [{ type: 'Electric' as Dex.TypeName, mult: 0 }],
-	'Earth Eater': [{ type: 'Ground' as Dex.TypeName, mult: 0 }],
-	'Well-Baked Body': [{ type: 'Fire' as Dex.TypeName, mult: 0 }],
-	'Sap Sipper': [{ type: 'Grass' as Dex.TypeName, mult: 0 }],
-	// Full immunities - flag
-	'Hardtop Carapace': [{ flag: 'bomb', mult: 0 }, { flag: 'crush', mult: 0 }],
-	'Ramparts': [{ flag: 'pierce', mult: 0 }],
-	'Soundproof': [{ flag: 'sound', mult: 0 }],
-	'Filter': [{ flag: 'powder', mult: 0 }],
-	'Solid Rock': [{ flag: 'slicing', mult: 0 }],
-	'Overcoat': [{ flag: 'powder', mult: 0 }],
-	'Bulletproof': [{ flag: 'bullet', mult: 0 }],
-	'Prism Armor': [{ flag: 'beam', mult: 0 }, { flag: 'light', mult: 0 }],
-	'Shadow Shield': [{ flag: 'shadow', mult: 0 }],
-	'Aura Master': [{ flag: 'aura', mult: 0 }],
-	'Balloon Physics': [{ flag: 'launch', mult: 0 }, { flag: 'sweep', mult: 0 }],
-	"Storm's Eye": [{ flag: 'wind', mult: 0 }],
-	'Wind Rider': [{ flag: 'wind', mult: 0 }],
-	// Mixed: full block plus a separate partial resistance/weakness on top
-	'Astral Aspect': [{ flag: 'aura', mult: 0 }, { flag: 'lunar', mult: 0 }, { flag: 'solar', mult: 0 }],
-	'Lunar Aspect': [{ flag: 'lunar', mult: 0 }, { flag: 'solar', mult: 2 }],
-	'Nightbloom': [{ flag: 'lunar', mult: 0 }],
-	'Solar Aspect': [{ flag: 'solar', mult: 0 }, { flag: 'lunar', mult: 2 }],
-	'Resonance': [{ flag: 'sound', mult: 0 }, { flag: 'wind', mult: 0 }],
-	'Justified': [{ type: 'Dark' as Dex.TypeName, mult: 0 }, { flag: 'binding', mult: 0.5 }, { flag: 'sweep', mult: 0.5 }, { flag: 'shadow', mult: 0.5 }],
-	'Magma Armor': [{ type: 'Water' as Dex.TypeName, mult: 0 }, { type: 'Fire' as Dex.TypeName, mult: 0.5 }, { type: 'Ice' as Dex.TypeName, mult: 0.5 }],
-	// Partial resistance/weakness only - type (real onEffectiveness sim-side, so this is exact)
-	'Moss Armor': [{ type: 'Electric' as Dex.TypeName, mult: 0.5 }, { type: 'Ground' as Dex.TypeName, mult: 0.5 }, { type: 'Water' as Dex.TypeName, mult: 0.5 }],
-	'Mud Armor': [{ type: 'Electric' as Dex.TypeName, mult: 0.5 }, { type: 'Fire' as Dex.TypeName, mult: 0.5 }, { type: 'Rock' as Dex.TypeName, mult: 0.5 }],
-	'Magnetic Pulse': [{ type: 'Electric' as Dex.TypeName, mult: 0.5 }],
-	'Thick Fat': [{ type: 'Ice' as Dex.TypeName, mult: 0.5 }, { type: 'Fire' as Dex.TypeName, mult: 0.5 }, { flag: 'punch', mult: 0.5 }],
-	'Heatproof': [{ type: 'Fire' as Dex.TypeName, mult: 0.5 }, { type: 'Ice' as Dex.TypeName, mult: 0.5 }],
-	'Flare Boost': [{ type: 'Fire' as Dex.TypeName, mult: 0.5 }],
-	'Dragon Skin': [
-		{ type: 'Dragon' as Dex.TypeName, mult: 0.5 }, { type: 'Electric' as Dex.TypeName, mult: 0.5 },
-		{ type: 'Fire' as Dex.TypeName, mult: 0.5 }, { type: 'Grass' as Dex.TypeName, mult: 0.5 }, { type: 'Water' as Dex.TypeName, mult: 0.5 },
-	],
-	'Purifying Salt': [{ type: 'Ghost' as Dex.TypeName, mult: 0.5 }, { type: 'Water' as Dex.TypeName, mult: 0.5 }],
-	'Water Bubble': [{ type: 'Fire' as Dex.TypeName, mult: 0.5 }, { flag: 'crush', mult: 0.5 }, { flag: 'explosive', mult: 0.5 }, { flag: 'sound', mult: 0.5 }],
-	'Fluffy': [{ type: 'Fire' as Dex.TypeName, mult: 2 }, { flag: 'contact', mult: 0.5 }],
-	'Illuminate': [{ type: 'Dark' as Dex.TypeName, mult: 0.5 }, { flag: 'shadow', mult: 0.5 }],
-	// Flag-only - real held knowledge even though these are still a plain chainModify sim-side, not
-	// yet folded into the real effectiveness math (see the audit report's deferred appendix)
-	'Rampart': [{ flag: 'breath', mult: 0.5 }, { flag: 'contact', mult: 0.5 }, { flag: 'wind', mult: 0.5 }, { flag: 'bomb', mult: 2 }, { flag: 'bullet', mult: 2 }, { flag: 'explosive', mult: 2 }],
-	'Marvel Scale': [{ flag: 'light', mult: 0.5 }],
-	'Magic Guard': [{ flag: 'magic', mult: 0.5 }],
-	'Cursed Body': [{ flag: 'magic', mult: 1.5 }],
-	'Heavy Metal': [{ flag: 'sweep', mult: 2 }],
-	'Light Metal': [{ flag: 'wind', mult: 2 }],
-	'Fur Coat': [{ flag: 'claw', mult: 2 }, { flag: 'slicing', mult: 2 }],
-	'Full Metal Body': [
-		{ flag: 'bullet', mult: 0.5 }, { flag: 'kick', mult: 0.5 }, { flag: 'pierce', mult: 0.5 },
-		{ flag: 'punch', mult: 0.5 }, { flag: 'slicing', mult: 0.5 },
-	],
-	'Power of Alchemy': [{ flag: 'magic', mult: 0.75 }],
-	'Good as Gold': [{ flag: 'slicing', mult: 2 }],
-	'Punk Rock': [{ flag: 'sound', mult: 0.5 }],
-	'Volvation': [
-		{ flag: 'bullet', mult: 0.5 }, { flag: 'bite', mult: 0.5 }, { flag: 'bomb', mult: 0.5 }, { flag: 'claw', mult: 0.5 },
-		{ flag: 'explosive', mult: 0.5 }, { flag: 'kick', mult: 0.5 }, { flag: 'pierce', mult: 0.5 }, { flag: 'punch', mult: 0.5 }, { flag: 'slicing', mult: 0.5 },
-	],
-};
-// Same idea as ABILITY_EFFECTIVENESS above, but for active volatile statuses (data/moves.ts
-// condition blocks, data/conditions.ts) - these need no confirmation gate since a volatile is
-// always directly visible (its own -start message/badge) once present, unlike a hidden ability.
-// Ground immunity is a hard sim-side isGrounded() check (sim/pokemon.ts), not a real onEffectiveness
-// hook, but reads the same as a type:'Ground',mult:0 entry for this panel's purposes.
-// IMPORTANT: key this table by the id the CLIENT actually tracks the volatile under, not the sim's
-// own internal condition/volatileStatus id - they aren't always the same string. The client's
-// generic -start handler derives its id via toID() on whatever display-name string the condition's
-// own onStart passes to `this.add('-start', pokemon, '<name>')`, independent of what the sim calls
-// the volatile internally. Two real examples this bit us on: Discombobulate's condition (data/
-// conditions.ts) is internally 'discombobulated' but announces itself as plain "Discombobulate"
-// (no trailing d) - toID('Discombobulate') = 'discombobulate', so the client tracks it as
-// clientPokemon.volatiles['discombobulate']. Magnet Rise's real per-Pokemon effect is the volatile
-// 'magnetriseairborne' (data/conditions.ts's magnetrise pseudo-weather applies this to every
-// qualifying Pokemon), but its own onStart announces itself as "Magnet Rise" - toID('Magnet Rise')
-// = 'magnetrise', so the client tracks THAT as clientPokemon.volatiles['magnetrise']. Always verify
-// the exact -start argument text (not just the volatileStatus id) before adding an entry here.
-const VOLATILE_EFFECTIVENESS: Record<string, { name: string, entries: AbilityEffectivenessEntry[] }> = {
-	harden: {
-		name: 'Harden',
-		entries: [
-			{ flag: 'sweep', mult: 1.5 },
-			{ flag: 'claw', mult: 0.75 }, { flag: 'crush', mult: 0.75 }, { flag: 'explosive', mult: 0.75 },
-			{ flag: 'kick', mult: 0.75 }, { flag: 'punch', mult: 0.75 }, { flag: 'slicing', mult: 0.75 },
-			{ flag: 'throw', mult: 0.75 }, { flag: 'weapon', mult: 0.75 },
-		],
-	},
-	// Disperse itself only ever sends -singleturn, tracked in turnstatuses, not volatiles - see
-	// getEffectivenessSources, which checks both buckets by this same table.
-	disperse: {
-		name: 'Disperse',
-		entries: [
-			{ flag: 'breath', mult: 0.75 }, { flag: 'wing', mult: 0.75 },
-			{ flag: 'explosive', mult: 1.5 }, { flag: 'wind', mult: 1.5 },
-		],
-	},
-	tarshot: { name: 'Tar Shot', entries: [{ type: 'Fire' as Dex.TypeName, mult: 2 }] },
-	defensecurl: { name: 'Defense Curl', entries: [{ flag: 'spin', mult: 1.5 }] },
-	// Telekinesis (data/moves.ts) applies this same volatile - keyed 'discombobulate', not
-	// 'discombobulated' (the sim's internal id) - see the note above.
-	discombobulate: { name: 'Discombobulate', entries: [{ type: 'Ground' as Dex.TypeName, mult: 0 }] },
-	// Keyed 'magnetrise', not 'magnetriseairborne' (the sim's internal id) - see the note above.
-	magnetrise: { name: 'Magnet Rise', entries: [{ type: 'Ground' as Dex.TypeName, mult: 0 }] },
-};
+//region effectiveness datatable
+interface EffectivenessWhen { weather?: string[]; terrain?: string[]; pseudo?: string[]; holder?: string[]; ally?: string[]; field?: string[]; superEffective?: boolean; }
+interface EffectivenessContext { weather: string; terrain: string; pseudo: string[]; holder: string[]; ally: string[]; field: string[]; }
+interface AbilityEffectivenessEntry { type?: Dex.TypeName; flag?: string; mult: number; when?: EffectivenessWhen[]; defType?: string[]; }
+interface MatchupState { grounding?: { grounded: boolean, by: string[], viaAbility: boolean }; revealed?: boolean; magicDust?: boolean; fairyLock?: boolean; }
+// An entry applies when any alternative holds; within one alternative every listed condition must hold.
+function effectivenessWhenActive(when: EffectivenessWhen[] | undefined, ctx: EffectivenessContext): boolean {
+	if (!when) return true;
+	return when.some(alt =>
+		(!alt.weather || alt.weather.includes(ctx.weather)) && (!alt.terrain || alt.terrain.includes(ctx.terrain)) &&
+		(!alt.pseudo || alt.pseudo.some(id => ctx.pseudo.includes(id))) && (!alt.holder || alt.holder.every(id => ctx.holder.includes(id))) &&
+		(!alt.ally || alt.ally.some(id => ctx.ally.includes(id))) && (!alt.field || alt.field.some(id => ctx.field.includes(id))));
+}
+// superEffective depends on the attacking type, so it is resolved later per type; here only the other conditions narrow the alternatives.
+function narrowEffectivenessEntries(entries: AbilityEffectivenessEntry[], ctx: EffectivenessContext): AbilityEffectivenessEntry[] {
+	const out: AbilityEffectivenessEntry[] = [];
+	for (const e of entries) {
+		if (!e.when) { out.push(e); continue; }
+		const alts = e.when.filter(alt => effectivenessWhenActive([alt], ctx));
+		if (alts.length) out.push({ ...e, when: alts });
+	}
+	return out;
+}
+interface EffectivenessSource {
+	name: string;
+	entries: AbilityEffectivenessEntry[];
+	kind?: 'ability' | 'item' | 'volatile';
+	potential?: boolean;
+}
+//region Tooltips begin here
 export class BattleTooltips {
 	battle: Battle;
 	constructor(battle: Battle) { this.battle = battle; }
@@ -408,9 +303,6 @@ export class BattleTooltips {
 			let gmaxMove = args[3] ? this.battle.dex.moves.get(args[3]) : undefined;
 			if (!pokemon) return false;
 			let serverPokemon = this.battle.myPokemon![teamIndex];
-			// Tera Blast (etc) previewing the type it'll become once Terastallize/Empower is armed -
-			// see client-battle.js's move menu, which sends this whenever it applies the same override
-			// to the move button's own badge, so the two stay in sync.
 			let previewTeraType = args[4] || undefined;
 			buf = this.showMoveTooltip(move, type, pokemon, serverPokemon, gmaxMove, undefined, previewTeraType);
 			break;
@@ -448,7 +340,7 @@ export class BattleTooltips {
 			buf = this.showItemCardTooltip(item);
 			break;
 		}
-			case 'effectiveness': { // effectiveness|HEADER##ENTRY;ENTRY;... (see showEffectivenessTooltip)
+		case 'effectiveness': { // effectiveness|HEADER##ENTRY;ENTRY;... (see showEffectivenessTooltip)
 			buf = this.showEffectivenessTooltip(args[1] || '');
 			break;
 		}
@@ -555,8 +447,6 @@ export class BattleTooltips {
 		if (!notRelativeToParent) { $elem = $elem.parent(); }
 		let hoveredY1 = $elem.offset()!.top;
 		let hoveredY2 = hoveredY1 + $elem.outerHeight()!;
-		// (x, y) are the left and top offsets of #tooltipwrapper, which mark the
-		// BOTTOM LEFT CORNER of the tooltip
 		let x = Math.max(hoveredX1 - 2, 0);
 		let y = Math.max(hoveredY1 - 5, 0);
 		let $wrapper = $('#tooltipwrapper');
@@ -573,10 +463,7 @@ export class BattleTooltips {
 		} else { $wrapper.removeClass('tooltip-locked'); }
 		const hasPanel = innerHTML.includes('tooltip-with-panel');
 		const tooltipWidth = hasPanel ? 546 : 300;
-		$wrapper.css({
-			left: Math.min(x, document.documentElement.clientWidth - (tooltipWidth + 100)),
-			top: y,
-		});
+		$wrapper.css({ left: Math.min(x, document.documentElement.clientWidth - (tooltipWidth + 100)), top: y, });
 		const widthOverride = hasPanel ? ` style="width:${tooltipWidth}px;"` : '';
 		innerHTML = `<div class="tooltipinner"><div class="tooltip tooltip-${type!}"${widthOverride}>${innerHTML}</div></div>`;
 		$wrapper.html(innerHTML).appendTo(document.body);
@@ -584,13 +471,10 @@ export class BattleTooltips {
 		BattleTooltips.isLocked = false;
 		let height = $(BattleTooltips.elem).outerHeight()!;
 		if (y - height < 1) {
-			// tooltip is too tall to fit above the element:
-			// try to fit it below it instead
 			y = hoveredY2 + height + 5;
 			if (y > document.documentElement.clientHeight) { y = height + 1; }
 			$wrapper.css('top', y);
 		} else if (y < 75) {
-			// tooltip is pretty high up, put it below the element if it fits
 			y = hoveredY2 + height + 5;
 			if (y < document.documentElement.clientHeight) { $wrapper.css('top', y); }
 		}
@@ -604,343 +488,7 @@ export class BattleTooltips {
 		return true;
 	}
 	hideTooltip() { BattleTooltips.hideTooltip(); }
-	static zMoveEffects: { [zEffect: string]: string } = {
-		'clearnegativeboost': "Restores negative stat stages to 0",
-		'crit2': "Crit ratio +2",
-		'heal': "Restores HP 100%",
-		'curse': "Restores HP 100% if user is Ghost type, otherwise Attack +1",
-		'redirect': "Redirects opposing attacks to user",
-		'healreplacement': "Restores replacement's HP 100%",
-	};
-	showMoveTooltip(
-		move: Dex.Move, isZOrMax: string, pokemon: Pokemon, serverPokemon: ServerPokemon,
-		gmaxMove?: Dex.Move, cooldownText?: string, previewTeraType?: string
-	) {
-		let text = '';
-		let zEffect = '';
-		let foeActive = pokemon.side.foe.active;
-		if (this.battle.gameType === 'freeforall') { foeActive = [...foeActive, ...pokemon.side.active].filter(active => active !== pokemon); }
-		// TODO: move this somewhere it makes more sense
-		if (pokemon.ability === '(suppressed)') serverPokemon.ability = '(suppressed)';
-		let ability = toID(serverPokemon.ability || pokemon.ability || serverPokemon.baseAbility);
-		let item = this.battle.dex.items.get(serverPokemon.item);
-		let value = new ModifiableValue(this.battle, pokemon, serverPokemon);
-		let [moveType, category] = this.getMoveType(move, value, gmaxMove || isZOrMax === 'maxmove');
-		// Tera Blast previewing the type it'll become while Terastallize/Tera Empower is armed (see
-		// terablast's onModifyType in data/moves.ts) - getMoveType has no notion of the choice UI's
-		// armed-but-not-yet-submitted state, so the caller (client-battle.js) supplies it directly.
-		let previewFlags: AnyObject | null = null;
-		if (previewTeraType && move.id === 'terablast') {
-			const previewType = this.battle.dex.types.get(previewTeraType);
-			if (previewType.exists) moveType = previewType.name as Dex.TypeName;
-			// Tera Blast also gains extra move flags based on the Tera type once actually
-			// Terastallized/Empowered (same onModifyMove) - mirror that here too, or the flag icons
-			// and explanations below would still reflect the un-Tera'd move.
-			const teraBlastTypeFlags: { [k: string]: string[] } = {
-				Dark: ['aura'], Dragon: ['breath'], Fairy: ['explosive'], Fighting: ['punch'],
-				Fire: ['breath'], Flying: ['wind'], Grass: ['beam', 'light'],
-				Ground: ['explosive'], Normal: ['beam', 'light'],
-			};
-			const extraFlags = teraBlastTypeFlags[previewTeraType];
-			if (extraFlags) {
-				previewFlags = { ...move.flags };
-				for (const flag of extraFlags) previewFlags[flag] = 1;
-			}
-		}
-		let categoryDiff = move.category !== category;
-		if (categoryDiff || previewFlags) {
-			move = new Move(move.id, move.name, {
-				...move,
-				category,
-				...(previewFlags ? { flags: previewFlags } : {}),
-			});
-		}
-		// Same small icons as the effectiveness tooltip's own flag row - only flags with a known icon
-		// mapping render, same as there - but laid out as a compact 2-wide grid (like the
-		// teambuilder's move-grid-flags) anchored to the header's top-right corner and taken out of
-		// flow, instead of a horizontal row after the category icon, to leave room for up to 4
-		// without widening the card. The 2nd+ rows are also shifted horizontally from the row above
-		// (see .movetooltip-flagrow in battle.css), so they can sit much closer together vertically
-		// (their boxes overlapping) without the icons themselves visually colliding - keeping a full
-		// 2x2 block of flags from making this section any taller.
-		const headerFlagIcons = Object.keys(move.flags || {})
-			.filter(f => (move.flags as AnyObject)[f])
-			.map(f => this.renderSmallFlagIcon(f))
-			.filter((html): html is string => html !== null);
-		let flagGridHtml = '';
-		if (headerFlagIcons.length) {
-			const rows: string[] = [];
-			for (let i = 0; i < headerFlagIcons.length; i += 2) {
-				rows.push(`<span class="movetooltip-flagrow">${headerFlagIcons.slice(i, i + 2).join('')}</span>`);
-			}
-			flagGridHtml = `<span class="movetooltip-flaggrid">${rows.join('')}</span>`;
-		}
-		text += `<h2 style="position:relative;">${move.name}<br />`;
-		text += Dex.getTypeIcon(moveType, false, move.type2 || null);
-		text += ` ${Dex.getCategoryIcon(category)}`;
-		text += flagGridHtml;
-		text += `</h2>`;
-		// Check if there are more than one active Pokémon to check for multiple possible BPs.
-		let showingMultipleBasePowers = false;
-		if (category !== 'Status' && foeActive.length > 1) {
-			// We check if there is a difference in base powers to note it.
-			// Otherwise, it is just shown as in singles.
-			// The trick is that we need to calculate it first for each Pokémon to see if it changes.
-			let prevBasePower: string | null = null;
-			let basePower = '';
-			let difference = false;
-			let basePowers = [];
-			for (const active of foeActive) {
-				if (!active) continue;
-				value = this.getMoveBasePower(move, moveType, value, active);
-				basePower = `${value}`;
-				if (prevBasePower === null) prevBasePower = basePower;
-				if (prevBasePower !== basePower) difference = true;
-				basePowers.push(`Base power vs ${active.name}: ${basePower}`);
-			}
-			if (difference) {
-				text += '<p>' + basePowers.join('<br />') + '</p>';
-				showingMultipleBasePowers = true;
-			}
-			// Falls through to not to repeat code on showing the base power.
-		}
-		if (!showingMultipleBasePowers && category !== 'Status') {
-			let activeTarget = foeActive[0] || foeActive[1] || foeActive[2];
-			value = this.getMoveBasePower(move, moveType, value, activeTarget);
-			text += `<p>Base power: ${value}</p>`;
-		}
-		let accuracy = this.getMoveAccuracy(move, value);
-		// Deal with Nature Power special case, indicating which move it calls.
-		if (move.id === 'naturepower') {
-			let calls;
-			if (this.battle.gen > 5) {
-				if (this.battle.isTerrain('Electric Terrain')) { calls = 'Thunderbolt'; }
-				else if (this.battle.isTerrain('Grassy Terrain')) { calls = 'Energy Ball'; }
-				else if (this.battle.isTerrain('Misty Terrain')) { calls = 'Moonblast'; }
-				else if (this.battle.isTerrain('Psychic Terrain')) { calls = 'Psychic'; }
-				else { calls = 'Tri Attack'; }
-			} else if (this.battle.gen > 3) { calls = 'Earthquake'; } 
-			else { calls = 'Swift'; }
-			let calledMove = this.battle.dex.moves.get(calls);
-			text += `Calls ${Dex.getTypeIcon(this.getMoveType(calledMove, value)[0])} ${calledMove.name}`;
-		}
-		text += `<p>Accuracy: ${accuracy}</p>`;
-		if (cooldownText) text += `<p>${cooldownText}</p>`;
-		if (zEffect) text += `<p>Z-Effect: ${zEffect}</p>`;
-		if (this.battle.hardcoreMode) { text += `<p class="tooltip-section">${move.shortDesc}</p>`; } 
-		else {
-			text += '<p class="tooltip-section">';
-			if (move.priority > 1) { text += `Nearly always moves first <em>(priority +${move.priority})</em>.</p><p>`; } 
-			else if (move.priority <= -1) { text += `Nearly always moves last <em>(priority &minus;${-move.priority})</em>.</p><p>`; } 
-			else if (move.priority === 1) { text += `Usually moves first <em>(priority +${move.priority})</em>.</p><p>`; } 
-			else { if (move.id === 'grassyglide' && this.battle.isTerrain('Grassy Terrain')) {text += 'Usually moves first <em>(priority +1)</em>.</p><p>';} }
-			text += '' + (move.desc || move.shortDesc || '') + '</p>';
-			if (this.battle.gameType === 'doubles' || this.battle.gameType === 'multi') {
-				if (move.target === 'allAdjacent') { text += '<p>&#x25ce; Hits both foes and ally.</p>'; } 
-				else if (move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits both foes.</p>'; }
-			} else if (this.battle.gameType === 'triples') {
-				if (move.target === 'allAdjacent') { text += '<p>&#x25ce; Hits adjacent foes and allies.</p>'; } 
-				else if (move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits adjacent foes.</p>'; } 
-				else if (move.target === 'any') { text += '<p>&#x25ce; Can target distant Pok&eacute;mon in Triples.</p>'; }
-			} else if (this.battle.gameType === 'freeforall') {
-				if (move.target === 'allAdjacent' || move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits all foes.</p>'; } 
-				else if (move.target === 'adjacentAlly') { text += '<p>&#x25ce; Can target any foe in Free-For-All.</p>'; }
-			}
-			if (move.flags.defrost) { text += `<p class="movetag">The user thaws out if it is frozen.</p>`; }
-			if (!move.flags.protect && !['self', 'allySide'].includes(move.target)) { text += `<p class="movetag">Not blocked by Protect <small>(and Detect, King's Shield, Spiky Shield)</small></p>`; }
-			if (move.flags.bypasssub) { text += `<p class="movetag">Bypasses Substitute <small>(but does not break it)</small></p>`; }
-			if (!move.flags.reflectable && !['self', 'allySide'].includes(move.target) && move.category === 'Status') { text += `<p class="movetag">${this.renderSmallFlagIcon('nonreflectable')} <small>(can't be bounced by Magic Coat/Bounce)</small></p>`; }
-			if (move.flags.contact) { text += `<p class="movetag">${this.renderSmallFlagIcon('contact')} <small>(triggers Iron Barbs, Spiky Shield, etc)</small></p>`; }
-			if (move.flags.sound) { text += `<p class="movetag">${this.renderSmallFlagIcon('sound')} <small>(doesn't affect Soundproof pokemon)</small></p>`; }
-			if (move.flags.powder && this.battle.gen > 5) { text += `<p class="movetag">${this.renderSmallFlagIcon('powder')} <small>(doesn't affect Grass, Overcoat, Safety Goggles)</small></p>`; }
-			if (move.flags.punch && ability === 'ironfist') { text += `<p class="movetag">${this.renderSmallFlagIcon('punch')} <small>(boosted by Iron Fist)</small></p>`; }
-			if (move.flags.pulse && ability === 'megalauncher') { text += `<p class="movetag">${this.renderSmallFlagIcon('pulse')} <small>(boosted by Mega Launcher)</small></p>`; }
-			if (move.flags.bite && ability === 'strongjaw') { text += `<p class="movetag">${this.renderSmallFlagIcon('bite')} <small>(boosted by Strong Jaw)</small></p>`; }
-			if ((move.recoil || move.hasCrashDamage) && ability === 'reckless') { text += `<p class="movetag">&#x2713; Recoil <small>(boosted by Reckless)</small></p>`; }
-			if (move.flags.bullet) { text += `<p class="movetag">${this.renderSmallFlagIcon('bullet')} <small>(doesn't affect Bulletproof pokemon)</small></p>`; }
-			if (move.flags.slicing) { text += `<p class="movetag">${this.renderSmallFlagIcon('slicing')} <small>(boosted by Sharpness)</small></p>`; }
-			if (move.flags.wind) { text += `<p class="movetag">${this.renderSmallFlagIcon('wind')} <small>(activates Wind Power and Wind Rider)</small></p>`; }
-			// RBY healing move glitch
-			if (this.battle.gen === 1 && !toID(this.battle.tier).includes('stadium') &&
-				['recover', 'softboiled', 'rest'].includes(move.id)) {
-				const hpValues = [];
-				// glitches at HP values equal to `maxHP + 1 % 256` unless they are `0 % 256`
-				const hp = serverPokemon.maxhp - 255;
-				if (hp > 0 && hp % 256 !== 0) {
-					hpValues.push(hp);
-					if (hp - 256 > 0) { hpValues.push(hp - 256); }
-				}
-				let failMessage = hpValues.length ? `Fails if current HP is ${hpValues.join(' or ')}.` : '';
-				if (hpValues.includes(serverPokemon.hp)) failMessage = `<strong class="message-error">${failMessage}</strong>`;
-				if (failMessage) text += `<p>${failMessage}</p>`;
-			}
-			if (this.battle.gen === 1 && !toID(this.battle.tier).includes('stadium') &&
-				move.id === 'substitute') {
-				const selfKO = serverPokemon.maxhp % 4 === 0 ? serverPokemon.maxhp / 4 : null;
-				let failMessage = selfKO ? `KOs yourself if current HP is exactly ${selfKO}.` : '';
-				if (selfKO === serverPokemon.hp) failMessage = `<strong class="message-error">${failMessage}</strong>`;
-				if (failMessage) text += `<p>${failMessage}</p>`;
-			}
-		}
-		return text;
-	}
-	showGuardActionCDTooltip(move: Dex.Move, pokemon: Pokemon, serverPokemon: ServerPokemon, cur: number, max: number) {
-		const remaining = Math.max(0, max - cur);
-		const cooldownText = cur >= max ?
-			`Guard Action Cooldown: Ready` :
-			`Guard Action Cooldown: ${remaining} more action${remaining === 1 ? '' : 's'} <small>(${cur}/${max})</small>`;
-		return this.showMoveTooltip(move, '', pokemon, serverPokemon, undefined, cooldownText);
-	}
-	/** The Mega forme a held mega stone would turn this active Pokemon's current species into, if any. */
-	getMegaTarget(teamIndex: number | null): { target: Dex.Species, base: Dex.Species } | null {
-		if (teamIndex == null) return null;
-		const serverPokemon = this.battle.myPokemon?.[teamIndex];
-		if (!serverPokemon) return null;
-		const base = this.battle.dex.species.get(serverPokemon.speciesForme);
-		const item = this.battle.dex.items.get(serverPokemon.item);
-		const targetName = (item.megaStone as any)?.[base.baseSpecies];
-		if (!targetName) return null;
-		const target = this.battle.dex.species.get(targetName);
-		return target.exists ? { target, base } : null;
-	}
-	/** The forme this active Pokemon would change into by Terastallizing (Ogerpon masks, Terapagos, Mega+Stellar combos). */
-	getTeraFormeTarget(teamIndex: number | null, teraType: string): { target: Dex.Species, compareBase: Dex.Species } | null {
-		if (teamIndex == null) return null;
-		const serverPokemon = this.battle.myPokemon?.[teamIndex];
-		if (!serverPokemon) return null;
-		const base = this.battle.dex.species.get(serverPokemon.speciesForme);
-		const root = this.battle.dex.species.get(base.baseSpecies || base.name);
-		if (root.name === 'Terapagos') {
-			const target = this.battle.dex.species.get('Terapagos-Stellar');
-			return target.exists ? { target, compareBase: base } : null;
-		}
-		if (root.name === 'Ogerpon') {
-			for (const formeName of root.otherFormes || []) {
-				const forme = this.battle.dex.species.get(formeName);
-				const battleOnly = Array.isArray(forme.battleOnly) ? forme.battleOnly : (forme.battleOnly ? [forme.battleOnly] : []);
-				if (forme.exists && battleOnly.some(s => toID(s) === toID(base.name)) && forme.forme.endsWith('-Tera')) {
-					return { target: forme, compareBase: base };
-				}
-			}
-			return null;
-		}
-		if (/^Mega(-[A-Z])?$/.test(base.forme || '') && teraType) {
-			const comboForme = `${base.forme}-${teraType}`;
-			for (const formeName of root.otherFormes || []) {
-				const forme = this.battle.dex.species.get(formeName);
-				if (forme.exists && forme.baseSpecies === base.baseSpecies && forme.forme === comboForme) {
-					return { target: forme, compareBase: base };
-				}
-			}
-		}
-		return null;
-	}
-	renderFormeCardHeader(target: Dex.Species) {
-		const iconStyle = Dex.getPokemonIcon(target.name);
-		const typeHTML = target.types.map(t => Dex.getTypeIcon(t)).join('');
-		return `<p style="display:flex;align-items:center;gap:4px;margin-bottom:2px;"><span class="picon" style="${iconStyle}"></span><strong>${BattleLog.escapeHTML(target.name)}</strong> ${typeHTML}</p>`;
-	}
-	renderFormeStatRows(target: Dex.Species, compareBase: Dex.Species) {
-		const statList: ['HP' | 'Atk' | 'Def' | 'SpA' | 'SpD' | 'Spe', 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe'][] = [
-			['HP', 'hp'], ['Atk', 'atk'], ['Def', 'def'], ['SpA', 'spa'], ['SpD', 'spd'], ['Spe', 'spe'],
-		];
-		let buf = '<table style="border-collapse:collapse;font-size:11px;">';
-		for (const [label, key] of statList) {
-			const oldValue = compareBase.baseStats[key] || 0;
-			const newValue = target.baseStats[key] || 0;
-			const color = newValue > oldValue ? '#3b82f6' : newValue < oldValue ? '#dc2626' : 'inherit';
-			buf += `<tr><td style="font-weight:bold;padding-right:6px;">${label}</td><td style="text-align:right;">${oldValue}</td>` +
-				`<td style="padding:0 4px;">&rarr;</td><td style="text-align:right;color:${color};font-weight:bold;">${newValue}</td></tr>`;
-		}
-		buf += '</table>';
-		return buf;
-	}
-	showMegaChargeTooltip(cur: number, max: number, teamIndex: number | null) {
-		let text = `<p><strong>Mega Charge</strong> <small>(${cur}/${max})</small></p>`;
-		const info = this.getMegaTarget(teamIndex);
-		if (info) {
-			const { target, base } = info;
-			text += this.renderFormeCardHeader(target);
-			text += this.renderFormeStatRows(target, base);
-			text += `<p class="tooltip-section"><b>Ability:</b> ${BattleLog.escapeHTML(target.abilities[0] || 'Unknown')}</p>`;
-			if (target.guardAction?.length) {
-				const guardNames = target.guardAction.map(id => this.battle.dex.moves.get(id).name).join(', ');
-				text += `<p class="tooltip-section"><b>Guard Action:</b> ${BattleLog.escapeHTML(guardNames)}</p>`;
-			}
-			const comboForme = `${target.forme}-Stellar`;
-			const hasStellarCombo = (this.battle.dex.species.get(target.baseSpecies).otherFormes || [])
-				.some(f => this.battle.dex.species.get(f).forme === comboForme);
-			if (hasStellarCombo) {
-				text += `<p class="tooltip-section">${BattleLog.escapeHTML(base.baseSpecies || base.name)}'s Mega forme has a Stellar ` +
-					`upgrade. To use, first Mega Evolve, then while in the mega forme, Terastallize into the Stellar type.</p>`;
-			}
-			return `<div class="tooltipinner-wrapper">${text}</div>`;
-		}
-		text += `<p class="tooltip-section">Mega Evolution is a powerful mid-battle transformation that can alter type, `;
-		text += `abilities, and boost stats, but requires a certain Mega Stone to be held, and ${max} Mega Charge to activate. `;
-		text += `20 charge is gained per turn while no Mega is on the field. Drain rates depend on the letter associated `;
-		text += `with that Mega Evolution. While Terastallized, your Mega Charge does not drain. Mega stones cannot be `;
-		text += `destroyed or knocked off.</p>`;
-		return `<div class="tooltipinner-wrapper">${text}</div>`;
-	}
-	showTeraChargeTooltip(
-		cur: number, max: number, alreadyTera?: boolean, teraType?: string,
-		teamIndex: number | null = null, canEmpower?: boolean
-	) {
-		let text = `<p><strong>Tera Charge</strong> <small>(${cur}/${max})</small></p>`;
-		if (alreadyTera && !canEmpower) {
-			text += `<p class="tooltip-section">Only one of your Pokemon may be Terastallized at a time - this button `;
-			text += `is disabled until it reverts.</p>`;
-			return `<div class="tooltipinner-wrapper">${text}</div>`;
-		}
-		if (alreadyTera && canEmpower) {
-			// Empower never actually Terastallizes its user, so it doesn't conflict with another
-			// Pokemon already being Terastallized - only arming a full Terastallize does.
-			text += `<p class="tooltip-section">Terastallize is unavailable - another Pokemon is already `;
-			text += `Terastallized - but Tera Empower still works, since it doesn't Terastallize this Pokemon.</p>`;
-		}
-		const info = cur >= max ? this.getTeraFormeTarget(teamIndex, teraType || '') : null;
-		if (info) {
-			const { target, compareBase } = info;
-			text += this.renderFormeCardHeader(target);
-			text += this.renderFormeStatRows(target, compareBase);
-			text += `<p class="tooltip-section"><b>Ability:</b> ${BattleLog.escapeHTML(target.abilities[0] || 'Unknown')}</p>`;
-			if (target.guardAction?.length) {
-				const guardNames = target.guardAction.map(id => this.battle.dex.moves.get(id).name).join(', ');
-				text += `<p class="tooltip-section"><b>Guard Action:</b> ${BattleLog.escapeHTML(guardNames)}</p>`;
-			}
-			const stellarComboMoves: { [k: string]: [string, string] } = {
-				Glimmora: ['Tera Cannon', 'Meteor Beam'], Baxcalibur: ['Tera Sever', 'Glaive Rush'],
-			};
-			const comboPair = target.forme.endsWith('-Stellar') ? stellarComboMoves[target.baseSpecies] : null;
-			if (comboPair) {
-				text += `<p class="tooltip-section"><b>Unique Move:</b> If this Pokémon knows ${comboPair[1]}, it becomes ${comboPair[0]}.</p>`;
-			} else {
-				text += `<p class="tooltip-section">${BattleLog.escapeHTML(compareBase.name)} changes forme when Terastallized into its required Tera type.</p>`;
-			}
-			return `<div class="tooltipinner-wrapper">${text}</div>`;
-		}
-		if (cur < max) {
-			text += `<p class="tooltip-section">Tera Empower spends 10 Tera Charge to make Tera Blast or Tera Starstorm `;
-			text += `strike as though you'd Terastallized into your Tera type - changing their type and possibly their `;
-			text += `category or target - without actually Terastallizing, so your own type stays the same. Usable any `;
-			text += `time your Tera Charge is at least 10 but not yet full; once it's full, Terastallize instead.</p>`;
-			return `<div class="tooltipinner-wrapper">${text}</div>`;
-		}
-		text += `<p class="tooltip-section">Terastallizing changes your Pokemon's type and boosts STAB, and requires `;
-		text += `${max} Tera Charge to activate. Charge builds passively each turn, more slowly if an ally has already `;
-		text += `Terastallized this battle, and drains each turn your Pokemon stays Terastallized at a rate depending `;
-		text += `on its form. Charge is restored to 0 once it hits empty, reverting the Terastallization.</p>`;
-		return `<div class="tooltipinner-wrapper">${text}</div>`;
-	}
-	showItemCardTooltip(item: ReturnType<ModdedDex['items']['get']>) {
-		const searchCtor = (window as any).BattleSearch;
-		if (searchCtor?.prototype?.renderItemGridRow) {
-			return `<div class="tooltipinner-wrapper">${searchCtor.prototype.renderItemGridRow(item, 0, 0, '', '', true)}</div>`;
-		}
-		let text = `<p><strong>${item.name}</strong></p><p>${BattleLog.escapeHTML(item.shortDesc || item.desc || '')}</p>`;
-		return `<div class="tooltipinner-wrapper">${text}</div>`;
-	}
+	//region Effectiveness Tooltip
 	showEffectivenessTooltip(payload: string) {
 		const esc = (s: string) => BattleLog.escapeHTML(s);
 		const POS_COLOR = '#3d7dca';
@@ -948,14 +496,16 @@ export class BattleTooltips {
 		const MAGIC_COLOR = '#ff5fa9';
 		const MAGIC_TEXT_COLOR = '#a3155f';
 		const ABILITY_TEXT_COLOR = '#136b3a';
+		const ITEM_TEXT_COLOR = '#a66a00';
+		const ITEM_BG_COLOR = '#fff3b0';
+		const ITEM_BORDER_COLOR = '#e6c84f';
 		const TERA_COLOR = '#0d9488';
 		const TERA_TEXT_COLOR = '#0f766e';
 		const styledCaption = (effectLabel: string) => BattleLog.effectivenessCaption(effectLabel, targetName);
 		const TYPE_COLORS: Record<string, string> = {
-			Normal: '#A8A878', Fire: '#F08030', Water: '#6890F0', Electric: '#F8D030', Grass: '#78C850',
-			Ice: '#98D8D8', Fighting: '#C03028', Poison: '#A040A0', Ground: '#E0C068',
-			Flying: '#A890F0', Psychic: '#F85888', Bug: '#A8B820', Rock: '#B8A038',
-			Ghost: '#705898', Dragon: '#7038F8', Dark: '#705848', Steel: '#B8B8D0', Fairy: '#EE99AC',
+			Normal: '#A8A878', Fire: '#F08030', Water: '#6890F0', Electric: '#F8D030', Grass: '#78C850', Ice: '#98D8D8', 
+			Fighting: '#C03028', Poison: '#A040A0', Ground: '#E0C068',Flying: '#A890F0', Psychic: '#F85888', Bug: '#A8B820', 
+			Rock: '#B8A038', Ghost: '#705898', Dragon: '#7038F8', Dark: '#705848', Steel: '#B8B8D0', Fairy: '#EE99AC',
 		};
 		const cardBg = (t1: string, t2?: string) => {
 			const c1 = TYPE_COLORS[t1] || '#888';
@@ -964,6 +514,7 @@ export class BattleTooltips {
 		};
 		const typeIcon = (type: string) => this.renderSmallTypeIcon(type);
 		const flagIcon = (flag: string): string | null => this.renderSmallFlagIcon(flag);
+		const isRealType = (label: string) => !!Dex.types.get(label).exists;
 		const badgeFor = (mod: number) => {
 			const positive = mod > 0;
 			const absMod = Math.abs(mod);
@@ -972,7 +523,7 @@ export class BattleTooltips {
 			else if (absMod >= 1.5) icon = 'tres.png';
 			else if (absMod >= 1) icon = 'dos.png';
 			else icon = 'uno.png';
-			const iconUrl = `https://play.pokemonshowdown.com/sprites/misc/${icon}`;
+			const iconUrl = `${Dex.resourcePrefix}sprites/misc/${icon}`;
 			const style = positive ?
 				'filter: brightness(0) saturate(100%) invert(37%) sepia(93%) saturate(1247%) hue-rotate(199deg) brightness(97%) contrast(101%);' :
 				'filter: brightness(0) saturate(100%) invert(20%) sepia(87%) saturate(3492%) hue-rotate(353deg) brightness(94%) contrast(93%); transform: scaleY(-1);';
@@ -1004,8 +555,7 @@ export class BattleTooltips {
 		const [headerStr, entriesStr] = (payload || '').split('##');
 		const [moveName, moveType, moveType2, moveCategory, moveFlagsStr, targetName, targetSpecies, targetType1, targetType2, totalModStr, targetIsTeraStr] = (headerStr || '').split('~');		const totalMod = parseFloat(totalModStr) || 0;
 		const targetIsTerastallized = targetIsTeraStr === '1';
-		const moveFlags = (moveFlagsStr ? moveFlagsStr.split(',').filter(Boolean) : [])
-			.map(f => flagIcon(f)).filter((html): html is string => html !== null);
+		const moveFlags = (moveFlagsStr ? moveFlagsStr.split(',').filter(Boolean) : []).map(f => flagIcon(f)).filter((html): html is string => html !== null);
 		const cardStyle = (t1: string, t2?: string, basis = '50%') => `position:relative;border:1px solid #999;border-radius:5px;padding:4px 6px;flex:1 1 ${basis};min-width:0;${cardBg(t1, t2)}`;		const flagsWrap = 'display:flex;flex-wrap:wrap;gap:3px;max-width:132px;margin-top:2px;';
 		const title = `<div style="font-weight:bold;font-size:12px;padding-bottom:4px;margin-bottom:6px;border-bottom:1px solid #ccc;">Effectiveness</div>`;
 		let header = `<div style="display:flex;align-items:stretch;gap:6px;">`;
@@ -1021,151 +571,462 @@ export class BattleTooltips {
 		header += `<div><strong>${esc(targetName || '?')}</strong></div>`;
 		header += `<div style="display:flex;gap:3px;margin-top:2px;justify-content:center;">${typeIcon(targetType1)}${targetType2 ? typeIcon(targetType2) : ''}</div>`;
 		header += `</div></div>`;
-				const entries = (entriesStr || '').split(';').filter(Boolean).map(entry => {
+		const entries = (entriesStr || '').split(';').filter(Boolean).map(entry => {
 			const [kind, label, defendingType, modStr, effectLabel, immuneStr, rawModStr] = entry.split('~');
-			return {
-				kind, label, defendingType, mod: parseFloat(modStr) || 0, effectLabel: effectLabel || '',
-				immune: immuneStr === '1',
-				rawMod: (rawModStr !== undefined && rawModStr !== '') ? parseFloat(rawModStr) : undefined,
-			};
+			return { kind, label, defendingType, mod: parseFloat(modStr) || 0, effectLabel: effectLabel || '', immune: immuneStr === '1', rawMod: (rawModStr !== undefined && rawModStr !== '') ? parseFloat(rawModStr) : undefined, };
 		}).sort((a, b) => (b.immune ? -100 : b.mod) - (a.immune ? -100 : a.mod));
 		let rows = '';
 		for (const e of entries) {
 			if (!e.mod && !e.immune && !e.effectLabel) continue;
 			const flagHtml = e.kind === 'flag' ? flagIcon(e.label) : null;
-			const sourceIcon = e.kind === 'type' ? typeIcon(e.label) : flagHtml;
+			const sourceIcon = e.kind === 'type' && isRealType(e.label) ? typeIcon(e.label) : flagHtml;
 			const isStackedMagic = e.effectLabel === 'Magic Move + Magic Dust';
 			const isMagicBypass = isStackedMagic || e.effectLabel === 'Magic Move' || e.effectLabel === 'Magic Dust';
-			const magicBadgeText = isStackedMagic ? 'MAGIC²(1x)' : `MAGIC(${e.kind === 'flag' ? '0.75' : '0.5'}x)`;
+			const magicBadgeText = isStackedMagic ? 'MAGIC²(1x)' : `MAGIC(${e.kind === 'flag' ? '0.67' : '0.5'}x)`;
 			const levitateParts = e.effectLabel?.startsWith('LEVITATE_STYLE:') ? e.effectLabel.split(':') : null;
 			const levitateWouldBeMod = levitateParts ? (parseFloat(levitateParts[2]) || 0) : 0;
-			// stepMult/multLabel (defined above) give the real fractional multiplier this fork's
-			// effectiveness system actually uses - the old ×2/×0.5 bucketing only fit a plain
-			// integer-stage system and collapsed any fractional mod (e.g. -0.415) to the wrong value.
 			const levitateWouldBeText = levitateWouldBeMod <= -99 ? '0x' : multLabel(stepMult(levitateWouldBeMod));
-			// levitateParts entries go through styledCaption too now (not excluded) - that's the one
-			// place (battle-log.ts's effectivenessCaption) that already knows Windswept isn't an
-			// ability and colors it accordingly, so the badge below can just read that color back
-			// instead of duplicating the same "is this Windswept" check here.
 			const quirkStyle = e.effectLabel && !isMagicBypass ? styledCaption(e.effectLabel) : null;
-			const hasQuirkChange = e.kind === 'type' && e.rawMod !== undefined && e.rawMod !== e.mod && !!quirkStyle;
+			const hasQuirkChange = (e.kind === 'type' || e.kind === 'flag') && e.rawMod !== undefined && e.rawMod !== e.mod && !!quirkStyle;
 			const quirkName = hasQuirkChange ? (e.effectLabel.slice(e.effectLabel.indexOf(':') + 1).split(':')[0] || 'Quirk') : '';
-			const iconStack = sourceIcon ?
-				`<span style="position:relative;display:inline-block;">${sourceIcon}${e.immune ? '' : badgeFor(e.mod)}</span>` :
-				`<small${quirkStyle ? ` style="color:${quirkStyle.color};"` : ''}>${esc(e.label)}</small>`;
-			// e.defendingType is a real type name for every immune row (the fully-immune-type and
-			// flag-immunity chain pushes in the sim both always supply a real type, or '' - which the
-			// !e.defendingType check below already handles) - only EFFECT_QUIRK/ABILITY_QUIRK rows
-			// deliberately repurpose this field to hold a source name instead of a type.
-			const defendingTypeIsAbility =
-				!!e.effectLabel?.startsWith('EFFECT_QUIRK:') || !!e.effectLabel?.startsWith('ABILITY_QUIRK:');
-			const targetIcon = !e.defendingType ? '' :
-				defendingTypeIsAbility ? `<small>${esc(e.defendingType)}</small>` : typeIcon(e.defendingType);
-			const rowMult = levitateParts ?
-					`<strong style="color:${quirkStyle?.color || ABILITY_TEXT_COLOR};margin-right:6px;">${esc((levitateParts[1] || 'Levitate').toUpperCase())}(0x)</strong> <s style="opacity:0.6;">${levitateWouldBeText}</s>` :
+			let sourceDisplay = '';
+			if (e.kind === 'item') { sourceDisplay = `<span style="position:relative;display:inline-block;padding:1px 5px;border-radius:3px;` + `color:${ITEM_TEXT_COLOR};background:${ITEM_BG_COLOR};border:1px solid ${ITEM_BORDER_COLOR};` + `font-size:10px;font-weight:bold;">${esc(e.label)}${e.immune ? '' : badgeFor(e.mod)}</span>`; } 
+			else if (e.kind === 'ability') { sourceDisplay = `<span style="position:relative;display:inline-block;color:${ABILITY_TEXT_COLOR};font-weight:bold;font-size:10px;">` + `${esc(e.label)}${e.immune ? '' : badgeFor(e.mod)}</span>`; } 
+			else if (sourceIcon) { sourceDisplay = `<span style="position:relative;display:inline-block;">${sourceIcon}${e.immune ? '' : badgeFor(e.mod)}</span>`; } 
+			else { sourceDisplay = `<small${quirkStyle ? ` style="color:${quirkStyle.color};"` : ''}>${esc(e.label)}</small>`; }
+			const itemIcon = (name: string) => `<span style="display:inline-flex;align-items:center;gap:2px;"><span style="display:inline-block;width:20px;height:20px;${Dex.getItemIcon(name, 20 / 96)}"></span><small>${esc(name)}</small></span>`;
+			const targetIcon = !e.defendingType ? '' : (e.effectLabel.startsWith('ITEM_QUIRK:') || e.effectLabel.startsWith('ITEM_IMMUNE:')) ? itemIcon(e.defendingType) : isRealType(e.defendingType) ? typeIcon(e.defendingType) : `<small>${esc(e.defendingType)}</small>`;
+			const rowMult = levitateParts ? `<strong style="color:${quirkStyle?.color || ABILITY_TEXT_COLOR};margin-right:6px;">${esc((levitateParts[1] || 'Levitate').toUpperCase())}(0x)</strong> <s style="opacity:0.6;">${levitateWouldBeText}</s>` :
 				e.immune ? multText(0, -1) :
 				isMagicBypass ? `<strong style="color:${MAGIC_TEXT_COLOR};margin-right:6px;">${magicBadgeText}</strong> <s style="opacity:0.6;">0x</s>` :
-				hasQuirkChange ?
-					`<strong style="color:${quirkStyle!.color};margin-right:6px;">${esc(quirkName)} (${multLabel(Math.pow(2, e.mod))})</strong> <s style="opacity:0.6;">${e.rawMod! <= -99 ? '0x' : multLabel(Math.pow(2, e.rawMod!))}</s>` :
+				hasQuirkChange ? `<strong style="color:${quirkStyle!.color};margin-right:6px;">${esc(quirkName)} (${multLabel(Math.pow(2, e.mod))})</strong> <s style="opacity:0.6;">${e.rawMod! <= -99 ? '0x' : multLabel(Math.pow(2, e.rawMod!))}</s>` :
 				e.kind === 'type' ? multText(Math.pow(2, e.mod), e.mod) :
-				e.kind === 'flag' ? multText(e.mod > 0 ? 1.5 : 0.75, e.mod) :
 				multText(Math.pow(2, e.mod), e.mod);
 			rows += `<div style="display:flex;flex-direction:column;gap:1px;padding:1px 0;">`;
 			rows += `<span style="display:flex;align-items:center;gap:4px;">`;
-			rows += iconStack;
+			rows += sourceDisplay;
 			if (targetIcon) { rows += ` <small>vs</small> ${targetIcon}`; }
 			rows += `<span style="margin-left:auto;flex:0 0 auto;min-width:34px;font-size:11px;display:flex;align-items:center;justify-content:flex-end;">${rowMult}</span>`;
 			rows += `</span></div>`;
 		}
 		if (!rows) rows = `<p class="tooltip-section">No individual contributions recorded.</p>`;
-		// A one-line explainer for whichever magic-bypass mechanism(s) actually fired, so the
-		// MAGIC(...x) rows below don't show up unexplained.
-		const magicLabels = new Set(entries.map(e => e.effectLabel).filter(
-			(l): l is string => l === 'Magic Move' || l === 'Magic Dust' || l === 'Magic Move + Magic Dust' ||
-				l === 'Magic Dust flips this resistance into a weakness'
-		));
-		// The MAGIC flag icon shown in the move's own header row (above) can't be explained by the
-		// per-row bypass labels above - those only exist when there was an immunity to bypass, but
-		// a "MAGIC" flag icon shows up on every hit from a magic-flagged move regardless. Most moves
-		// that carry it (Diamond Storm, Foul Play, Payback, ...) just always have it as part of
-		// their own dex data, but a move can also gain it only for this specific hit if something
-		// (currently only Metronome) added it dynamically - detected by the live flags on this hit
-		// including "magic" while the move's own static definition doesn't.
-		const dynamicMagicFlag = !!moveFlagsStr?.split(',').includes('magic') &&
-			!this.battle.dex.moves.get(moveName || '').flags?.magic;
+		const magicLabels = new Set(entries.map(e => e.effectLabel).filter((l): l is string => l === 'Magic Move' || l === 'Magic Dust' || l === 'Magic Move + Magic Dust'));
+		const dynamicMagicFlag = !!moveFlagsStr?.split(',').includes('magic') && !this.battle.dex.moves.get(moveName || '').flags?.magic;
 		let magicNote = '';
 		if (magicLabels.size || dynamicMagicFlag) {
 			const lines: string[] = [];
 			if (dynamicMagicFlag) lines.push('Metronome adds Magic to its called move');
 			if (magicLabels.has('Magic Move')) lines.push('Magic Moves ignore type based immunities');
 			if (magicLabels.has('Magic Dust')) lines.push('Magic Dust removes your type based immunities');
-			if (magicLabels.has('Magic Move + Magic Dust')) {
-				lines.push('Magic Moves + Magic Dust together turn a type based immunity fully neutral');
-			}
-			if (magicLabels.has('Magic Dust flips this resistance into a weakness')) {
-				lines.push("Magic Dust turns a Ghost-type's contact resistance into a weakness");
-			}
-			magicNote = `<div style="margin-top:4px;padding:3px 5px;border-radius:4px;font-size:10px;font-style:italic;` +
-				`color:${MAGIC_TEXT_COLOR};background:${MAGIC_COLOR}22;border:1px solid ${MAGIC_COLOR}66;">` +
-				lines.map(esc).join('<br />') + `</div>`;
+			if (magicLabels.has('Magic Move + Magic Dust')) { lines.push('Magic Moves + Magic Dust together turn a type based immunity fully neutral'); }
+			magicNote = `<div style="margin-top:4px;padding:3px 5px;border-radius:4px;font-size:10px;font-style:italic;` + `color:${MAGIC_TEXT_COLOR};background:${MAGIC_COLOR}22;border:1px solid ${MAGIC_COLOR}66;">` + lines.map(esc).join('<br />') + `</div>`;
 		}
-		// Move-flag weaknesses/resistances are always derived from a Pokemon's own base type (see
-		// Pokemon#runEffectiveness in the sim) - only actually worth pointing out when the target is
-		// currently Terastallized (only then is there a displayed Tera type to mistake this for), not
-		// on every flag row in every battle regardless of whether Tera has ever come up.
 		let teraFlagNote = '';
-		if (targetIsTerastallized && entries.some(e => e.kind === 'flag')) {
-			teraFlagNote = `<div style="margin-top:4px;padding:3px 5px;border-radius:4px;font-size:10px;font-style:italic;` +
-				`color:${TERA_TEXT_COLOR};background:${TERA_COLOR}22;border:1px solid ${TERA_COLOR}66;">` +
-				`Move-flag weaknesses/resistances are always based on a Pokémon's own type and are never changed by Terastallizing.` +
-				`</div>`;
-		}
-		// One banner per distinct caption, not one per row - Bitter Extract (and similar quirks that
-		// apply to more than one type in the matchup) would otherwise show the exact same caption
-		// once above each affected row instead of once for the whole card, unlike every other note
-		// here (magicNote above, the overall summary below).
+		if (targetIsTerastallized && entries.some(e => e.kind === 'flag')) { teraFlagNote = `<div style="margin-top:4px;padding:3px 5px;border-radius:4px;font-size:10px;font-style:italic;` + `color:${TERA_TEXT_COLOR};background:${TERA_COLOR}22;border:1px solid ${TERA_COLOR}66;">` + `Move-flag weaknesses/resistances are always based on a Pokémon's own type and are never changed by Terastallizing.` + `</div>`; }
 		const quirkTexts = new Map<string, { text: string; color: string; bg: string; border: string }>();
 		for (const e of entries) {
-			const isBypass = e.effectLabel === 'Magic Move + Magic Dust' || e.effectLabel === 'Magic Move' ||
-				e.effectLabel === 'Magic Dust' || e.effectLabel === 'Magic Dust flips this resistance into a weakness';
+			const isBypass = e.effectLabel === 'Magic Move + Magic Dust' || e.effectLabel === 'Magic Move' || e.effectLabel === 'Magic Dust';
 			if (!e.effectLabel || isBypass) continue;
 			const styled = styledCaption(e.effectLabel);
 			if (styled && !quirkTexts.has(styled.text)) quirkTexts.set(styled.text, styled);
 		}
 		let quirkNote = '';
-		// forEach rather than 'for...of' over a Map iterator - this project's TS target down-levels
-		// that into code that reads a nonexistent '.length' off the iterator, silently looping zero
-		// times instead of throwing, so the banner would just never appear with no error anywhere.
-		quirkTexts.forEach(styled => {
-			quirkNote += `<div style="margin-top:4px;padding:3px 5px;border-radius:4px;font-size:10px;font-style:italic;` +
-				`color:${styled.color};background:${styled.bg};border:1px solid ${styled.border};">${esc(styled.text)}</div>`;
-		});
-		// totalMod carries the real -99 sentinel through unclamped for a genuine (non-bypassed)
-		// immunity (see battle-actions.ts's isFullyImmune branch) - stepMult(-99) is technically
-		// a valid but minuscule multiplier (2^-99), which tierText then reads as merely
-		// "Ineffective..." like an extreme resist, rather than as the hard block it actually is.
+		quirkTexts.forEach(styled => { quirkNote += `<div style="margin-top:4px;padding:3px 5px;border-radius:4px;font-size:10px;font-style:italic;` + `color:${styled.color};background:${styled.bg};border:1px solid ${styled.border};">${esc(styled.text)}</div>`; });
 		const isFullyImmuneOverall = totalMod <= -99;
 		const overallMult = isFullyImmuneOverall ? 0 : stepMult(totalMod);
 		const overallTierText = isFullyImmuneOverall ? 'Immune' : tierText(overallMult);
 		const overallMultText = isFullyImmuneOverall ? multText(0, -1) : multText(overallMult, totalMod);
-		const overall = `<div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid #ccc;">` +
-			`<strong style="font-size:11px;">Overall</strong>` +
-			`<div style="width:1px;align-self:stretch;background:#ccc;"></div>` +
-			`<span style="font-size:11px;">${overallTierText}</span>` +
-			`<span style="margin-left:auto;flex:0 0 auto;font-size:16px;display:flex;align-items:center;">${overallMultText}</span>` +
-			`</div>`;
+		const overall = `<div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid #ccc;">` + `<strong style="font-size:11px;">Overall</strong>` + `<div style="width:1px;align-self:stretch;background:#ccc;"></div>` + `<span style="font-size:11px;">${overallTierText}</span>` + `<span style="margin-left:auto;flex:0 0 auto;font-size:16px;display:flex;align-items:center;">${overallMultText}</span>` + `</div>`;
 		return `<div class="tooltipinner-wrapper">${title}${header}${magicNote}${teraFlagNote}${quirkNote}${rows}${overall}</div>`;
+	}
+	private getEffectivenessSources(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): EffectivenessSource[] {
+		const sources: EffectivenessSource[] = [];
+		const table = typeof BattleEffectiveness !== 'undefined' ? BattleEffectiveness : undefined;
+		const abilityNames = this.getConfirmedAbilityNames(clientPokemon, serverPokemon);
+		const ctx = this.getEffectivenessContext(clientPokemon, abilityNames);
+		const activeEntries = (entries: AbilityEffectivenessEntry[]) => narrowEffectivenessEntries(entries, ctx);
+		for (const abilityName of abilityNames) {
+			if (abilityName === 'Moss Armor' && clientPokemon?.mossArmorBroken) continue;
+			if (abilityName === 'Mud Armor' && clientPokemon?.mudArmorBroken) continue;
+			const entries = activeEntries((table?.abilities[abilityName] || []) as AbilityEffectivenessEntry[]);
+			if (entries.length) { sources.push({ name: abilityName, entries, kind: 'ability', }); }
+		}
+		const itemId = serverPokemon?.item || clientPokemon?.item || '';
+		if (itemId) {
+			const itemEffectiveness = table?.items[toID(itemId)];
+			const entries = activeEntries((itemEffectiveness?.entries || []) as AbilityEffectivenessEntry[]);
+			if (itemEffectiveness && entries.length) { sources.push({ name: itemEffectiveness.name, entries, kind: 'item', }); }
+		}
+		if (clientPokemon) {
+			const volatileSource = (id: string) => {
+				const source = table?.conditions[id];
+				const entries = activeEntries((source?.entries || []) as AbilityEffectivenessEntry[]);
+				return source && entries.length ? { name: this.effectDisplayName(id, source.name), entries } as EffectivenessSource : undefined;
+			};
+			for (const id in clientPokemon.volatiles) { const source = volatileSource(id); if (source) sources.push(source); }
+			for (const id in clientPokemon.turnstatuses) { const source = volatileSource(id); if (source) sources.push(source); }
+			const battle = this.battle;
+			const weather = battle.abilityActive(['Air Lock', 'Cloud Nine']) ? '' : battle.weather;
+			const umbrella = toID(itemId) === 'utilityumbrella' && ['sunnyday', 'raindance', 'desolateland', 'primordialsea', 'hail', 'snowscape'].includes(weather);
+			const fieldIds = [clientPokemon.status, umbrella ? '' : weather, battle.terrain, ...battle.pseudoWeather.map(([name]) => toID(name)), ...Object.keys(clientPokemon.side.sideConditions)];
+			for (const id of fieldIds) { const source = id ? volatileSource(id) : undefined; if (source) sources.push(source); }
+		}
+		return sources;
+	}
+	private effectDisplayName(id: string, fallback: string) {
+		const move = this.battle.dex.moves.get(id);
+		if (move.exists) return move.name;
+		const ability = this.battle.dex.abilities.get(id);
+		return ability.exists ? ability.name : fallback;
+	}
+	private getEffectivenessContext(clientPokemon: Pokemon | null, holderAbilities: string[]): EffectivenessContext {
+		const battle = this.battle;
+		const knownIds = (mon: Pokemon) => [mon.effectiveAbility(), mon.effectiveAbility2()].filter(Boolean).map(toID);
+		const ally: string[] = [];
+		if (clientPokemon) { for (const mate of clientPokemon.side.active) { if (mate && mate !== clientPokemon && !mate.fainted) ally.push(...knownIds(mate)); } }
+		const field: string[] = [];
+		for (const active of battle.getAllActive()) { field.push(...knownIds(active)); }
+		const pseudo: string[] = [];
+		for (const [name] of battle.pseudoWeather) { pseudo.push(toID(name)); }
+		return { weather: battle.abilityActive(['Air Lock', 'Cloud Nine']) ? '' : battle.weather, terrain: battle.terrain, pseudo, holder: holderAbilities.map(toID), ally, field };
+	}
+	private renderTypeMatchups(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null, compact?: boolean) {
+		const pokemon = clientPokemon || serverPokemon;
+		if (!pokemon) return '';
+		const types = serverPokemon?.terastallized ? [serverPokemon.teraType] : this.getPokemonTypes(pokemon);
+		const sources = this.getEffectivenessSources(clientPokemon, serverPokemon);
+		const side = clientPokemon?.side;
+		const state: MatchupState = {
+			grounding: clientPokemon?.getGroundingInfo(serverPokemon || undefined),
+			revealed: !!clientPokemon?.volatiles['revealed'],
+			magicDust: !!side?.sideConditions['magicdust'],
+			fairyLock: !!side?.sideConditions['fairylock'] && !clientPokemon?.volatiles['fairylockfree'] && types.some(t => ['Dark', 'Dragon', 'Ghost'].includes(t)),
+		};
+		const { typeBuckets, flagBuckets, typeAlteredBy, flagAlteredBy } = this.computeTypeFlagBuckets(types, sources, state);
+		return this.renderBucketLines(typeBuckets, flagBuckets, typeAlteredBy, flagAlteredBy, compact);
+	}
+	private getConfirmedAbilityNames(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): string[] {
+		const names: string[] = [];
+		const a1 = clientPokemon?.ability || clientPokemon?.baseAbility || serverPokemon?.ability || serverPokemon?.baseAbility || '';
+		if (a1) names.push(a1);
+		const cp: any = clientPokemon;
+		const sp: any = serverPokemon;
+		const a2 = cp?.ability2 || cp?.baseAbility2 || sp?.ability2 || sp?.baseAbility2 || '';
+		if (a2 && a2 !== a1) names.push(a2);
+		return names;
+	}
+	private static readonly KNOWN_FLAG_ICONS = new Set([
+		'contact', 'binding', 'bind', 'bite', 'bomb', 'bullet', 'drain', 'explosive', 'fist', 'punch', 'powder', 'pulse', 'slicing', 'slice', 'sound', 'wind', 
+		'airborne', 'aura', 'beam', 'breath', 'claw', 'crash', 'crush', 'dance', 'heal', 'kick', 'launch', 'light', 'lunar', 'magic', 'pierce', 'shadow', 'solar', 'spin', 'sweep', 'throw', 'weapon', 'wing',
+		'nonreflectable', 'nonmirror', 'nonsnatchable', 'bypasssubstitute',
+	]);
+	private renderSmallTypeIcon(type: string): string { return `<span class="tooltip-matchup-icon type">${Dex.getTypeIcon(type)}</span>`; }
+	private renderSmallFlagIcon(flag: string): string | null {
+		if (!BattleTooltips.KNOWN_FLAG_ICONS.has(flag.toLowerCase())) return null;
+		return `<span class="tooltip-matchup-icon flag">${Dex.getFlagIcon(flag)}</span>`;
+	}
+	// A source is a confirmed ability or an active volatile that alters type/flag effectiveness -
+	// each carries its own display name so a bucket header can say which one(s) touched it.
+	private computeTypeFlagBuckets(types: readonly string[], sources: EffectivenessSource[] = [], state: MatchupState = {}) {
+		const { grounding, revealed, magicDust, fairyLock } = state;
+		const attackTypes: Dex.TypeName[] = this.battle.dex.types.names().map(n => n as Dex.TypeName);
+		const allFlags = new Set<string>();
+		for (const move of this.battle.dex.moves.all()) {
+			if (!move.flags) continue;
+			for (const flagId in move.flags) { if ((move.flags as AnyObject)[flagId]) allFlags.add(flagId); }
+		}
+		for (const src of sources) { for (const e of src.entries) { if (e.flag) allFlags.add(e.flag); } }
+		const sourceMult = (sourceEntries: AbilityEffectivenessEntry[], type?: string, flag?: string, isSuper?: boolean) => {
+			let m = 1;
+			for (const e of sourceEntries) {
+				if (isSuper !== undefined && e.when && !e.when.some(alt => alt.superEffective === undefined || alt.superEffective === isSuper)) continue;
+				if ((type && e.type === type) || (flag && e.flag === flag)) {
+					let count = 1;
+					if (e.defType) { count = 0; for (const t of types) { if (e.defType.indexOf(t) >= 0) count++; } }
+					m *= e.defType ? Math.pow(e.mult, count) : e.mult;
+				}
+			}
+			return m;
+		};
+		const damageTakenOf = (defType: string) => (this.battle.dex as any).types?.get?.(defType)?.damageTaken;
+		const typeBuckets = new Map<number, Dex.TypeName[]>();
+		const flagBuckets = new Map<number, string[]>();
+		const typeAlteredBy = new Map<Dex.TypeName, Set<string>>();
+		const flagAlteredBy = new Map<string, Set<string>>();
+		for (const atkType of attackTypes) {
+			let mult = 1;
+			let steps = 0;
+			let immune = false;
+			const altering = new Set<string>();
+			for (const defType of types) {
+				const dt = damageTakenOf(defType);
+				if (!dt) continue;
+				// Showdown client typechart uses type IDs as keys
+				const key = toID(atkType);
+				const val = dt[key] ?? dt[atkType];
+				if (val === 3 && atkType === 'Ground' && defType === 'Flying' && grounding?.grounded) { for (const name of grounding.by) altering.add(name); continue; }
+				if (val === 3 && revealed && defType === 'Ghost') { altering.add('Revealed'); continue; }
+				if (val === 2 && fairyLock) { altering.add('Fairy Lock'); continue; }
+				// damageTaken: 0 neutral, 1 weak, 2 resist, 3 immune
+				if (val === 1) { mult *= 2; steps++; }
+				else if (val === 2) { mult *= 0.5; steps--; }
+				else if (val === 3) { immune = true; }
+			}
+			let hardImmune = false;
+			if (atkType === 'Ground' && grounding && !grounding.grounded) {
+				if (grounding.viaAbility) hardImmune = true; else immune = true;
+				for (const name of grounding.by) altering.add(name);
+			}
+			if (hardImmune) { mult = 0; }
+			else if (immune) {
+				if (fairyLock) { mult = 1; steps = 0; altering.add('Fairy Lock'); }
+				else if (magicDust) { mult = 0.5; steps = -1; altering.add('Magic Dust'); }
+				else { mult = 0; }
+			}
+			for (const src of sources) {
+				const m = sourceMult(src.entries, atkType, undefined, steps > 0);
+				if (m !== 1) { mult *= m; altering.add(src.name); }
+			}
+			if (mult === 1) continue;
+			if (!typeBuckets.has(mult)) typeBuckets.set(mult, []);
+			typeBuckets.get(mult)!.push(atkType);
+			if (altering.size) typeAlteredBy.set(atkType, altering);
+		}
+		allFlags.forEach(flag => {
+			let mult = 1;
+			const altering = new Set<string>();
+			for (const defType of types) {
+				const dt = damageTakenOf(defType);
+				if (!dt) continue;
+				let val = dt[flag];
+				if (revealed && defType === 'Ghost') {
+					if (val === 3) { altering.add('Revealed'); continue; }
+					if (flag === 'contact' && val === 2) { val = 1; altering.add('Revealed'); }
+				}
+				if (val === 1) mult *= 1.5;
+				else if (val === 2) mult *= 2 / 3;
+				else if (val === 3) {
+					if (magicDust) { mult *= 2 / 3; altering.add('Magic Dust'); continue; }
+					mult = 0;
+					break;
+				}
+			}
+			for (const src of sources) {
+				const m = sourceMult(src.entries, undefined, flag);
+				if (m !== 1) { mult *= m; altering.add(src.name); }
+			}
+			mult = Number(mult.toFixed(4));
+			if (mult === 1) return; // only list flags that actually deviate from neutral
+			if (!flagBuckets.has(mult)) flagBuckets.set(mult, []);
+			flagBuckets.get(mult)!.push(flag);
+			if (altering.size) flagAlteredBy.set(flag, altering);
+		});
+		return { typeBuckets, flagBuckets, typeAlteredBy, flagAlteredBy };
+	}
+	private renderBucketLines(
+		typeBuckets: Map<number, Dex.TypeName[]>, flagBuckets: Map<number, string[]>,
+		typeAlteredBy?: Map<Dex.TypeName, Set<string>>, flagAlteredBy?: Map<string, Set<string>>, compact?: boolean
+	): string {
+		const renderIcons = (types: Dex.TypeName[] = [], flags: string[] = []) =>
+			`<span class="tooltip-matchup-icons">${[
+				...types.map(t => this.renderSmallTypeIcon(t)),
+				...flags.map(f => this.renderSmallFlagIcon(f) || `<small style="opacity:0.75;">${BattleLog.escapeHTML(f)}</small>`),
+			].join('')}</span>`;
+		const fmtMult = (m: number) => (
+			m === 0.25 ? '¼×' : m === 0.3333 ? '⅓×' : m === 0.5 ? '½×' : m === 0.6667 ? '⅔×' : m === 0.75 ? '¾×' : m === 1.5 ? '1.5×' : m === 2 ? '2×' : m === 4 ? '4×' : `${Number(m.toFixed(2))}×`
+		);
+		const seenMults = new Set<number>();
+		const allMultsArr: number[] = [];
+		typeBuckets.forEach((_list, m) => { if (!seenMults.has(m)) { seenMults.add(m); allMultsArr.push(m); } });
+		flagBuckets.forEach((_list, m) => { if (!seenMults.has(m)) { seenMults.add(m); allMultsArr.push(m); } });
+		const weakMults = allMultsArr.filter(m => m > 1).sort((a, b) => b - a);
+		const resistMults = allMultsArr.filter(m => m > 0 && m < 1).sort((a, b) => b - a);
+		const isImmune = seenMults.has(0);
+		const lineFor = (mults: number[]) => mults.map(m => `<small>${fmtMult(m)}</small> ${renderIcons(typeBuckets.get(m), flagBuckets.get(m))}`);
+		const weakParts = lineFor(weakMults);
+		const resistParts = lineFor(resistMults);
+		const immuneLine = isImmune ? renderIcons(typeBuckets.get(0), flagBuckets.get(0)) : '';
+		if (compact) {
+			const parts = [...weakParts, ...resistParts];
+			if (isImmune) parts.push(`<small>0×</small> ${immuneLine}`);
+			if (!parts.length) return '';
+			return `<p>${parts.join('&nbsp; ')}</p>`;
+		}
+		if (!weakParts.length && !resistParts.length && !isImmune) return '';
+		const sourcesFor = (mults: number[]) => {
+			const names = new Set<string>();
+			for (const m of mults) {
+				for (const t of typeBuckets.get(m) || []) { typeAlteredBy?.get(t)?.forEach(n => names.add(n)); }
+				for (const f of flagBuckets.get(m) || []) { flagAlteredBy?.get(f)?.forEach(n => names.add(n)); }
+			}
+			return Array.from(names);
+		};
+		const sectionHeader = (label: string, mults: number[]) => {
+			const srcs = sourcesFor(mults);
+			const suffix = srcs.length ? ` <span style="font-size:7pt;">- (Including ${srcs.map(s => BattleLog.escapeHTML(s)).join(', ')})</span>` : '';
+			return `<p class="tooltip-matchup-header"><strong style="font-size:9pt;">${label}</strong>${suffix}</p>`;
+		};
+		const rowsFor = (mults: number[]) => mults.map(m => `<p class="tooltip-matchup-row" style="display:flex;align-items:flex-start;gap:4px;"><small style="min-width:24px;">${fmtMult(m)}</small>${renderIcons(typeBuckets.get(m), flagBuckets.get(m))}</p>`).join('');
+		const noneRow = `<p class="tooltip-matchup-row"><small>(none)</small></p>`;
+		return (
+			sectionHeader('Weaknesses', weakMults) + (weakMults.length ? rowsFor(weakMults) : noneRow) +
+			sectionHeader('Resistances', resistMults) + (resistMults.length ? rowsFor(resistMults) : noneRow) +
+			sectionHeader('Immunities', [0]) + (isImmune ? `<p class="tooltip-matchup-row">${immuneLine}</p>` : noneRow)
+		);
+	}
+	getPokemonTypes(pokemon: Pokemon | ServerPokemon, preterastallized = false): readonly Dex.TypeName[] {
+		if (!(pokemon as Pokemon).getTypes) { return this.battle.dex.species.get(pokemon.speciesForme).types; }
+		return (pokemon as Pokemon).getTypeList(undefined, preterastallized);
+	}
+	pokemonHasType(pokemon: Pokemon | ServerPokemon, type: Dex.TypeName, types?: readonly Dex.TypeName[]) {
+		if (!types) types = this.getPokemonTypes(pokemon);
+		for (const curType of types) { if (curType === type) return true; }
+		return false;
+	}
+	//region Guard Action CD
+	showGuardActionCDTooltip(move: Dex.Move, pokemon: Pokemon, serverPokemon: ServerPokemon, cur: number, max: number) {
+		const remaining = Math.max(0, max - cur);
+		const cooldownText = cur >= max ?
+			`Guard Action Cooldown: Ready` :
+			`Guard Action Cooldown: ${remaining} more action${remaining === 1 ? '' : 's'} <small>(${cur}/${max})</small>`;
+		return this.showMoveTooltip(move, '', pokemon, serverPokemon, undefined, cooldownText);
+	}
+	renderFormeCardHeader(target: Dex.Species) {
+		const iconStyle = Dex.getPokemonIcon(target.name);
+		const typeHTML = target.types.map(t => Dex.getTypeIcon(t)).join('');
+		return `<p style="display:flex;align-items:center;gap:4px;margin-bottom:2px;"><span class="picon" style="${iconStyle}"></span><strong>${BattleLog.escapeHTML(target.name)}</strong> ${typeHTML}</p>`;
+	}
+	renderFormeStatRows(target: Dex.Species, compareBase: Dex.Species) {
+		const statList: ['HP' | 'Atk' | 'Def' | 'SpA' | 'SpD' | 'Spe', 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe'][] = [['HP', 'hp'], ['Atk', 'atk'], ['Def', 'def'], ['SpA', 'spa'], ['SpD', 'spd'], ['Spe', 'spe'],];
+		let buf = '<table style="border-collapse:collapse;font-size:11px;">';
+		for (const [label, key] of statList) {
+			const oldValue = compareBase.baseStats[key] || 0;
+			const newValue = target.baseStats[key] || 0;
+			const color = newValue > oldValue ? '#3b82f6' : newValue < oldValue ? '#dc2626' : 'inherit';
+			buf += `<tr><td style="font-weight:bold;padding-right:6px;">${label}</td><td style="text-align:right;">${oldValue}</td>` + `<td style="padding:0 4px;">&rarr;</td><td style="text-align:right;color:${color};font-weight:bold;">${newValue}</td></tr>`;
+		}
+		buf += '</table>';
+		return buf;
+	}
+	//region Mega/Tera charge
+	showMegaChargeTooltip(cur: number, max: number, teamIndex: number | null) {
+		let text = `<p><strong>Mega Charge</strong> <small>(${cur}/${max})</small></p>`;
+		const info = this.getMegaTarget(teamIndex);
+		if (info) {
+			const { target, base } = info;
+			text += this.renderFormeCardHeader(target);
+			text += this.renderFormeStatRows(target, base);
+			text += `<p class="tooltip-section"><b>Ability:</b> ${BattleLog.escapeHTML(target.abilities[0] || 'Unknown')}</p>`;
+			if (target.guardAction?.length) {
+				const guardNames = target.guardAction.map(id => this.battle.dex.moves.get(id).name).join(', ');
+				text += `<p class="tooltip-section"><b>Guard Action:</b> ${BattleLog.escapeHTML(guardNames)}</p>`;
+			}
+			const comboForme = `${target.forme}-Stellar`;
+			const hasStellarCombo = (this.battle.dex.species.get(target.baseSpecies).otherFormes || []).some(f => this.battle.dex.species.get(f).forme === comboForme);
+			if (hasStellarCombo) { text += `<p class="tooltip-section">${BattleLog.escapeHTML(base.baseSpecies || base.name)}'s Mega forme has a Stellar ` + `upgrade. To use, first Mega Evolve, then while in the mega forme, Terastallize into the Stellar type.</p>`; }
+			return `<div class="tooltipinner-wrapper">${text}</div>`;
+		}
+		text += `<p class="tooltip-section">Mega Evolution is a powerful mid-battle transformation that can alter type, `;
+		text += `abilities, and boost stats, but requires a certain Mega Stone to be held, and ${max} Mega Charge to activate. `;
+		text += `20 charge is gained per turn while no Mega is on the field. Drain rates depend on the letter associated `;
+		text += `with that Mega Evolution. While Terastallized, your Mega Charge does not drain. Mega stones cannot be `;
+		text += `destroyed or knocked off.</p>`;
+		return `<div class="tooltipinner-wrapper">${text}</div>`;
+	}
+	/** The Mega forme a held mega stone would turn this active Pokemon's current species into, if any. */
+	getMegaTarget(teamIndex: number | null): { target: Dex.Species, base: Dex.Species } | null {
+		if (teamIndex == null) return null;
+		const serverPokemon = this.battle.myPokemon?.[teamIndex];
+		if (!serverPokemon) return null;
+		const base = this.battle.dex.species.get(serverPokemon.speciesForme);
+		const item = this.battle.dex.items.get(serverPokemon.item);
+		const targetName = (item.megaStone as any)?.[base.baseSpecies];
+		if (!targetName) return null;
+		const target = this.battle.dex.species.get(targetName);
+		return target.exists ? { target, base } : null;
+	}
+	showTeraChargeTooltip(cur: number, max: number, alreadyTera?: boolean, teraType?: string, teamIndex: number | null = null, canEmpower?: boolean) {
+		let text = `<p><strong>Tera Charge</strong> <small>(${cur}/${max})</small></p>`;
+		if (alreadyTera && !canEmpower) {
+			text += `<p class="tooltip-section">Only one of your Pokemon may be Terastallized at a time - this button `;
+			text += `is disabled until it reverts.</p>`;
+			return `<div class="tooltipinner-wrapper">${text}</div>`;
+		}
+		if (alreadyTera && canEmpower) {
+			text += `<p class="tooltip-section">Terastallize is unavailable - another Pokemon is already `;
+			text += `Terastallized - but Tera Empower still works, since it doesn't Terastallize this Pokemon.</p>`;
+		}
+		const info = cur >= max ? this.getTeraFormeTarget(teamIndex, teraType || '') : null;
+		if (info) {
+			const { target, compareBase } = info;
+			text += this.renderFormeCardHeader(target);
+			text += this.renderFormeStatRows(target, compareBase);
+			text += `<p class="tooltip-section"><b>Ability:</b> ${BattleLog.escapeHTML(target.abilities[0] || 'Unknown')}</p>`;
+			if (target.guardAction?.length) {
+				const guardNames = target.guardAction.map(id => this.battle.dex.moves.get(id).name).join(', ');
+				text += `<p class="tooltip-section"><b>Guard Action:</b> ${BattleLog.escapeHTML(guardNames)}</p>`;
+			}
+			const stellarComboMoves: { [k: string]: [string, string] } = { Glimmora: ['Tera Cannon', 'Meteor Beam'], Baxcalibur: ['Tera Sever', 'Glaive Rush'], };
+			const comboPair = target.forme.endsWith('-Stellar') ? stellarComboMoves[target.baseSpecies] : null;
+			if (comboPair) { text += `<p class="tooltip-section"><b>Unique Move:</b> If this Pokémon knows ${comboPair[1]}, it becomes ${comboPair[0]}.</p>`; } 
+			else { text += `<p class="tooltip-section">${BattleLog.escapeHTML(compareBase.name)} changes forme when Terastallized into its required Tera type.</p>`; }
+			return `<div class="tooltipinner-wrapper">${text}</div>`;
+		}
+		if (cur < max) {
+			text += `<p class="tooltip-section">Tera Empower spends 10 Tera Charge to make Tera Blast or Tera Starstorm `;
+			text += `strike as though you'd Terastallized into your Tera type - changing their type and possibly their `;
+			text += `category or target - without actually Terastallizing, so your own type stays the same. Usable any `;
+			text += `time your Tera Charge is at least 10 but not yet full; once it's full, Terastallize instead.</p>`;
+			return `<div class="tooltipinner-wrapper">${text}</div>`;
+		}
+		text += `<p class="tooltip-section">Terastallizing changes your Pokemon's type and boosts STAB, and requires `;
+		text += `${max} Tera Charge to activate. Charge builds passively each turn, more slowly if an ally has already `;
+		text += `Terastallized this battle, and drains each turn your Pokemon stays Terastallized at a rate depending `;
+		text += `on its form. Charge is restored to 0 once it hits empty, reverting the Terastallization.</p>`;
+		return `<div class="tooltipinner-wrapper">${text}</div>`;
+	}
+	/** The forme this active Pokemon would change into by Terastallizing (Ogerpon masks, Terapagos, Mega+Stellar combos). */
+	getTeraFormeTarget(teamIndex: number | null, teraType: string): { target: Dex.Species, compareBase: Dex.Species } | null {
+		if (teamIndex == null) return null;
+		const serverPokemon = this.battle.myPokemon?.[teamIndex];
+		if (!serverPokemon) return null;
+		const base = this.battle.dex.species.get(serverPokemon.speciesForme);
+		const root = this.battle.dex.species.get(base.baseSpecies || base.name);
+		if (root.name === 'Terapagos') {
+			const target = this.battle.dex.species.get('Terapagos-Stellar');
+			return target.exists ? { target, compareBase: base } : null;
+		}
+		if (root.name === 'Ogerpon') {
+			for (const formeName of root.otherFormes || []) {
+				const forme = this.battle.dex.species.get(formeName);
+				const battleOnly = Array.isArray(forme.battleOnly) ? forme.battleOnly : (forme.battleOnly ? [forme.battleOnly] : []);
+				if (forme.exists && battleOnly.some(s => toID(s) === toID(base.name)) && forme.forme.endsWith('-Tera')) { return { target: forme, compareBase: base }; }
+			}
+			return null;
+		}
+		if (/^Mega(-[A-Z])?$/.test(base.forme || '') && teraType) {
+			const comboForme = `${base.forme}-${teraType}`;
+			for (const formeName of root.otherFormes || []) {
+				const forme = this.battle.dex.species.get(formeName);
+				if (forme.exists && forme.baseSpecies === base.baseSpecies && forme.forme === comboForme) { return { target: forme, compareBase: base }; }
+			}
+		}
+		return null;
+	}
+	showItemCardTooltip(item: ReturnType<ModdedDex['items']['get']>) {
+		const searchCtor = (window as any).BattleSearch;
+		if (searchCtor?.prototype?.renderItemGridRow) { return `<div class="tooltipinner-wrapper">${searchCtor.prototype.renderItemGridRow(item, 0, 0, '', '', true)}</div>`; }
+		let text = `<p><strong>${item.name}</strong></p><p>${BattleLog.escapeHTML(item.shortDesc || item.desc || '')}</p>`;
+		return `<div class="tooltipinner-wrapper">${text}</div>`;
 	}
 	/**
 	 * Needs either a Pokemon or a ServerPokemon, but note that neither are guaranteed: If you hover over a possible switch-in that's
 	 * never been switched in before, you'll only have a ServerPokemon, and if you hover over an opponent's pokemon, you'll only have a Pokemon.
 	 * isActive is true if hovering over a pokemon in the battlefield, and false if hovering over a pokemon in the Switch menu.
 	 */
-		showPokemonTooltip(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null, isActive?: boolean, illusionIndex?: number, restricted?: boolean) {
-			// clientPokemon without a searchid has never actually been switched in/revealed (e.g. a
-			// Team Preview placeholder passed just so its persistent badges can render) - not a
-			// reliable HP/status source, so serverPokemon (always accurate for your own team) wins.
-			const pokemon = (clientPokemon?.searchid ? clientPokemon : null) || serverPokemon || clientPokemon!;
+	//region Pokemon Tooltip
+	showPokemonTooltip(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null, isActive?: boolean, illusionIndex?: number, restricted?: boolean) {
+		const pokemon = (clientPokemon?.searchid ? clientPokemon : null) || serverPokemon || clientPokemon!;
 		let text = '';
 		let genderBuf = '';
 		const gender = pokemon.gender;
@@ -1211,7 +1072,7 @@ export class BattleTooltips {
 			text += `<p><small>HP:</small> ${Pokemon.getHPText(pokemon, this.battle.reportExactHP)}${exacthp}${status}`;
 			if (clientPokemon) {
 				if (pokemon.status === 'tox') {
-					if (pokemon.ability === 'Poison Heal' || pokemon.ability === 'Magic Guard') { text += ` <small>Would take if ability removed: ${Math.floor(100 / 16 * Math.min(clientPokemon.statusData.toxicTurns + 1, 15))}%</small>`; } 
+					if (['Poison Heal', 'Magic Guard'].includes(pokemon.ability || '') || ['Poison Heal', 'Magic Guard'].includes(pokemon.ability2 || '')) { text += ` <small>Would take if ability removed: ${Math.floor(100 / 16 * Math.min(clientPokemon.statusData.toxicTurns + 1, 15))}%</small>`; }
 					else { text += ` Next damage: ${Math.floor(100 / (clientPokemon.volatiles['dynamax'] ? 32 : 16) * Math.min(clientPokemon.statusData.toxicTurns + 1, 15))}%`; }
 				} else if (pokemon.status === 'slp') { text += ` Turns asleep: ${clientPokemon.statusData.sleepTurns}`; }
 			}
@@ -1253,16 +1114,21 @@ export class BattleTooltips {
 		if (itemText) {
 			const iconOf = (item: string) => `<span style="display:inline-block;width:24px;height:24px;vertical-align:middle;${Dex.getItemIcon(item, 24 / 96)}"></span> `;
 			const itemIcon = resolvedItemId ? iconOf(resolvedItemId) : '';
-			text += `<p>${itemIcon}${itemText}</p>`;
+			text += `<p>${itemIcon}${itemText}${this.renderItemChargePip(resolvedItemId, clientPokemon)}</p>`;
 		}
 		if (!restricted) {
 			text += this.renderGuardActionBadge(clientPokemon);
 			// Misc section, underneath Guard Action (not part of it) - no visual differentiation
 			// needed between these, just keep them sorted alphabetically by name as they're added.
+			text += this.renderBelchBadge(clientPokemon, restricted ? null : serverPokemon);
 			text += this.renderDragonCheerBadge(clientPokemon);
 			text += this.renderDreamerBadge(clientPokemon);
 			text += this.renderLightChargeBadge(clientPokemon);
+			text += this.renderSeedGiftBadge(clientPokemon, restricted ? null : serverPokemon);
+			text += this.renderStarterDoughBadge(clientPokemon);
 			text += this.renderStockpileBadge(clientPokemon);
+			text += this.renderTeraShellBadge(clientPokemon);
+			text += this.renderWebArmorBadge(clientPokemon);
 		}
 		if (serverPokemon && !isActive && !restricted) {
 			// move list
@@ -1293,32 +1159,20 @@ export class BattleTooltips {
 				const move = this.battle.dex.moves.get(moveName);
 				return move.name !== 'Mimic';
 			}).length > 4) { text += `(More than 4 moves is usually a sign of Illusion Zoroark/Zorua.) `; }
-			if (this.battle.gen === 3) { text += `(Pressure is not visible in Gen 3, so in certain situations, more PP may have been lost than shown here.) `; }
 			if (this.pokemonHasClones(clientPokemon)) { text += `(Your opponent has two indistinguishable Pokémon, making it impossible for you to tell which one has which moves/ability/item.) `; }
 			text += `</p>`;
 		}
-		// Weaknesses/Resistances/Immunities (folding in whatever a confirmed ability or active
-		// volatile changes, with each altered section's header naming the source - see
-		// renderBucketLines) used to be inline paragraphs competing for space with everything else
-		// in the tooltip's main body - split out into its own attached panel off the right edge
-		// instead, so it reads as a distinct reference block rather than clutter mixed into the
-		// Pokémon's own details. This has to stay in normal flex flow (not position:absolute
-		// floating past .tooltip's own edge) - placeTooltip positions the tooltip by measuring
-		// .tooltip's own outerWidth(), which position:absolute content never contributes to, so an
-		// absolutely-positioned panel would silently get placed off past the edge of whatever
-		// available space that (wrong, too-narrow) measurement thought it had. The 'tooltip-with-panel'
-		// class is placeTooltip's own cue to widen .tooltip's actual box to match.
 		const matchupsBody = this.renderTypeMatchups(clientPokemon, restricted ? null : serverPokemon);
 		if (!matchupsBody) return text;
-		return (
-			`<div class="tooltip-with-panel" style="display:flex;">` +
-				`<div style="flex:1 1 auto;min-width:0;">${text}</div>` +
-				`<div style="flex:0 0 232px;width:232px;border-left:1px solid #888888;padding-left:6px;">` +
-					matchupsBody +
-				`</div>` +
-			`</div>`
-		);
+		return (`<div class="tooltip-with-panel" style="display:flex;">` + `<div style="flex:1 1 auto;min-width:0;">${text}</div>` + `<div style="flex:0 0 232px;width:232px;border-left:1px solid #888888;padding-left:6px;">` + matchupsBody + `</div>` + `</div>`);
 	}
+	pokemonHasClones(pokemon: Pokemon) { // Does this Pokémon's trainer have two of these Pokémon that are indistinguishable? (Same nickname, species, forme, level, gender, and shininess.)
+		const side = pokemon.side;
+		if (side.battle.speciesClause) return false;
+		for (const ally of side.pokemon) { if (pokemon !== ally && pokemon.searchid === ally.searchid) { return true; } }
+		return false;
+	}
+	//region Field effect timer
 	showFieldTooltip() {
 		const scene = this.battle.scene as unknown as BattleScene;
 		let buf = `<table style="border: 0; border-collapse: collapse; vertical-align: top; padding: 0; width: 100%"><tr>`;
@@ -1337,13 +1191,7 @@ export class BattleTooltips {
 		buf = `<p>${weatherbuf}</p>` + buf;
 		return `<p>${buf}</p>`;
 	}
-	// Does this Pokémon's trainer have two of these Pokémon that are indistinguishable? (Same nickname, species, forme, level, gender, and shininess.)
-	pokemonHasClones(pokemon: Pokemon) {
-		const side = pokemon.side;
-		if (side.battle.speciesClause) return false;
-		for (const ally of side.pokemon) { if (pokemon !== ally && pokemon.searchid === ally.searchid) { return true; } }
-		return false;
-	}
+	//region modified stats
 	calculateModifiedStats(clientPokemon: Pokemon | null, serverPokemon: ServerPokemon, statStagesOnly?: boolean) {
 		let stats = { ...serverPokemon.stats };
 		let pokemon = clientPokemon || serverPokemon;
@@ -1361,34 +1209,18 @@ export class BattleTooltips {
 			if (boostLevel) {
 				let boostTable = [1, 1.5, 2, 2.5, 3, 3.5, 4];
 				if (boostLevel > 0) { stats[statName] *= boostTable[boostLevel]; } 
-				else {
-					if (this.battle.gen <= 2) boostTable = [1, 100 / 66, 2, 2.5, 100 / 33, 100 / 28, 4];
-					stats[statName] /= boostTable[-boostLevel];
-				}
+				else { stats[statName] /= boostTable[-boostLevel]; }
 				stats[statName] = Math.floor(stats[statName]);
 			}
 		}
 		if (statStagesOnly) return stats;
 		const ability = toID(clientPokemon?.effectiveAbility(serverPokemon) ?? (serverPokemon.ability || serverPokemon.baseAbility));
-		// check for burn, paralysis, guts, quick feet
-		if (pokemon.status) {
-			if (this.battle.gen > 2 && ability === 'guts') { stats.atk = Math.floor(stats.atk * 1.5); } 
-			else if (this.battle.gen < 2 && pokemon.status === 'brn') { stats.atk = Math.floor(stats.atk * 0.5); }
-			// Paralysis is calculated later in newer generations, so we need to apply it early here
-			if (this.battle.gen <= 2 && pokemon.status === 'par') { stats.spe = Math.floor(stats.spe * 0.25); }
-		}
-		// gen 1 doesn't support items
-		if (this.battle.gen <= 1) {
-			for (const statName of Dex.statNamesExceptHP) { if (stats[statName] > 999) stats[statName] = 999; }
-			return stats;
-		}
+		// This fork lets a Pokemon have two simultaneously-active abilities - every check below must consult both slots.
+		const ability2 = toID(clientPokemon?.effectiveAbility2(serverPokemon) ?? (serverPokemon.ability2 || serverPokemon.baseAbility2));
+		const hasAbility = (id: string) => ability === id || ability2 === id;
 		let item = toID(serverPokemon.item);
 		let speedHalvingEVItems = ['machobrace', 'poweranklet', 'powerband', 'powerbelt', 'powerbracer', 'powerlens', 'powerweight',];
-		if (
-			(ability === 'klutz' && !speedHalvingEVItems.includes(item)) ||
-			this.battle.hasPseudoWeather('Magic Room') ||
-			clientPokemon?.volatiles['embargo']
-		) { item = '' as ID; }
+		if ((hasAbility('klutz') && !speedHalvingEVItems.includes(item)) || this.battle.hasPseudoWeather('Magic Room') || clientPokemon?.volatiles['embargo']) { item = '' as ID; }
 		const species = this.battle.dex.species.get(serverPokemon.speciesForme).baseSpecies;
 		const isTransform = clientPokemon?.volatiles.transform;
 		const speciesName = isTransform && clientPokemon?.volatiles.formechange?.[1] && this.battle.gen <= 4 ? this.battle.dex.species.get(clientPokemon.volatiles.formechange[1]).baseSpecies : species;
@@ -1397,124 +1229,243 @@ export class BattleTooltips {
 		let spattackModifiers = [];
 		let spdefenseModifiers = [];
 		let speedModifiers = [];
-		// check for light ball, thick club, metal/quick powder
-		// the only stat modifying items in gen 2 were light ball, thick club, metal powder
-		if (item === 'lightball' && speciesName === 'Pikachu' && this.battle.gen !== 4) {
-			if (this.battle.gen > 4) stats.atk *= 2;
-			stats.spa *= 2;
-		}
-		if (item === 'thickclub') { if (speciesName === 'Marowak' || speciesName === 'Cubone') { stats.atk *= 2; } }
-		if (speciesName === 'Ditto' && !(clientPokemon && 'transform' in clientPokemon.volatiles)) {
-			if (item === 'quickpowder') { speedModifiers.push(2); }
-			if (item === 'metalpowder') {
-				if (this.battle.gen === 2) {
-					stats.def = Math.floor(stats.def * 1.5);
-					stats.spd = Math.floor(stats.spd * 1.5);
-				} else { stats.def *= 2; }
-			}
-		}
-		// check abilities other than Guts and Quick Feet
-		// check items other than light ball, thick club, metal/quick powder
-		if (this.battle.gen <= 2) { return stats; }
+		// Weather
 		let weather = this.battle.weather;
 		if (this.battle.abilityActive(['Air Lock', 'Cloud Nine'])) { weather = '' as ID; }
-		if (item === 'choiceband' && !clientPokemon?.volatiles['dynamax']) { stats.atk = Math.floor(stats.atk * 1.5); }
-		if (ability === 'purepower' || ability === 'hugepower') { stats.atk *= 2; }
-		if (ability === 'hustle' || (ability === 'gorillatactics')) { stats.atk = Math.floor(stats.atk * 1.5); }
-		if (weather) {
-			if (this.pokemonHasType(pokemon, 'Rock') && weather === 'sandstorm') { stats.spd = Math.floor(stats.spd * 1.5); }
-			if (weather === 'sandstorm' && ability === 'sandveil') { stats.def *= 1.2, spdefenseModifiers.push(4915); }
-			if (this.pokemonHasType(pokemon, 'Ice') && weather === 'snowscape') { stats.def = Math.floor(stats.def * 1.5); }
-			if (ability === 'sandrush' && weather === 'sandstorm') { speedModifiers.push(2); }
-			if (ability === 'slushrush' && (weather === 'hail' || weather === 'snowscape')) { speedModifiers.push(2); }
-			if (item !== 'utilityumbrella') {
-				if (weather === 'sunnyday' || weather === 'desolateland') {
-					if (ability === 'chlorophyll') { speedModifiers.push(2); }
-					if (ability === 'solarpower') { stats.spa = Math.floor(stats.spa * 1.5); }
-					if (ability === 'orichalcumpulse') { stats.atk = Math.floor(stats.atk * 1.3333); }
-					let allyActive = clientPokemon?.side.active;
-					if (allyActive) {
-						for (const ally of allyActive) {
-							if (!ally || ally.fainted) continue;
-							let allyAbility = this.getAllyAbility(ally);
-							if (allyAbility === 'Flower Gift' && (ally.getSpecies().baseSpecies === 'Cherrim' || this.battle.gen <= 4)) {
-								stats.atk = Math.floor(stats.atk * 1.5);
-								stats.spd = Math.floor(stats.spd * 1.5);
-							}
-						}
-					}
-				}
-				if (weather === 'raindance' || weather === 'primordialsea') { if (ability === 'swiftswim') { speedModifiers.push(2); } }
+		// Mega Sol/Hellfire/Mega Blizzard/Mega Luna make their holder personally experience a
+		// fixed weather regardless of the real field weather (mirrors Pokemon#effectiveWeather()).
+		else if (hasAbility('megasol') && weather !== 'sunnyday') { weather = 'sunnyday' as ID; }
+		else if (hasAbility('hellfire') && weather !== 'sunnyday') { weather = 'sunnyday' as ID; }
+		else if (hasAbility('megablizzard') && weather !== 'snowscape') { weather = 'snowscape' as ID; }
+		else if (hasAbility('megaluna') && weather !== 'eclipse') { weather = 'eclipse' as ID; }
+		if (weather === 'eclipse') {
+			if (hasAbility('lunaraspect') || hasAbility('astralaspect')) {
+				stats.atk = Math.floor(stats.atk * 1.15); 
+				stats.def = Math.floor(stats.def * 1.15); 
+				stats.spa = Math.floor(stats.spa * 1.15); 
+				stats.spd = Math.floor(stats.spd * 1.15); 
+				stats.spe = Math.floor(stats.spe * 1.15); 
+			}
+			if (hasAbility('nightbloom')) { speedModifiers.push(2); }
+		}
+		if (weather === 'hail') { 
+			if (this.pokemonHasType(pokemon, 'Ice')) { stats.def = Math.floor(stats.def * 1.5); }
+			if (hasAbility('slushrush')) { speedModifiers.push(2); }
+			if (hasAbility('snowcloak')) {
+				stats.def = Math.floor(stats.def * 1.3);
+				stats.spd = Math.floor(stats.spd * 1.3);
+			}
+			if (hasAbility('superconductor')) { stats.spe = Math.floor(stats.spe * 1.25); }
+		}
+		if (weather === 'snowscape') {
+			if (this.pokemonHasType(pokemon, 'Ice')) { stats.def = Math.floor(stats.def * 1.5); }
+			if (this.pokemonHasType(pokemon, 'Steel')) { stats.def = Math.floor(stats.def / 2); }
+			if (hasAbility('slushrush')) { speedModifiers.push(2); }
+			if (hasAbility('snowcloak')) {
+				stats.def = Math.floor(stats.def * 1.3);
+				stats.spd = Math.floor(stats.spd * 1.3);
+			}
+			if (hasAbility('superconductor')) { stats.spe = Math.floor(stats.spe * 1.25); }
+		}
+		if ((weather === 'raindance' || weather === 'primordialsea') && item !== 'utilityumbrella') {
+			if (hasAbility('swiftswim')) { speedModifiers.push(2); }
+		}
+		if (weather === 'sandstorm') {
+			if (this.pokemonHasType(pokemon, 'Rock')) { stats.spd = Math.floor(stats.spd * 1.5); }
+			if (hasAbility('sandrush')) { speedModifiers.push(2); }
+			if (hasAbility('sandveil')) {
+				stats.def = Math.floor(stats.def * 1.2);
+				stats.spd = Math.floor(stats.spd * 1.2);
 			}
 		}
-		if (ability === 'defeatist' && serverPokemon.hp <= serverPokemon.maxhp / 2) {
+		if ((weather === 'sunnyday' || weather === 'desolateland') && item !== 'utilityumbrella') {
+			if (hasAbility('chlorophyll')) { speedModifiers.push(2); }
+			if (hasAbility('hellfire')) { stats.spa = Math.floor(stats.spa * 1.3); }
+			if (hasAbility('solarpower')) { stats.spa = Math.floor(stats.spa * 1.5); }
+			if (hasAbility('solaraspect') || hasAbility('astralaspect')) {
+				stats.atk = Math.floor(stats.atk * 1.15); 
+				stats.def = Math.floor(stats.def * 1.15); 
+				stats.spa = Math.floor(stats.spa * 1.15); 
+				stats.spd = Math.floor(stats.spd * 1.15); 
+				stats.spe = Math.floor(stats.spe * 1.15); 
+			}
+			if (hasAbility('orichalcumpulse')) { stats.atk = Math.floor(stats.atk * 1.3333); }
+			let allyActive = clientPokemon?.side.active;
+			if (allyActive) {
+				for (const ally of allyActive) {
+					if (!ally || ally.fainted) continue;
+					if (this.getAllyAbilities(ally).includes('Flower Gift') && (ally.getSpecies().baseSpecies === 'Cherrim' || this.battle.gen <= 4)) {
+						stats.atk = Math.floor(stats.atk * 1.5);
+						stats.spd = Math.floor(stats.spd * 1.5);
+					}
+				}
+			}
+		}
+		// Terrain
+		if (this.battle.terrain) {
+			if (hasAbility('surgesurfer')) { speedModifiers.push(2); }
+			if (this.battle.isTerrain('Electric Terrain')) {
+				if (hasAbility('hadronengine')) { stats.spa = Math.floor(stats.spa * 1.3333); }
+			}
+			if (this.battle.isTerrain('Grassy Terrain')) {
+				if (hasAbility('grasspelt')) { stats.def = Math.floor(stats.def * 2); }
+			}
+			if (this.battle.isTerrain('Misty Terrain')) { 
+				
+			}
+			if (this.battle.isTerrain('Psychic Terrain')) { 
+				
+			}
+			if (this.battle.isTerrain('Toxic Terrain')) { 
+				if (this.pokemonHasType(pokemon, 'Steel')) { stats.spd = Math.floor(stats.spd * 0.7); }
+			}
+		}
+		if (clientPokemon && (hasAbility('plus') || hasAbility('minus'))) { // Dual ability system: having both Plus and Minus in one's own two slots counts too.
+			let boosted = ['minus', 'plus'].includes(ability) && ['minus', 'plus'].includes(ability2);
+			let allyActive = clientPokemon.side.active;
+			if (!boosted && allyActive.length > 1) {
+				for (const ally of allyActive) {
+					if (!ally || ally === clientPokemon || ally.fainted) continue;
+					let allyAbilities = this.getAllyAbilities(ally);
+					if (!allyAbilities.includes('Plus') && !allyAbilities.includes('Minus')) continue;
+					boosted = true;
+					break;
+				}
+			}
+			if (boosted) { stats.spa = Math.floor(stats.spa * 1.5); }
+		}
+		// Items
+		if (item === 'assaultvest') { stats.spd = Math.floor(stats.spd * 1.5); }
+		if (item === 'choicescarf') { speedModifiers.push(1.5); }
+		if (item === 'choicespecs') { stats.spa = Math.floor(stats.spa * 1.5); }
+		if (item === 'eviolite' && this.battle.dex.species.get(serverPokemon.speciesForme).nfe) {
+			stats.def = Math.floor(stats.def * 1.5);
+			stats.spd = Math.floor(stats.spd * 1.5);
+		}
+		if (item === 'floatstone') { speedModifiers.push(1.2); }
+		if (item === 'ironball') {
+			const baseWeight = Math.max(this.battle.dex.species.get(species).weightkg, 0.1);
+			let typeModifier = 1;
+			if (this.pokemonHasType(pokemon, 'Bug')) { typeModifier = 4; }
+			else if (this.pokemonHasType(pokemon, 'Fighting') || this.pokemonHasType(pokemon, 'Dragon')) { typeModifier = 2; }
+			else if (this.pokemonHasType(pokemon, 'Flying')) { typeModifier = 0.5; }
+			const weightRatio = (baseWeight + 35) * typeModifier / baseWeight;
+			let speedMultiplier = 0.5;
+			if (weightRatio >= 2) { speedMultiplier = 1; }
+			else if (weightRatio >= 1.5) { speedMultiplier = 0.9; }
+			else if (weightRatio >= 1) { speedMultiplier = 0.8; }
+			else if (weightRatio >= 0.75) { speedMultiplier = 0.7; }
+			speedModifiers.push(speedMultiplier);
+		}
+		if (item === 'protector') {
+			stats.def = Math.floor(stats.def * 1.2);
+			const baseWeight = Math.max(this.battle.dex.species.get(species).weightkg, 0.1);
+			let typeModifier = 1;
+			if (this.pokemonHasType(pokemon, 'Bug')) { typeModifier = 4; }
+			else if (this.pokemonHasType(pokemon, 'Fighting') || this.pokemonHasType(pokemon, 'Dragon')) { typeModifier = 2; }
+			else if (this.pokemonHasType(pokemon, 'Flying')) { typeModifier = 0.5; }
+			const weightRatio = (baseWeight + 100) * typeModifier / baseWeight;
+			let speedMultiplier = 0.5;
+			if (weightRatio >= 2) { speedMultiplier = 1; }
+			else if (weightRatio >= 1.5) { speedMultiplier = 0.9; }
+			else if (weightRatio >= 1) { speedMultiplier = 0.8; }
+			else if (weightRatio >= 0.75) { speedMultiplier = 0.7; }
+			speedModifiers.push(speedMultiplier);
+		}
+		if (speedHalvingEVItems.includes(item)) { speedModifiers.push(0.5); }
+		// Signature Items
+		if (item === 'deepseascale' && species === 'Clamperl') { stats.spd *= 2; }
+		if (item === 'deepseatooth' && species === 'Clamperl') { stats.spa *= 2; }
+		if (item === 'lightball' && speciesName === 'Pikachu') { stats.atk *= 2; stats.spa *= 2; }
+		if (item === 'thickclub') { if (speciesName === 'Marowak' || speciesName === 'Cubone') { stats.atk *= 2; } }
+		if (speciesName === 'Ditto' && !(clientPokemon && 'transform' in clientPokemon.volatiles)) {
+			if (item === 'metalpowder') { stats.def *= 2;  }
+			if (item === 'quickpowder') { speedModifiers.push(2); }
+		}
+		if (item === 'choiceband') { stats.atk = Math.floor(stats.atk * 1.5); }
+		// Abilities
+		if (hasAbility('craftergod')) {
+			stats.atk = Math.floor(stats.atk * 1.2);
+			stats.spe = Math.floor(stats.spe * 1.2);
+		}
+		if (hasAbility('defeatist') && serverPokemon.hp <= serverPokemon.maxhp / 2) {
 			stats.atk = Math.floor(stats.atk * 0.5);
 			stats.spa = Math.floor(stats.spa * 0.5);
 		}
-		if (ability === 'lightmetal') { speedModifiers.push(1.2); }
+		if (hasAbility('esperwing')) { stats.spe *= 2; }
+		if (hasAbility('furcoat')) { stats.def *= 2; }
+		if (hasAbility('webarmor') && !clientPokemon?.webArmorBroken) { stats.def *= 2; }
+		if (hasAbility('heavymetal')) {
+			stats.def = Math.floor(stats.def * 1.1);
+			stats.spd = Math.floor(stats.spd * 1.1);
+		}
+		if (hasAbility('hugepower') || hasAbility('purepower')) { stats.atk *= 2; }
+		if (hasAbility('giantslayer') || hasAbility('gorillatactics') || hasAbility('hustle')) { stats.atk = Math.floor(stats.atk * 1.5); }
+		if (hasAbility('hustle')) { stats.spa = Math.floor(stats.spa * 1.5); }
+		if (hasAbility('imperialbastion')) { stats.def = Math.floor(stats.def * 1.5); }
+		if (hasAbility('starterdough')) {
+			if (clientPokemon?.starterDoughState === 2) { stats.def = Math.floor(stats.def * 2); }
+			else if (clientPokemon?.starterDoughState === 1) { stats.def = Math.floor(stats.def * 1.5); }
+		}
+		if (hasAbility('lightmetal')) { stats.spe = Math.floor(stats.spe * 1.2); }
+		if (hasAbility('tranquilspirit')) {
+			stats.atk = Math.floor(stats.atk * 0.7);
+			stats.spa = Math.floor(stats.spa * 0.7);
+		}
 		if (clientPokemon) {
 			if (clientPokemon.volatiles['slowstart']) {
 				stats.atk = Math.floor(stats.atk * 0.5);
 				speedModifiers.push(0.5);
 			}
-			if (ability === 'unburden' && clientPokemon.volatiles['itemremoved'] && !item) { speedModifiers.push(2); }
+			if (hasAbility('unburden') && clientPokemon.volatiles['itemremoved'] && !item) { speedModifiers.push(2); }
 			for (const statName of Dex.statNamesExceptHP) { if (clientPokemon.volatiles['protosynthesis' + statName] || clientPokemon.volatiles['quarkdrive' + statName]) { stats[statName] = Math.floor(stats[statName] * 1.3); } }
 		}
+		if (this.battle.abilityActive('Beads of Ruin')) { if (!hasAbility('beadsofruin')) { stats.spd = Math.floor(stats.spd * 0.75); } }
+		if (this.battle.abilityActive('Sword of Ruin')) { if (!hasAbility('swordofruin')) { stats.def = Math.floor(stats.def * 0.75); } }
+		if (this.battle.abilityActive('Tablets of Ruin')) { if (!hasAbility('tabletsofruin')) { stats.atk = Math.floor(stats.atk * 0.75); } }
+		if (this.battle.abilityActive('Vessel of Ruin')) { if (!hasAbility('vesselofruin')) { stats.spa = Math.floor(stats.spa * 0.75); } }
+		// While statused
 		if (pokemon.status) {
-			if (ability === 'marvelscale') { stats.def = Math.floor(stats.def * 1.5); }
-			if (ability === 'quickfeet') { speedModifiers.push(1.5); }
-		}
-		if (item === 'eviolite' && this.battle.dex.species.get(serverPokemon.speciesForme).nfe) {
-			stats.def = Math.floor(stats.def * 1.5);
-			stats.spd = Math.floor(stats.spd * 1.5);
-		}
-		if (ability === 'grasspelt' && this.battle.isTerrain('Grassy Terrain')) { stats.def = Math.floor(stats.def * 1.5); }
-		if (this.battle.isTerrain('Electric Terrain')) {
-			if (ability === 'surgesurfer') { speedModifiers.push(2); }
-			if (ability === 'hadronengine') { stats.spa = Math.floor(stats.spa * 1.3333); }
-		}
-		if (item === 'choicespecs' && !clientPokemon?.volatiles['dynamax']) { stats.spa = Math.floor(stats.spa * 1.5); }
-		if (item === 'deepseatooth' && species === 'Clamperl') { stats.spa *= 2; }
-		if (item === 'souldew' && this.battle.gen <= 6 && (species === 'Latios' || species === 'Latias')) {
-			stats.spa = Math.floor(stats.spa * 1.5);
-			stats.spd = Math.floor(stats.spd * 1.5);
-		}
-		if (clientPokemon && (ability === 'plus' || ability === 'minus')) {
-			let allyActive = clientPokemon.side.active;
-			if (allyActive.length > 1) {
-				let abilityName = (ability === 'plus' ? 'Plus' : 'Minus');
-				for (const ally of allyActive) {
-					if (!ally || ally === clientPokemon || ally.fainted) continue;
-					let allyAbility = this.getAllyAbility(ally);
-					if (allyAbility !== 'Plus' && allyAbility !== 'Minus') continue;
-					if (this.battle.gen <= 4 && allyAbility === abilityName) continue;
+			if (pokemon.status === 'brn') {
+				if (!hasAbility('guts')) { stats.atk = Math.floor(stats.atk * 0.5); }
+				if (hasAbility('flareboost')) {
 					stats.spa = Math.floor(stats.spa * 1.5);
-					break;
+					stats.spe = Math.floor(stats.spe * 1.5);
 				}
 			}
+			if (pokemon.status === 'fear') { stats.spa = Math.floor(stats.spa * 0.5); }
+			if (pokemon.status === 'frostbite') { stats.spa = Math.floor((stats.spa * 2) / 3); }
+			if (pokemon.status === 'par' && !hasAbility('quickfeet') && !this.pokemonHasType(pokemon, 'Psychic') ) { stats.spe = Math.floor(stats.spe * 0.5); }
+			else if (pokemon.status === 'par' && this.pokemonHasType(pokemon, 'Psychic') ){
+				stats.spa = Math.floor(stats.spa * 0.8);
+				stats.spd = Math.floor(stats.spd * 0.8);
+			}
+			if (pokemon.status === 'psn') { stats.spd = Math.floor((stats.spd * 2) / 3); }
+			if ((pokemon.status === 'psn' || pokemon.status === 'tox') && hasAbility('toxicboost')) {
+				stats.atk = Math.floor(stats.atk * 1.5);
+				stats.spe = Math.floor(stats.spe * 1.5);
+			}
+			if (hasAbility('guts')) { stats.atk = Math.floor(stats.atk * 1.5); }
+			if (hasAbility('marvelscale')) {
+				stats.def = Math.floor(stats.def * 1.5);
+				stats.spd = Math.floor(stats.spd * 1.5);
+			}
+			if (hasAbility('quickfeet')) { stats.spe = Math.floor(stats.spe * 1.5); }
 		}
-		if (item === 'assaultvest') { stats.spd = Math.floor(stats.spd * 1.5); }
-		if (item === 'deepseascale' && species === 'Clamperl') { stats.spd *= 2; }
-		if (item === 'choicescarf' && !clientPokemon?.volatiles['dynamax']) { speedModifiers.push(1.5); }
-		if (item === 'ironball' || speedHalvingEVItems.includes(item)) { speedModifiers.push(0.5); }
-		if (ability === 'furcoat') { stats.def *= 2; }
-		if (this.battle.abilityActive('Vessel of Ruin')) { if (ability !== 'vesselofruin') { stats.spa = Math.floor(stats.spa * 0.75); } }
-		if (this.battle.abilityActive('Sword of Ruin')) { if (ability !== 'swordofruin') { stats.def = Math.floor(stats.def * 0.75); } }
-		if (this.battle.abilityActive('Tablets of Ruin')) { if (ability !== 'tabletsofruin') { stats.atk = Math.floor(stats.atk * 0.75); } }
-		if (this.battle.abilityActive('Beads of Ruin')) {
-		if (ability !== 'beadsofruin') { stats.spd = Math.floor(stats.spd * 0.75); } }
+		// Other
 		const sideConditions = this.battle.mySide.sideConditions;
 		if (sideConditions['tailwind']) { speedModifiers.push(2); }
 		if (sideConditions['grasspledge']) { speedModifiers.push(0.25); }
+		if (
+			this.battle.hasPseudoWeather('Swamp') && (clientPokemon?.isGrounded(serverPokemon) ?? true) &&
+			!(['Bug', 'Grass', 'Ground', 'Water'] as Dex.TypeName[]).some(t => this.pokemonHasType(pokemon, t))
+		) { speedModifiers.push(0.25); }
 		let chainedSpeedModifier = 1;
 		for (const modifier of speedModifiers) { chainedSpeedModifier *= modifier; }
 		// Chained modifiers round down on 0.5
 		stats.spe *= chainedSpeedModifier;
 		stats.spe = stats.spe % 1 > 0.5 ? Math.ceil(stats.spe) : Math.floor(stats.spe);
-		if (pokemon.status === 'par' && ability !== 'quickfeet') {
-			if (this.battle.gen > 6) { stats.spe = Math.floor(stats.spe * 0.5); }
-			else { stats.spe = Math.floor(stats.spe * 0.25); }
-		}
+		
 		return stats;
 	}
 	renderStats(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null, short?: boolean) {
@@ -1533,12 +1484,10 @@ export class BattleTooltips {
 		if (!short) {
 			let hasModifiedStat = false;
 			for (const statName of Dex.statNamesExceptHP) {
-				if (this.battle.gen === 1 && statName === 'spd') continue;
-				let statLabel = this.battle.gen === 1 && statName === 'spa' ? 'spc' : statName;
 				buf += statName === 'atk' ? '<small>' : '<small> / ';
-				const fallbackShort: Record<string, string> = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', spc: 'Spc' };
-				const entry = (globalThis as any).BattleText?.[statLabel] || (globalThis as any).BattleText?.stats?.[statLabel];
-				const shortName = entry?.statShortName ?? fallbackShort[statLabel] ?? statLabel.toUpperCase();
+				const fallbackShort: Record<string, string> = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
+				const entry = (globalThis as any).BattleText?.[statName] || (globalThis as any).BattleText?.stats?.[statName];
+				const shortName = entry?.statShortName ?? fallbackShort[statName] ?? statName.toUpperCase();
 				buf += `${shortName}&nbsp;</small>`;
 				buf += `${stats[statName]}`;
 				if (modifiedStats[statName] !== stats[statName]) hasModifiedStat = true;
@@ -1549,12 +1498,10 @@ export class BattleTooltips {
 			buf += '<p>';
 		}
 		for (const statName of Dex.statNamesExceptHP) {
-			if (this.battle.gen === 1 && statName === 'spd') continue;
-			let statLabel = this.battle.gen === 1 && statName === 'spa' ? 'spc' : statName;
 			buf += statName === 'atk' ? '<small>' : '<small> / ';
-			const fallbackShort: Record<string, string> = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', spc: 'Spc' };
-			const entry = (globalThis as any).BattleText?.[statLabel] || (globalThis as any).BattleText?.stats?.[statLabel];
-			const shortName = entry?.statShortName ?? fallbackShort[statLabel] ?? statLabel.toUpperCase();
+			const fallbackShort: Record<string, string> = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
+			const entry = (globalThis as any).BattleText?.[statName] || (globalThis as any).BattleText?.stats?.[statName];
+			const shortName = entry?.statShortName ?? fallbackShort[statName] ?? statName.toUpperCase();
 			buf += `${shortName}&nbsp;</small>`;
 			if (modifiedStats[statName] === stats[statName]) { buf += `${modifiedStats[statName]}`; } 
 			else if (modifiedStats[statName] < stats[statName]) { buf += `<strong class="stat-lowered">${modifiedStats[statName]}</strong>`; } 
@@ -1578,9 +1525,6 @@ export class BattleTooltips {
 		const max = clientPokemon?.guardActionMax || 0;
 		if (!max) return ''; // this Pokemon has no Guard Action, or we don't currently know its state
 		const remaining = Math.max(0, max - cur);
-		// Used to float as a position:absolute badge over the name header - moved into normal flow,
-		// below the stats and just above the move list, so it reads as its own row like every other
-		// section here instead of an overlay competing with the header for space.
 		return `<p style="display:flex; align-items:center; gap:4px;">` +
 			`<small style="white-space:nowrap;">Guard Action cooldown</small>` +
 			`<span style="position:relative; display:inline-block; width:20px; height:20px;">` +
@@ -1589,319 +1533,44 @@ export class BattleTooltips {
 			`</span></p>`;
 	}
 	//region Size Info
-	// Live height/weight readout, top-right of the header - mirrored from the sim via
-	// `-heightweight`. Strikes through the original (battle-start) value and colors the new one
-	// when an effect (Dynamax Cannon, Bulk Up, Growth, Autotomize...) has changed it since.
 	private renderSizeInfo(pokemon: Pokemon | ServerPokemon, clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): string {
 		let curHeightm: number, curWeightkg: number;
 		let origHeightm: number | null = null;
 		let origWeightkg: number | null = null;
 		let sizeTier = 'M';
 		if (clientPokemon && clientPokemon.currentHeightm !== null && clientPokemon.currentWeightkg !== null) {
-			// Actually observed in this battle (mirrored via `-heightweight`) - always the true value,
-			// regardless of side, since it's no longer hidden info once revealed.
 			curHeightm = clientPokemon.currentHeightm;
 			curWeightkg = clientPokemon.currentWeightkg;
-			origHeightm = clientPokemon.originalHeightm;
-			origWeightkg = clientPokemon.originalWeightkg;
+			const curSpecies = this.battle.dex.species.get(clientPokemon.speciesForme);
+			origHeightm = curSpecies.heightm || null;
+			origWeightkg = curSpecies.weightkg || null;
 			sizeTier = clientPokemon.sizeTier || 'M';
-		} else if (serverPokemon?.heightmm && serverPokemon?.weighthg) {
-			// Own team, not yet sent out - it's your own set, so the true value isn't hidden info.
+		} else if (serverPokemon?.heightmm && serverPokemon?.weighthg) { // Own team, not yet sent out - it's your own set, so the true value isn't hidden info.
 			curHeightm = serverPokemon.heightmm / 1000;
 			curWeightkg = serverPokemon.weighthg / 10;
 			sizeTier = serverPokemon.size || 'M';
-		} else {
-			// Opponent, never revealed - just the species' own default (Size M) as a placeholder.
+		} else { // Opponent, never revealed - just the species' own default (Size M) as a placeholder.
 			const species = this.battle.dex.species.get(pokemon.speciesForme);
 			curHeightm = species.heightm || 0;
 			curWeightkg = species.weightkg || 0;
 		}
 		if (!curHeightm && !curWeightkg) return '';
+		// Held items that change weight (the sim only announces the base weight, so they're added here once the item is known).
+		const heldItem = toID(serverPokemon?.item || clientPokemon?.item || '');
+		const itemIgnored = !!clientPokemon?.volatiles['embargo'] || this.battle.hasPseudoWeather('Magic Room');
+		if (!itemIgnored && (heldItem === 'ironball' || heldItem === 'protector' || heldItem === 'floatstone')) {
+			if (origWeightkg === null) origWeightkg = curWeightkg;
+			curWeightkg = heldItem === 'ironball' ? curWeightkg + 35 : heldItem === 'protector' ? curWeightkg + 100 : Math.floor(curWeightkg * 10 / 2) / 10;
+		}
 		const fmt = (cur: number, orig: number | null, unit: string, decimals: number) => {
 			const curText = `${cur.toFixed(decimals)}${unit}`;
 			if (orig === null || orig === cur) return curText;
 			const color = cur > orig ? '#00BFFF' : '#DC3545';
 			return `<s style="opacity:0.6;">${orig.toFixed(decimals)}${unit}</s> <span style="color:${color};">${curText}</span>`;
 		};
-		return `<div style="position:absolute;top:2px;right:4px;text-align:right;font-size:9px;line-height:1.3;white-space:nowrap;font-weight:normal;">` +
-			`<div>${fmt(curHeightm, origHeightm, 'm', 2)}</div>` +
-			`<div>${fmt(curWeightkg, origWeightkg, 'kg', 1)}</div>` +
-			`<div>Size (${sizeTier})</div>` +
-			`</div>`;
+		return `<div style="position:absolute;top:2px;right:4px;text-align:right;font-size:9px;line-height:1.3;white-space:nowrap;font-weight:normal;">` + `<div>${fmt(curHeightm, origHeightm, 'm', 2)}</div>` + `<div>${fmt(curWeightkg, origWeightkg, 'kg', 1)}</div>` + `<div>Size (${sizeTier})</div>` + `</div>`;
 	}
-	//region Light Charge
-	// Necrozma/Necrozma-Dawn-Wings/Necrozma-Dusk-Mane shows a countdown of light hits until it Ultra Bursts. 
-	// Starts at 3, counts down.
-	private renderLightChargeBadge(clientPokemon: Pokemon | null): string {
-		if (!clientPokemon) return '';
-		const speciesId = toID(clientPokemon.speciesForme);
-		if (!['necrozma', 'necrozmadawnwings', 'necrozmaduskmane'].includes(speciesId)) return '';
-		const max = clientPokemon.maxLightCharge || 3;
-		const remaining = Math.max(0, max - (clientPokemon.lightCharge || 0));
-		return `<p><small>Light Charge:</small> ` + `<span class="tooltip-light-badge${remaining === 0 ? ' ready' : ''}">` +
-				`<i class="fa fa-sun-o"></i>` + `<span class="tooltip-light-badge-count">${remaining}</span>` + `</span></p>`;
-	}
-	//region Dragon Cheer
-	// Persistent, stacking (up to 3) crit-ratio buff from Dragon Cheer - tracked the same way as
-	// Light Charge above (a small numeric badge mirrored from the sim via its own protocol
-	// message), just counting stacks up instead of hits down. Pip styling is inline rather than
-	// relying on CSS classes, since .tooltip-light-badge (Light Charge's own classes, just above)
-	// turned out not to be defined anywhere in battle.css either - reusing that pattern here would
-	// have carried the same invisible-styling gap forward instead of fixing it.
-	private renderDragonCheerBadge(clientPokemon: Pokemon | null): string {
-		if (!clientPokemon || !clientPokemon.dragonCheer) return '';
-		const stacks = clientPokemon.dragonCheer;
-		const max = clientPokemon.maxDragonCheer || 3;
-		const pips = Array.from({ length: max }, (_, i) =>
-			`<i class="fa ${i < stacks ? 'fa-star' : 'fa-star-o'}" style="color:#7038F8;font-size:11px;"></i>`
-		).join('');
-		return `<p style="display:flex;align-items:center;gap:4px;">` +
-			`<small>Dragon Cheer:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` +
-			`<small style="opacity:0.75;">(${stacks}/${max})</small></p>`;
-	}
-	//region Dreamer
-	// One pip per species dreamed so far this cycle (up to 3, oldest first), mirrored from the
-	// sim via `-dreamerdream` (same pattern as Light Charge/Dragon Cheer/Stockpile above). Each
-	// pip is a circular crop of that species' dex icon - the icon itself is 40x30 (.picon), so
-	// it's centered inside a round 32x32 window with overflow:hidden rather than distorted into
-	// a circle. Faded like a fainted teambar icon (.battleteambar-sprite.fainted uses full
-	// grayscale), but noticeably less transparent than that treatment so the sprite stays readable.
-	private renderDreamerBadge(clientPokemon: Pokemon | null): string {
-		if (!clientPokemon?.dreamerSpecies.length) return '';
-		const count = clientPokemon.dreamerSpecies.length;
-		const pips = clientPokemon.dreamerSpecies.map(speciesId => {
-			const iconStyle = Dex.getPokemonIcon(speciesId);
-			return `<span style="position:relative;display:inline-block;width:32px;height:32px;border-radius:50%;overflow:hidden;background:#C060A0;">` +
-				`<span class="picon" style="${iconStyle};opacity:0.6;filter:grayscale(100%);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);"></span>` +
-				`</span>`;
-		}).join('');
-		const explanation = 'Every 3 dreams consumed, create a Shadow Clone of the most common species consumed, or a random species if tied.';
-		return `<p style="display:flex;align-items:center;gap:4px;">` +
-			`<small>Dreams collected (${count}/3):</small>` +
-			`<i class="fa fa-info-circle info-hover" data-tooltip-text="${explanation}" style="opacity:0.6;"></i>` +
-			`<span style="display:inline-flex;align-items:center;gap:3px;">${pips}</span></p>`;
-	}
-	//region Stockpile
-	// Stockpile's stack count, mirrored from the sim via `-stockpile` (like Light Charge/Dragon
-	// Cheer above) rather than read off the stockpileN volatile, since that volatile is cleared
-	// while benched but the stack count itself persists across switching.
-	private renderStockpileBadge(clientPokemon: Pokemon | null): string {
-		if (!clientPokemon) return '';
-		const max = clientPokemon.maxStockpile || 6;
-		const stacks = clientPokemon.stockpile || 0;
-		if (!stacks) return '';
-		const pips = Array.from({ length: max }, (_, i) =>
-			`<i class="fa ${i < stacks ? 'fa-circle' : 'fa-circle-o'}" style="color:#78C850;font-size:11px;"></i>`
-		).join('');
-		return `<p style="display:flex;align-items:center;gap:4px;">` +
-			`<small>Stockpile:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` +
-			`<small style="opacity:0.75;">(${stacks}/${max})</small></p>`;
-	}
-	private static readonly KNOWN_FLAG_ICONS = new Set([
-		'contact', 'binding', 'bind', 'bite', 'bomb', 'bullet', 'drain',
-		'explosive', 'fist', 'punch', 'powder', 'pulse', 'slicing', 'slice', 'sound', 'wind', 'airborne',
-		'aura', 'beam', 'breath', 'claw', 'crash', 'crush', 'dance', 'heal', 'kick', 'launch', 'light',
-		'lunar', 'magic', 'pierce', 'shadow', 'solar', 'spin', 'sweep', 'throw', 'weapon', 'wing',
-		'bypassprotect', 'nonreflectable', 'nonmirror', 'nonsnatchable', 'bypasssubstitute',
-	]);
-	private renderSmallTypeIcon(type: string): string { return `<span class="tooltip-matchup-icon type">${Dex.getTypeIcon(type)}</span>`; }
-	private renderSmallFlagIcon(flag: string): string | null {
-		if (!BattleTooltips.KNOWN_FLAG_ICONS.has(flag.toLowerCase())) return null;
-		return `<span class="tooltip-matchup-icon flag">${Dex.getFlagIcon(flag)}</span>`;
-	}
-	// A source is a confirmed ability or an active volatile that alters type/flag effectiveness -
-	// each carries its own display name so a bucket header can say which one(s) touched it.
-	private computeTypeFlagBuckets(types: readonly string[], sources: EffectivenessSource[] = []) {
-		const attackTypes: Dex.TypeName[] = this.battle.dex.types.names().map(n => n as Dex.TypeName);
-		const allFlags = new Set<string>();
-		for (const move of this.battle.dex.moves.all()) {
-			if (!move.flags) continue;
-			for (const flagId in move.flags) { if ((move.flags as AnyObject)[flagId]) allFlags.add(flagId); }
-		}
-		for (const src of sources) { for (const e of src.entries) { if (e.flag) allFlags.add(e.flag); } }
-		const sourceMult = (sourceEntries: AbilityEffectivenessEntry[], type?: string, flag?: string) => {
-			let m = 1;
-			for (const e of sourceEntries) {
-				if (type && e.type === type) m *= e.mult;
-				if (flag && e.flag === flag) m *= e.mult;
-			}
-			return m;
-		};
-		const damageTakenOf = (defType: string) => (this.battle.dex as any).types?.get?.(defType)?.damageTaken;
-		const typeBuckets = new Map<number, Dex.TypeName[]>();
-		const flagBuckets = new Map<number, string[]>();
-		const typeAlteredBy = new Map<Dex.TypeName, Set<string>>();
-		const flagAlteredBy = new Map<string, Set<string>>();
-		for (const atkType of attackTypes) {
-			let mult = 1;
-			for (const defType of types) {
-				const dt = damageTakenOf(defType);
-				if (!dt) continue;
-				// Showdown client typechart uses type IDs as keys
-				const key = toID(atkType);
-				const val = dt[key] ?? dt[atkType];
-				// damageTaken: 0 neutral, 1 weak, 2 resist, 3 immune
-				if (val === 1) mult *= 2;
-				else if (val === 2) mult *= 0.5;
-				else if (val === 3) { mult = 0; break; }
-			}
-			const altering = new Set<string>();
-			for (const src of sources) {
-				const m = sourceMult(src.entries, atkType, undefined);
-				if (m !== 1) { mult *= m; altering.add(src.name); }
-			}
-			if (mult === 1) continue;
-			if (!typeBuckets.has(mult)) typeBuckets.set(mult, []);
-			typeBuckets.get(mult)!.push(atkType);
-			if (altering.size) typeAlteredBy.set(atkType, altering);
-		}
-		allFlags.forEach(flag => {
-			let mult = 1;
-			for (const defType of types) {
-				const dt = damageTakenOf(defType);
-				if (!dt) continue;
-				const val = dt[flag];
-				if (val === 1) mult *= 1.5;
-				else if (val === 2) mult *= 0.75;
-				else if (val === 3) { mult = 0; break; }
-			}
-			const altering = new Set<string>();
-			for (const src of sources) {
-				const m = sourceMult(src.entries, undefined, flag);
-				if (m !== 1) { mult *= m; altering.add(src.name); }
-			}
-			if (mult === 1) return; // only list flags that actually deviate from neutral
-			if (!flagBuckets.has(mult)) flagBuckets.set(mult, []);
-			flagBuckets.get(mult)!.push(flag);
-			if (altering.size) flagAlteredBy.set(flag, altering);
-		});
-		return { typeBuckets, flagBuckets, typeAlteredBy, flagAlteredBy };
-	}
-	private renderBucketLines(
-		typeBuckets: Map<number, Dex.TypeName[]>, flagBuckets: Map<number, string[]>,
-		typeAlteredBy?: Map<Dex.TypeName, Set<string>>, flagAlteredBy?: Map<string, Set<string>>, compact?: boolean
-	): string {
-		const renderIcons = (types: Dex.TypeName[] = [], flags: string[] = []) =>
-			`<span class="tooltip-matchup-icons">${[
-				...types.map(t => this.renderSmallTypeIcon(t)),
-				...flags.map(f => this.renderSmallFlagIcon(f) || `<small style="opacity:0.75;">${BattleLog.escapeHTML(f)}</small>`),
-			].join('')}</span>`;
-		const fmtMult = (m: number) => (
-			m === 0.25 ? '¼×' : m === 0.5 ? '½×' : m === 0.75 ? '¾×' : m === 1.5 ? '1.5×' : m === 2 ? '2×' : m === 4 ? '4×' : `${m}×`
-		);
-		const seenMults = new Set<number>();
-		const allMultsArr: number[] = [];
-		typeBuckets.forEach((_list, m) => { if (!seenMults.has(m)) { seenMults.add(m); allMultsArr.push(m); } });
-		flagBuckets.forEach((_list, m) => { if (!seenMults.has(m)) { seenMults.add(m); allMultsArr.push(m); } });
-		const weakMults = allMultsArr.filter(m => m > 1).sort((a, b) => b - a);
-		const resistMults = allMultsArr.filter(m => m > 0 && m < 1).sort((a, b) => b - a);
-		const isImmune = seenMults.has(0);
-		const lineFor = (mults: number[]) => mults.map(m => `<small>${fmtMult(m)}</small> ${renderIcons(typeBuckets.get(m), flagBuckets.get(m))}`);
-		const weakParts = lineFor(weakMults);
-		const resistParts = lineFor(resistMults);
-		const immuneLine = isImmune ? renderIcons(typeBuckets.get(0), flagBuckets.get(0)) : '';
-		if (compact) {
-			const parts = [...weakParts, ...resistParts];
-			if (isImmune) parts.push(`<small>0×</small> ${immuneLine}`);
-			if (!parts.length) return '';
-			return `<p>${parts.join('&nbsp; ')}</p>`;
-		}
-		if (!weakParts.length && !resistParts.length && !isImmune) return '';
-		// A section's header names whichever confirmed ability/active volatile actually changed its
-		// contents (added, removed, or moved a type/flag between tiers) - collected from every
-		// type/flag landing in that section, per computeTypeFlagBuckets's typeAlteredBy/flagAlteredBy.
-		const sourcesFor = (mults: number[]) => {
-			const names = new Set<string>();
-			for (const m of mults) {
-				for (const t of typeBuckets.get(m) || []) { typeAlteredBy?.get(t)?.forEach(n => names.add(n)); }
-				for (const f of flagBuckets.get(m) || []) { flagAlteredBy?.get(f)?.forEach(n => names.add(n)); }
-			}
-			return Array.from(names);
-		};
-		const sectionHeader = (label: string, mults: number[]) => {
-			const srcs = sourcesFor(mults);
-			const suffix = srcs.length ? ` - (Including ${srcs.map(s => BattleLog.escapeHTML(s)).join(', ')})` : '';
-			return `<p class="tooltip-matchup-header"><strong style="font-size:9pt;">${label}${suffix}</strong></p>`;
-		};
-		const rowsFor = (mults: number[]) => mults.map(m =>
-			`<p class="tooltip-matchup-row" style="display:flex;align-items:center;gap:4px;"><small style="min-width:24px;">${fmtMult(m)}</small>${renderIcons(typeBuckets.get(m), flagBuckets.get(m))}</p>`
-		).join('');
-		const noneRow = `<p class="tooltip-matchup-row"><small>(none)</small></p>`;
-		return (
-			sectionHeader('Weaknesses', weakMults) + (weakMults.length ? rowsFor(weakMults) : noneRow) +
-			sectionHeader('Resistances', resistMults) + (resistMults.length ? rowsFor(resistMults) : noneRow) +
-			sectionHeader('Immunities', [0]) + (isImmune ? `<p class="tooltip-matchup-row">${immuneLine}</p>` : noneRow)
-		);
-	}
-	// Confirmed abilities (never a merely-possible one from a species' ability list) plus every
-	// currently active volatile that has a matching entry - the full set of non-typechart sources
-	// this Pokemon's Weaknesses/Resistances/Immunities panel should account for right now.
-	private getEffectivenessSources(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): EffectivenessSource[] {
-		const sources: EffectivenessSource[] = [];
-		for (const abilityName of this.getConfirmedAbilityNames(clientPokemon, serverPokemon)) {
-			// Moss Armor/Mud Armor's resistance only lasts until the armor breaks (see
-			// mossArmorBroken/mudArmorBroken on Pokemon) - once it has, this source no longer applies.
-			if (abilityName === 'Moss Armor' && clientPokemon?.mossArmorBroken) continue;
-			if (abilityName === 'Mud Armor' && clientPokemon?.mudArmorBroken) continue;
-			const entries = ABILITY_EFFECTIVENESS[abilityName];
-			if (entries?.length) sources.push({ name: abilityName, entries });
-		}
-		if (clientPokemon) {
-			for (const id in clientPokemon.volatiles) {
-				const v = VOLATILE_EFFECTIVENESS[id];
-				if (v) sources.push(v);
-			}
-			// Single-turn effects (Protect-family, Disperse) are tracked in turnstatuses, not
-			// volatiles, from the moment their -singleturn message lands - see addTurnstatus.
-			for (const id in clientPokemon.turnstatuses) {
-				const v = VOLATILE_EFFECTIVENESS[id];
-				if (v) sources.push(v);
-			}
-		}
-		return sources;
-	}
-	private renderTypeMatchups(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null, compact?: boolean) {
-		// Defensive typing (Tera-aware).
-		const pokemon = clientPokemon || serverPokemon;
-		if (!pokemon) return '';
-		const types = serverPokemon?.terastallized ? [serverPokemon.teraType] : this.getPokemonTypes(pokemon);
-		const sources = this.getEffectivenessSources(clientPokemon, serverPokemon);
-		const { typeBuckets, flagBuckets, typeAlteredBy, flagAlteredBy } = this.computeTypeFlagBuckets(types, sources);
-		return this.renderBucketLines(typeBuckets, flagBuckets, typeAlteredBy, flagAlteredBy, compact);
-	}
-	private getConfirmedAbilityNames(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): string[] {
-		const names: string[] = [];
-		const a1 = clientPokemon?.ability || clientPokemon?.baseAbility || serverPokemon?.ability || serverPokemon?.baseAbility || '';
-		if (a1) names.push(a1);
-		const cp: any = clientPokemon;
-		const sp: any = serverPokemon;
-		const a2 = cp?.ability2 || cp?.baseAbility2 || sp?.ability2 || sp?.baseAbility2 || '';
-		if (a2 && a2 !== a1) names.push(a2);
-		return names;
-	}
-	//region PP
-	getPPUseText(moveTrackRow: [string, number], showKnown?: boolean) {
-		let [moveName, ppUsed] = moveTrackRow;
-		let move;
-		let maxpp;
-		if (moveName.startsWith('*')) {
-			// Transformed move
-			move = this.battle.dex.moves.get(moveName.substr(1));
-			maxpp = 5;
-		} else { move = this.battle.dex.moves.get(moveName); }
-		const bullet = moveName.startsWith('*')? '<span style="color:#888">&#8226;</span>' : '&#8226;';
-		if (ppUsed === Infinity) { return `${bullet} ${move.name} <small>(0/${move.pp})</small>`; }
-		if (ppUsed || moveName.startsWith('*')) { return `${bullet} ${move.name} <small>(${move.pp - ppUsed}/${move.pp})</small>`; }
-		return `${bullet} ${move.name} ${showKnown ? ' <small>(revealed)</small>' : ''}`;
-	}
-	ppUsed(move: Dex.Move, pokemon: Pokemon) {
-		for (let [moveName, ppUsed] of pokemon.moveTrack) {
-			if (moveName.startsWith('*')) moveName = moveName.substr(1);
-			if (move.name === moveName) return ppUsed;
-		}
-		return 0;
-	}
-	//region Get Speed Ranges
+	//region Speed Ranges
 	// Calculates possible Speed stat range of an opponent
 	getSpeedRange(pokemon: Pokemon): [number, number] {
 		const tr = Math.trunc || Math.floor;
@@ -1937,36 +1606,142 @@ export class BattleTooltips {
 		let tier = this.battle.tier;
 		let gen = this.battle.gen;
 		let isCGT = tier.includes('Computer-Generated Teams');
-		let isRandomBattle = tier.includes('Random Battle') ||
-			(tier.includes('Random') && tier.includes('Battle') && gen >= 6) || isCGT;
-		let minNature = (isRandomBattle || gen < 3) ? 1 : 0.9;
-		let maxNature = (isRandomBattle || gen < 3) ? 1 : 1.1;
-		let maxIv = (gen < 3) ? 30 : 31;
+		let isRandomBattle = tier.includes('Random Battle') || (tier.includes('Random') && tier.includes('Battle') && gen >= 6) || isCGT;
+		let minNature = 0.9;
+		let maxNature = 1.1;
+		let maxIv = 31;
 		let min;
 		let max;
-		if (tier.includes("Let's Go")) {
-			min = tr(tr(tr(2 * baseSpe * level / 100 + 5) * minNature) * tr((70 / 255 / 10 + 1) * 100) / 100);
-			max = tr(tr(tr((2 * baseSpe + maxIv) * level / 100 + 5) * maxNature) * tr((70 / 255 / 10 + 1) * 100) / 100);
-			if (tier.includes('No Restrictions')) max += 200;
-			else if (tier.includes('Random')) max += 20;
-		} else {
-			let maxIvEvOffset = maxIv + ((isRandomBattle && gen >= 3) ? 21 : 63);
-			max = tr(tr((2 * baseSpe + maxIvEvOffset) * level / 100 + 5) * maxNature);
-			min = isCGT ? max : tr(tr(2 * baseSpe * level / 100 + 5) * minNature);
-		}
+		let maxIvEvOffset = maxIv + ((isRandomBattle && gen >= 3) ? 21 : 63);
+		max = tr(tr((2 * baseSpe + maxIvEvOffset) * level / 100 + 5) * maxNature);
+		min = isCGT ? max : tr(tr(2 * baseSpe * level / 100 + 5) * minNature);
 		return [min, max];
 	}
-	//region Get Move Type
-	//Gets the proper current type for moves with a variable type.
-	getMoveType(move: Dex.Move, value: ModifiableValue, forMaxMove?: boolean | Dex.Move): 
-	[Dex.TypeName, 'Physical' | 'Special' | 'Status'] {
+	//region Move Tooltip
+	showMoveTooltip(move: Dex.Move, isZOrMax: string, pokemon: Pokemon, serverPokemon: ServerPokemon, gmaxMove?: Dex.Move, cooldownText?: string, previewTeraType?: string) {
+		let text = '';
+		let zEffect = '';
+		let foeActive = pokemon.side.foe.active;
+		if (this.battle.gameType === 'freeforall') { foeActive = [...foeActive, ...pokemon.side.active].filter(active => active !== pokemon); }
+		// TODO: move this somewhere it makes more sense
+		if (pokemon.ability === '(suppressed)') serverPokemon.ability = '(suppressed)';
+		let item = this.battle.dex.items.get(serverPokemon.item);
+		let value = new ModifiableValue(this.battle, pokemon, serverPokemon);
+		let [moveType, category, moveType2] = this.getMoveType(move, value, gmaxMove || isZOrMax === 'maxmove');
+		let previewFlags: AnyObject | null = null;
+		if (previewTeraType && move.id === 'terablast') {
+			const previewType = this.battle.dex.types.get(previewTeraType);
+			if (previewType.exists) moveType = previewType.name as Dex.TypeName;
+			const teraBlastTypeFlags: { [k: string]: string[] } = {Dark: ['aura'], Dragon: ['breath'], Fairy: ['explosive'], Fighting: ['punch'], Fire: ['breath'], Flying: ['wind'], Grass: ['beam', 'light'], Ground: ['explosive'], Normal: ['beam', 'light'], };
+			const extraFlags = teraBlastTypeFlags[previewTeraType];
+			if (extraFlags) {
+				previewFlags = { ...move.flags };
+				for (const flag of extraFlags) previewFlags[flag] = 1;
+			}
+		}
+		let categoryDiff = move.category !== category;
+		if (categoryDiff || previewFlags) { move = new Move(move.id, move.name, { ...move, category, ...(previewFlags ? { flags: previewFlags } : {}), }); }
+		const headerFlagIcons = Object.keys(move.flags || {}).filter(f => (move.flags as AnyObject)[f]).map(f => this.renderSmallFlagIcon(f)).filter((html): html is string => html !== null);
+		let flagGridHtml = '';
+		if (headerFlagIcons.length) {
+			const rows: string[] = [];
+			for (let i = 0; i < headerFlagIcons.length; i += 2) { rows.push(`<span class="movetooltip-flagrow">${headerFlagIcons.slice(i, i + 2).join('')}</span>`); }
+			flagGridHtml = `<span class="movetooltip-flaggrid">${rows.join('')}</span>`;
+		}
+		text += `<h2 style="position:relative;">${move.name}<br />`;
+		text += Dex.getTypeIcon(moveType, false, moveType2);
+		text += ` ${Dex.getCategoryIcon(category)}`;
+		text += this.renderCritRatio(move);
+		text += flagGridHtml;
+		text += `</h2>`;
+		// Check if there are more than one active Pokémon to check for multiple possible BPs.
+		let showingMultipleBasePowers = false;
+		if (category !== 'Status' && foeActive.length > 1) {
+			let prevBasePower: string | null = null;
+			let basePower = '';
+			let difference = false;
+			let basePowers = [];
+			for (const active of foeActive) {
+				if (!active) continue;
+				value = this.getMoveBasePower(move, moveType, value, active);
+				basePower = `${value}`;
+				if (prevBasePower === null) prevBasePower = basePower;
+				if (prevBasePower !== basePower) difference = true;
+				basePowers.push(`Base power vs ${active.name}: ${basePower}`);
+			}
+			if (difference) {
+				text += '<p>' + basePowers.join('<br />') + '</p>';
+				showingMultipleBasePowers = true;
+			}
+		}
+		if (!showingMultipleBasePowers && category !== 'Status') {
+			let activeTarget = foeActive[0] || foeActive[1] || foeActive[2];
+			value = this.getMoveBasePower(move, moveType, value, activeTarget);
+			text += `<p>Base power: ${value}</p>`;
+		}
+		let accuracy = this.getMoveAccuracy(move, value);
+		if (move.id === 'naturepower') {
+			let calls;
+			if (this.battle.isTerrain('Electric Terrain')) { calls = 'Thunderbolt'; }
+			else if (this.battle.isTerrain('Grassy Terrain')) { calls = 'Energy Ball'; }
+			else if (this.battle.isTerrain('Misty Terrain')) { calls = 'Moonblast'; }
+			else if (this.battle.isTerrain('Psychic Terrain')) { calls = 'Psychic'; }
+			else if (this.battle.isTerrain('Psychic Terrain')) { calls = 'Sludge Bomb'; }
+			else { calls = 'Tri Attack'; }
+			let calledMove = this.battle.dex.moves.get(calls);
+			text += `Calls ${Dex.getTypeIcon(this.getMoveType(calledMove, value)[0])} ${calledMove.name}`;
+		}
+		text += `<p>Accuracy: ${accuracy}</p>`;
+		if (move.id === 'belch') text += this.renderBelchMoveInfo(pokemon, serverPokemon);
+		if (cooldownText) text += `<p>${cooldownText}</p>`;
+		if (zEffect) text += `<p>Z-Effect: ${zEffect}</p>`;
+		if (this.battle.hardcoreMode) { text += `<p class="tooltip-section">${move.shortDesc}</p>`; } 
+		else {
+			text += '<p class="tooltip-section">';
+			if (move.priority > 1) { text += `Nearly always moves first <em>(priority +${move.priority})</em>.</p><p>`; } 
+			else if (move.priority <= -1) { text += `Nearly always moves last <em>(priority &minus;${-move.priority})</em>.</p><p>`; } 
+			else if (move.priority === 1) { text += `Usually moves first <em>(priority +${move.priority})</em>.</p><p>`; } 
+			else { if (move.id === 'grassyglide' && this.battle.isTerrain('Grassy Terrain')) {text += 'Usually moves first <em>(priority +1)</em>.</p><p>';} }
+			text += '' + (move.desc || move.shortDesc || '') + '</p>';
+			if (this.battle.gameType === 'doubles' || this.battle.gameType === 'multi') {
+				if (move.target === 'allAdjacent') { text += '<p>&#x25ce; Hits both foes and ally.</p>'; } 
+				else if (move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits both foes.</p>'; }
+			} else if (this.battle.gameType === 'triples') {
+				if (move.target === 'allAdjacent') { text += '<p>&#x25ce; Hits adjacent foes and allies.</p>'; } 
+				else if (move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits adjacent foes.</p>'; } 
+				else if (move.target === 'any') { text += '<p>&#x25ce; Can target distant Pok&eacute;mon in Triples.</p>'; }
+			} else if (this.battle.gameType === 'freeforall') {
+				if (move.target === 'allAdjacent' || move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits all foes.</p>'; } 
+				else if (move.target === 'adjacentAlly') { text += '<p>&#x25ce; Can target any foe in Free-For-All.</p>'; }
+			}
+			if (move.flags.defrost) { text += `<p class="movetag">The user thaws out if it is frozen.</p>`; }
+			if (!move.flags.protect && !['self', 'allySide'].includes(move.target)) { text += `<p class="movetag">Not blocked by Protect <small>(and Detect, King's Shield, Spiky Shield)</small></p>`; }
+			if (move.flags.bypasssub) { text += `<p class="movetag">Bypasses Substitute <small>(but does not break it)</small></p>`; }
+			if (!move.flags.reflectable && !['self', 'allySide'].includes(move.target) && move.category === 'Status') { text += `<p class="movetag">${this.renderSmallFlagIcon('nonreflectable')} <small>(can't be bounced by Magic Coat/Bounce)</small></p>`; }
+			if (move.flags.contact) { text += `<p class="movetag">${this.renderSmallFlagIcon('contact')} <small>(triggers Iron Barbs, Spiky Shield, etc)</small></p>`; }
+			if (move.flags.sound) { text += `<p class="movetag">${this.renderSmallFlagIcon('sound')} <small>(doesn't affect Soundproof pokemon)</small></p>`; }
+			if (move.flags.powder) { text += `<p class="movetag">${this.renderSmallFlagIcon('powder')} <small>(doesn't affect Grass, Overcoat, Safety Goggles)</small></p>`; }
+			if (move.flags.punch && value.tryAbility('Iron Fist')) { text += `<p class="movetag">${this.renderSmallFlagIcon('punch')} <small>(boosted by Iron Fist)</small></p>`; }
+			if (move.flags.pulse && value.tryAbility('Mega Launcher')) { text += `<p class="movetag">${this.renderSmallFlagIcon('pulse')} <small>(boosted by Mega Launcher)</small></p>`; }
+			if (move.flags.bite && value.tryAbility('Strong Jaw')) { text += `<p class="movetag">${this.renderSmallFlagIcon('bite')} <small>(boosted by Strong Jaw)</small></p>`; }
+			if ((move.recoil || move.hasCrashDamage) && value.tryAbility('Reckless')) { text += `<p class="movetag">&#x2713; Recoil <small>(boosted by Reckless)</small></p>`; }
+			if (move.flags.bullet) { text += `<p class="movetag">${this.renderSmallFlagIcon('bullet')} <small>(doesn't affect Bulletproof pokemon)</small></p>`; }
+			if (move.flags.slicing) { text += `<p class="movetag">${this.renderSmallFlagIcon('slicing')} <small>(boosted by Sharpness)</small></p>`; }
+			if (move.flags.wind) { text += `<p class="movetag">${this.renderSmallFlagIcon('wind')} <small>(activates Wind Power and Wind Rider)</small></p>`; }
+		}
+		return text;
+	}
+	//region Move Type 
+	getMoveType(move: Dex.Move, value: ModifiableValue, forMaxMove?: boolean | Dex.Move):
+	[Dex.TypeName, 'Physical' | 'Special' | 'Status', Dex.TypeName | null] {
 		const pokemon = value.pokemon;
 		const serverPokemon = value.serverPokemon;
 		let moveType = move.type;
+		let moveType2: Dex.TypeName | null = move.type2 || null;
 		let category = move.category;
-		if (category === 'Status' && forMaxMove) return ['Normal', 'Status']; // Max Guard
+		if (category === 'Status' && forMaxMove) return ['Normal', 'Status', null]; // Max Guard
 		// can happen in obscure situations
-		if (!pokemon) return [moveType, category];
+		if (!pokemon) return [moveType, category, moveType2];
 		let pokemonTypes = pokemon.getTypeList(serverPokemon);
 		value.reset();
 		if (move.id === 'revelationdance') { moveType = pokemonTypes[0]; }
@@ -1976,34 +1751,27 @@ export class BattleTooltips {
 		if (move.id === 'judgment' && item.onPlate) { if (value.itemModify(0)) moveType = item.onPlate; }
 		if (move.id === 'technoblast' && item.onDrive) { if (value.itemModify(0)) moveType = item.onDrive; }
 		if (move.id === 'naturalgift' && item.naturalGift) { if (value.itemModify(0)) moveType = item.naturalGift.type; }
-		// Weather and pseudo-weather type changes.
 		if (move.id === 'weatherball' && value.weatherModify(0)) {
 			switch (this.battle.weather) {
-			case 'sunnyday':
-			case 'desolateland':
-				if (item.id === 'utilityumbrella') break;
+			case 'sunnyday': case 'desolateland': if (item.id === 'utilityumbrella') break;
 				moveType = 'Fire';
 				break;
-			case 'raindance':
-			case 'primordialsea':
-				if (item.id === 'utilityumbrella') break;
+			case 'raindance': case 'primordialsea': if (item.id === 'utilityumbrella') break;
 				moveType = 'Water';
 				break;
 			case 'sandstorm':
 				moveType = 'Rock';
 				break;
-			case 'hail':
-			case 'snowscape':
+			case 'hail': case 'snowscape':
 				moveType = 'Ice';
 				break;
-			case 'turbulentwinds':
-			case 'deltastream':
+			case 'turbulentwinds': case 'deltastream':
 				moveType = 'Flying';
 			case 'eclipse':
 				moveType = 'Dark';
 			}
 		}
-		if (move.id === 'terrainpulse' && pokemon.isGrounded(serverPokemon)) {
+		if (move.id === 'terrainpulse' && pokemon.isGrounded(serverPokemon, true)) {
 			if (this.battle.isTerrain('Electric Terrain')) { moveType = 'Electric'; }
 			else if (this.battle.isTerrain('Grassy Terrain')) { moveType = 'Grass'; }
 			else if (this.battle.isTerrain('Misty Terrain')) { moveType = 'Fairy'; }
@@ -2012,9 +1780,8 @@ export class BattleTooltips {
 		}
 		if (move.id === 'terablast' && pokemon.terastallized) { moveType = pokemon.terastallized as Dex.TypeName; }
 		if (move.id === 'terastarstorm' && pokemon.getSpeciesForme() === 'Terapagos-Stellar') { moveType = 'Stellar'; }
-		// Aura Wheel as Morpeko-Hangry changes the type to Dark
+		// Moves that change type based on the forme of the user
 		if (move.id === 'aurawheel' && pokemon.getSpeciesForme() === 'Morpeko-Hangry') { moveType = 'Dark'; category = 'Physical'; }
-		// Raging Bull's type depends on the Tauros forme
 		if (move.id === 'ragingbull') {
 			switch (pokemon.getSpeciesForme()) {
 			case 'Tauros-Paldea-Combat':
@@ -2028,7 +1795,6 @@ export class BattleTooltips {
 				break;
 			}
 		}
-		// Ivy Cudgel's type depends on the Ogerpon forme
 		if (move.id === 'ivycudgel') {
 			switch (pokemon.getSpeciesForme()) {
 			case 'Ogerpon-Wellspring': case 'Ogerpon-Wellspring-Tera':
@@ -2056,35 +1822,48 @@ export class BattleTooltips {
 					if (value.abilityModify(0, 'Galvanize')) moveType = 'Electric';
 					if (value.abilityModify(0, 'Pixilate')) moveType = 'Fairy';
 					if (value.abilityModify(0, 'Refrigerate')) moveType = 'Ice';
+					if (value.abilityModify(0, 'Super Steely Spirit')) moveType = 'Steel';
 				}
 				if (value.abilityModify(0, 'Normalize')) moveType = 'Normal';
 			}
 			if (move.flags['sound']) {
 				if (value.abilityModify(0, 'Blazing Bell')) { moveType = 'Fire'; }
 				if (value.abilityModify(0, 'Enchanting Voice')) { moveType = 'Fairy'; }
+				if (value.abilityModify(0, 'Galeforce')) { moveType = 'Rock'; }
 				if (value.abilityModify(0, 'Hoarfrost Rimes')) { moveType = 'Ice'; }
 				if (value.abilityModify(0, 'Liquid Voice')) { moveType = 'Water'; }
 				if (value.abilityModify(0, 'Soothing Voice')) { moveType = 'Poison'; }
 			} 
+			for (const ally of pokemon.side.active) {
+				if (!ally || ally.fainted) continue;
+				if (this.getAllyAbilities(ally).includes('Super Steely Spirit') && moveType === 'Normal') moveType = 'Steel';
+			}
 		}
-		if (move.id === 'photongeyser' || move.id === 'lightthatburnsthesky' ||
-			(move.id === 'terablast' && pokemon.terastallized) ||
-			(move.id === 'terastarstorm' && pokemon.getSpeciesForme() === 'Terapagos-Stellar')) {
+		// Moves that change category based on the user's stats.
+		if (move.id === 'photongeyser' || move.id === 'lightthatburnsthesky' || (move.id === 'terablast' && pokemon.terastallized) || (move.id === 'terastarstorm' && pokemon.getSpeciesForme() === 'Terapagos-Stellar')) {
 			const stats = this.calculateModifiedStats(pokemon, serverPokemon, true);
 			if (stats.atk > stats.spa) category = 'Physical';
 		}
-		return [moveType, category];
+		// Surge Surfer grants Surf a 2nd type matching whichever terrain is up (see the ability's onModifyMove).
+		if (move.id === 'surf' && value.tryAbility('Surge Surfer')) {
+			if (this.battle.isTerrain('Electric Terrain')) { moveType2 = 'Electric'; }
+			else if (this.battle.isTerrain('Grassy Terrain')) { moveType2 = 'Grass'; }
+			else if (this.battle.isTerrain('Misty Terrain')) { moveType2 = 'Fairy'; }
+			else if (this.battle.isTerrain('Psychic Terrain')) { moveType2 = 'Psychic'; }
+			else if (this.battle.isTerrain('Toxic Terrain')) { moveType2 = 'Poison'; }
+		}
+		return [moveType, category, moveType2];
 	}
-	//region Accuracy
+	//region Move Accuracy
 	getMoveAccuracy(move: Dex.Move, value: ModifiableValue, target?: Pokemon) {
 		value.reset(move.accuracy === true ? 0 : move.accuracy, true);
 		let pokemon = value.pokemon;
 		// Sure-hit accuracy
-		if (move.id === 'toxic' && this.battle.gen >= 6 && this.pokemonHasType(pokemon, 'Poison')) {
+		if (move.id === 'toxic' && this.pokemonHasType(pokemon, 'Poison')) {
 			value.set(0, "Poison type");
 			return value;
 		}
-		if (move.id === 'blizzard' && this.battle.gen >= 4) {
+		if (move.id === 'blizzard') {
 			value.weatherModify(0, 'Hail');
 			value.weatherModify(0, 'Snowscape');
 		}
@@ -2096,17 +1875,14 @@ export class BattleTooltips {
 		if (!value.value) return value;
 		// OHKO moves don't use standard accuracy / evasion modifiers
 		if (move.ohko) {
-			if (this.battle.gen === 1) {
-				value.set(value.value, `fails if target's Speed is higher`);
-				return value;
-			}
 			if (move.id === 'sheercold' && this.battle.gen >= 7 && !this.pokemonHasType(pokemon, 'Ice')) { value.set(20, 'not Ice-type'); }
 			if (target) {
 				if (pokemon.level < target.level) {
 					value.reset(0);
 					value.set(0, "FAILS: target's level is higher");
 				} else if (pokemon.level > target.level) { value.set(value.value + pokemon.level - target.level, "+1% per level above target"); }
-			} else {
+			} 
+			else {
 				if (pokemon.level < 100) value.set(value.value, "fails if target's level is higher");
 				if (pokemon.level > 1) value.set(value.value, "+1% per level above target");
 			}
@@ -2120,15 +1896,14 @@ export class BattleTooltips {
 		}
 		for (const active of pokemon.side.active) {
 			if (!active || active.fainted) continue;
-			const ability = this.getAllyAbility(active);
-			if (ability === 'Victory Star') {
+			if (this.getAllyAbilities(active).includes('Victory Star')) {
 				accuracyModifiers.push(4506);
 				value.modify(1.1, "Victory Star");
 			}
 		}
 		for (const active of [...pokemon.side.active, ...pokemon.side.foe.active]) {
 			if (!active || active.fainted) continue;
-			if (active.ability === 'Illuminate') {
+			if (active.ability === 'Illuminate' || active.ability2 === 'Illuminate') {
 				accuracyModifiers.push(4506);
 				value.modify(1.1, "Illuminate");
 			}
@@ -2167,42 +1942,35 @@ export class BattleTooltips {
 			if (pokemon.boosts.accuracy > 0) { value.set(Math.floor(value.value * (pokemon.boosts.accuracy + 3) / 3)); } 
 			else { value.set(Math.floor(value.value * 3 / (3 - pokemon.boosts.accuracy))); }
 		}
-		// 1/256 glitch
-		if (this.battle.gen === 1 && !toID(this.battle.tier).includes('stadium')) { value.set((Math.floor(value.value * 255 / 100) / 256) * 100); }
 		return value;
 	}
 	//region Move BasePower
-	// Gets the proper current base power for moves which have a variable base power.
-	// Takes into account the target for some moves.
+	// Gets the proper current base power for moves which have a variable base power. Takes into account the target for some moves.
 	// If it is unsure of the actual base power, it gives an estimate.
 	getMoveBasePower(move: Dex.Move, moveType: Dex.TypeName, value: ModifiableValue, target: Pokemon | null = null) {
 		const pokemon = value.pokemon;
 		const serverPokemon = value.serverPokemon;
 		// apply modifiers for moves that depend on the actual stats
 		const modifiedStats = this.calculateModifiedStats(pokemon, serverPokemon);
+		const getHeightm = (p: Pokemon) => p.currentHeightm || this.battle.dex.species.get(p.speciesForme).heightm || 0.1;
 		value.reset(move.basePower);
-		if (move.id === 'acrobatics') { if (!serverPokemon.item) { value.modify(2, "Acrobatics + no item"); } }
-		let variableBPCap = ['crushgrip', 'wringout'].includes(move.id) ? 120 : move.id === 'hardpress' ? 100 : undefined;
-		if (variableBPCap && target) {
-			value.set(
-				Math.floor(Math.floor((variableBPCap * (100 * Math.floor(target.hp * 4096 / target.maxhp)) + 2048 - 1) / 4096) / 100) || 1,
-				'approximate'
-			);
+		if (move.id === 'belch') {
+			const belchItem = this.getBelchItem(pokemon, serverPokemon);
+			if (belchItem?.belch?.basePower) value.set(belchItem.belch.basePower, `Belch + ${belchItem.name}`);
 		}
-		if (move.id === 'terablast' && pokemon.terastallized === 'Stellar') { value.set(100, 'Tera Stellar boost'); }
+		if (move.id === 'acrobatics') { if (!serverPokemon.item) { value.modify(2, "Acrobatics + no item"); } }
+		let variableBPCap = move.id === 'crushgrip' ? 180 : move.id === 'wringout' ? 120 : undefined;
+		if (variableBPCap && target) { value.set(Math.floor(Math.floor((variableBPCap * (100 * Math.floor(target.hp * 4096 / target.maxhp)) + 2048 - 1) / 4096) / 100) || 1, 'approximate'); }
+		if (move.id === 'hardpress' && target) { value.set(Math.floor(Math.floor((200 * (200 * Math.floor(target.hp * 4096 / target.maxhp)) + 2048 - 1) / 4096) / 200) || 1, 'approximate'); }
+		if (move.id === 'terablast' && (pokemon.terastallized === 'Stellar' || (pokemon.volatiles['teraempowered'] && pokemon.teraType === 'Stellar'))) { value.set(80, 'Tera Stellar boost'); }
 		if (move.id === 'brine' && target && target.hp * 2 <= target.maxhp) { value.modify(2, 'Brine + target below half HP'); }
 		if (move.id === 'eruption' || move.id === 'waterspout' || move.id === 'dragonenergy') { value.set(Math.floor(150 * pokemon.hp / pokemon.maxhp) || 1); }
-		if (move.id === 'facade' && !['', 'slp', 'frz'].includes(pokemon.status)) { value.modify(2, 'Facade + status'); }
+		if (move.id === 'facade' && !['', 'slp', 'aura'].includes(pokemon.status)) { value.modify(2, 'Facade + status'); }
 		if (move.id === 'flail' || move.id === 'reversal') {
 			let multiplier;
 			let ratios;
-			if (this.battle.gen > 4) {
-				multiplier = 48;
-				ratios = [2, 5, 10, 17, 33];
-			} else {
-				multiplier = 64;
-				ratios = [2, 6, 13, 22, 43];
-			}
+			multiplier = 48;
+			ratios = [2, 5, 10, 17, 33];
 			let ratio = pokemon.hp * multiplier / pokemon.maxhp;
 			let basePower;
 			if (ratio < ratios[0]) basePower = 200;
@@ -2213,8 +1981,8 @@ export class BattleTooltips {
 			else basePower = 20;
 			value.set(basePower);
 		}
-		if (['hex', 'infernalparade'].includes(move.id) && target?.status) { value.modify(2, move.name + ' + status'); }
-		if (move.id === 'lastrespects') { value.set(Math.min(50 + 50 * pokemon.side.faintCounter)); }
+		if (['hex', 'infernalparade'].includes(move.id) && target && (target.status || ['Comatose', 'Dreamer'].includes(target.ability) || ['Comatose', 'Dreamer'].includes(target.ability2))) { value.modify(2, move.name + ' + status'); }
+		if (move.id === 'lastrespects') { value.set(50 + 30 * pokemon.side.faintCounter); }
 		if (move.id === 'punishment' && target) {
 			let boostCount = 0;
 			for (const boost of Object.values(target.boosts)) { if (boost > 0) boostCount += boost; }
@@ -2237,19 +2005,15 @@ export class BattleTooltips {
 		}
 		if (move.id === 'magnitude') { value.setRange(10, 150); }
 		if (['venoshock', 'barbbarrage'].includes(move.id) && target) { if (['psn', 'tox'].includes(target.status)) { value.modify(2, move.name + ' + Poison'); } }
-		if (move.id === 'wakeupslap' && target) { if (target.status === 'slp') { value.modify(2, 'Wake-Up Slap + Sleep'); } }
+		if (move.id === 'wakeupslap' && target) { if (target.status === 'slp' || ['Comatose', 'Dreamer'].includes(target.ability) || ['Comatose', 'Dreamer'].includes(target.ability2)) { value.modify(2, 'Wake-Up Slap + Sleep'); } }
 		if (move.id === 'weatherball') { if (this.battle.weather !== 'deltastream') { value.weatherModify(2); } }
 		if (move.id === 'hydrosteam') { value.weatherModify(1.5, 'Sunny Day'); }
-		if (move.id === 'psyblade' && this.battle.isTerrain('Electric Terrain')) { value.modify(1.5, 'Electric Terrain'); }
-		if (move.id === 'terrainpulse' && pokemon.isGrounded(serverPokemon)) {
-			if (
-				this.battle.isTerrain('Electric Terrain') ||
-				this.battle.isTerrain('Grassy Terrain') ||
-				this.battle.isTerrain('Misty Terrain') ||
-				this.battle.isTerrain('Psychic Terrain')
-			) { value.modify(2, 'Terrain Pulse boost'); }
+		if (move.id === 'psyblade' && (this.battle.isTerrain('Electric Terrain') || this.battle.isTerrain('Grassy Terrain') || this.battle.isTerrain('Psychic Terrain'))) { value.set(120, 'Terrain boost'); }
+		if (move.id === 'terrainpulse' && pokemon.isGrounded(serverPokemon, true)) { if (this.battle.isTerrain('Electric Terrain') || this.battle.isTerrain('Grassy Terrain') || this.battle.isTerrain('Misty Terrain') || this.battle.isTerrain('Psychic Terrain') || this.battle.isTerrain('Toxic Terrain')) { value.modify(2, 'Terrain Pulse boost'); } }
+		if (move.id === 'watershuriken') {
+			if (pokemon.getSpeciesForme() === 'Greninja-Mega') { value.set(75, 'Greninja-Mega'); }
+			else if (pokemon.getSpeciesForme() === 'Greninja-Ash') { value.set(25, 'Greninja-Ash'); }
 		}
-		if (move.id === 'watershuriken' && pokemon.getSpeciesForme() === 'Greninja-Ash' && pokemon.ability === 'Battle Bond') { value.set(20, 'Battle Bond'); }
 		// Moves that check opponent speed
 		if (move.id === 'electroball' && target) {
 			let [minSpe, maxSpe] = this.getSpeedRange(target);
@@ -2271,9 +2035,9 @@ export class BattleTooltips {
 		}
 		if (move.id === 'gyroball' && target) {
 			let [minSpe, maxSpe] = this.getSpeedRange(target);
-			let min = (Math.floor(25 * minSpe / modifiedStats.spe) || 1);
+			let min = Math.floor(25 * minSpe / modifiedStats.spe) + 1;
 			if (min > 150) min = 150;
-			let max = (Math.floor(25 * maxSpe / modifiedStats.spe) || 1);
+			let max = Math.floor(25 * maxSpe / modifiedStats.spe) + 1;
 			if (max > 150) max = 150;
 			value.setRange(min, max);
 		}
@@ -2284,7 +2048,7 @@ export class BattleTooltips {
 			if (move.id === 'naturalgift') { value.itemModify(item.naturalGift.basePower); }
 		}
 		// Moves which have base power changed according to weight
-		if (['lowkick', 'grassknot', 'heavyslam', 'heatcrash'].includes(move.id) && this.battle.gen > 2) {
+		if (['lowkick', 'grassknot', 'heavyslam', 'heatcrash'].includes(move.id)) {
 			let isGKLK = ['lowkick', 'grassknot'].includes(move.id);
 			if (target) {
 				let targetWeight = target.getWeightKg();
@@ -2304,32 +2068,148 @@ export class BattleTooltips {
 					else if (pokemonWeight >= targetWeight * 3) basePower = 80;
 					else if (pokemonWeight >= targetWeight * 2) basePower = 60;
 				}
-				if (target.volatiles['dynamax']) { value.set(0, 'blocked by target\'s Dynamax'); } 
-				else { value.set(basePower); }
+				value.set(basePower); 
 			} else { value.setRange(isGKLK ? 20 : 40, 120); }
 		}
-		// Base power based on times hit
-		if (move.id === 'ragefist') {
-			value.set(Math.min(350, 50 + 50 * pokemon.timesAttacked),
-				pokemon.timesAttacked > 0 ?
-					`Hit ${pokemon.timesAttacked} time${pokemon.timesAttacked > 1 ? 's' : ''}` :
-					undefined);
+		if (move.id === 'vitalthrow' && target) {
+			let targetWeight = target.getWeightKg();
+			let basePower = 150;
+			if (targetWeight >= 200) basePower = 35;
+			else if (targetWeight >= 100) basePower = 50;
+			else if (targetWeight >= 50) basePower = 75;
+			else if (targetWeight >= 25) basePower = 95;
+			else if (targetWeight >= 10) basePower = 120;
+			value.set(basePower);
 		}
+		if (move.id === 'eggbomb' && target) {
+			let pokemonHeight = getHeightm(pokemon);
+			let targetHeight = getHeightm(target);
+			let basePower = 70;
+			if (pokemonHeight >= targetHeight * 4) basePower = 140;
+			else if (pokemonHeight >= targetHeight * 3) basePower = 130;
+			else if (pokemonHeight >= targetHeight * 2) basePower = 110;
+			else if (pokemonHeight >= targetHeight * 1.5) basePower = 90;
+			value.set(basePower);
+		}
+		if (move.id === 'stompingtantrum' && target && getHeightm(pokemon) >= 5 * getHeightm(target)) { value.modify(2, 'Height 5x target'); }
+		if (move.id === 'avalanche' && this.battle.weather === 'snowscape') { value.set(90, 'Snow boost'); }
+		if (move.id === 'poltergeist' && target && pokemon.side === target.side) { value.set(35, 'targeting an ally'); }
+		if (move.id === 'spitup') { value.set(((pokemon.volatiles['stockpile'] as any)?.layers || 0) * 60, 'Stockpile layers'); }
+		if (move.id === 'beatup') { value.set(5 + Math.floor(modifiedStats.atk / 10), 'first hit, varies per hit'); }
+		if (['rollout', 'iceball'].includes(move.id)) {
+			const rolloutData = pokemon.volatiles[move.id] as any;
+			if (rolloutData?.hitCount) { value.modify(2 ** rolloutData.contactHitCount, `Hit ${rolloutData.hitCount} times`); }
+			if (pokemon.volatiles['defensecurl']) { value.modify(2, 'Defense Curl'); }
+		}
+		if (move.id === 'tripleaxel') { value.setRange(20, 60); }
+		if (move.id === 'triplekick') { value.setRange(40, 120); }
+		if (move.id === 'ficklebeam') { value.setRange(20, 95); }
+		// Base power based on times hit
+		if (move.id === 'ragefist') { value.set(Math.min(350, 50 + 25 * pokemon.timesAttacked), pokemon.timesAttacked > 0 ? `Hit ${pokemon.timesAttacked} time${pokemon.timesAttacked > 1 ? 's' : ''}` : undefined); }
+		if (move.id === 'furycutter') { value.set(Math.min(100, 10 + 8 * pokemon.timesAttacked), pokemon.timesAttacked > 0 ? `Hit ${pokemon.timesAttacked} time${pokemon.timesAttacked > 1 ? 's' : ''}` : undefined); }
 		if (!value.value) return value;
 		// Other ability boosts
 		if (move.flags?.light) { value.abilityModify(1.5, "Illuminate"); }
-		if (pokemon.status === 'brn' && move.category === 'Special') { value.abilityModify(1.5, "Flare Boost"); }
-		if (move.flags['punch']) { value.abilityModify(1.2, 'Iron Fist'); }
-		if (move.flags['pulse']) { value.abilityModify(1.5, "Mega Launcher"); }
+		if (move.flags['punch']) { value.abilityModify(1.5, 'Iron Fist'); }
+		if (move.flags['pulse'] || move.flags['aura'] || move.flags['beam'] || move.flags['bomb']) { value.abilityModify(1.5, "Mega Launcher"); }
 		if (move.flags['bite']) { value.abilityModify(1.5, "Strong Jaw"); }
 		if (value.value <= 60) { value.abilityModify(1.5, "Technician"); }
+		if (move.flags['weapon']) { value.abilityModify(1.3, "Technician"); }
 		if (['psn', 'tox'].includes(pokemon.status) && move.category === 'Physical') { value.abilityModify(1.5, "Toxic Boost"); }
 		if (['Rock', 'Ground', 'Steel'].includes(moveType) && this.battle.weather === 'sandstorm') { if (value.tryAbility("Sand Force")) value.weatherModify(1.3, "Sandstorm", "Sand Force"); }
 		if (move.secondaries) { value.abilityModify(1.3, "Sheer Force"); }
-		if (move.flags['contact']) { value.abilityModify(1.3, "Tough Claws"); }
+		if (move.flags['contact']) { value.abilityModify(1.2, "Tough Claws"); }
+		if (move.flags['claw']) { value.abilityModify(1.5, "Tough Claws"); }
 		if (move.flags['sound']) { value.abilityModify(1.3, "Punk Rock"); }
 		if (move.flags['slicing']) { value.abilityModify(1.5, "Sharpness"); }
-		for (let i = 1; i <= 5 && i <= pokemon.side.faintCounter; i++) { if (pokemon.volatiles[`fallen${i}`]) { value.abilityModify(1 + 0.1 * i, "Supreme Overlord"); } }
+		if (move.flags['sound']) { value.abilityModify(1.3, 'Amplifier'); }
+		if (move.flags['aura'] || move.flags['lunar'] || move.flags['solar']) { value.abilityModify(1.2, "Astral Aspect"); }
+		if (move.flags['aura'] || move.flags['pulse']) { value.abilityModify(1.5, "Aura Master"); }
+		if (move.flags['aura'] || move.flags['dance'] || move.flags['pulse']) { value.abilityModify(1.2, "Aura Guard"); }
+		if (move.flags['sound']) { value.abilityModify(1.2, "Blazing Bell"); }
+		if (move.flags['spin']) { value.abilityModify(1.3, "Bubblefoam"); }
+		if (move.flags['bullet'] || move.flags['bomb']) { value.abilityModify(1.3, "Cannonfire"); }
+		if (move.type === 'Rock' || move.flags['spin']) { value.abilityModify(1.5, "Concrete Pillars"); }
+		if (['sunnyday', 'desolateland'].includes(this.battle.weather) && move.flags['solar']) { value.abilityModify(1.2, "Chlorophyll"); }
+		if (move.flags['punch']) { value.abilityModify(1.3, "EleMental Affinity"); }
+		if (move.flags['sound']) { value.abilityModify(1.2, "Enchanting Voice"); }
+		if (move.recoil || move.hasCrashDamage || move.flags['pierce']) { value.abilityModify(1.1, "Flame Emperor"); }
+		if (move.flags['kick']) { value.abilityModify(1.5, "Graceful Step"); }
+		if (move.flags['bomb']) { value.abilityModify(1.3, "High Drop"); }
+		if (move.flags['sound']) { value.abilityModify(1.2, "Galeforce"); }
+			if (move.flags['sound']) { value.abilityModify(1.2, "Hoarfrost Rimes"); }
+		if (move.flags['claw']) { value.abilityModify(1.3, "Hyper Cutter"); }
+		if (move.flags['beam']) { value.abilityModify(1.2, "Inner Focus"); }
+		if (move.flags['claw']) { value.abilityModify(1.3, "Laced Claws"); }
+		if (move.flags['sweep']) { value.abilityModify(1.3, "Long Snout"); }
+		if (move.flags['lunar']) { value.abilityModify(1.3, "Lunar Aspect"); }
+		if (move.flags['lunar'] || move.flags['magic']) { value.abilityModify(1.3, "Lunamancy"); }
+		if (move.flags['bomb'] || move.flags['crush'] || move.flags['spin']) { value.abilityModify(1.5, "Mud Roller"); }
+		if (move.flags['sound']) { value.abilityModify(1.3, "Musician"); }
+		if (move.flags['pierce']) { value.abilityModify(1.3, "Needle Ice"); }
+		if (move.flags['lunar']) { value.abilityModify(1.3, "Nightbloom"); }
+		if (move.flags['pierce']) { value.abilityModify(1.1, "Piercing Drill"); }
+		if (move.flags['bomb']) { value.abilityModify(1.3, "Pressurized Cell"); }
+		if (move.flags['pierce']) { value.abilityModify(1.3, "Proud Tusks"); }
+		if (move.flags['wing']) { value.abilityModify(1.5, "Rainbow Wings"); }
+		if (move.flags['shadow']) { value.abilityModify(1.3, "Shadow Walker"); }
+		if (move.flags['solar']) { value.abilityModify(1.3, "Solar Aspect"); }
+		if (move.flags['sound']) { value.abilityModify(1.2, "Soothing Voice"); }
+		if (move.flags['breath']) { value.abilityModify(1.3, "Spicy Spray"); }
+		if (move.flags['aura']) { value.abilityModify(1.5, "Spirit Guide"); }
+		if (move.flags['slicing']) { value.abilityModify(1.5, "Steel Wings"); }
+		if (move.type === 'Steel') { value.abilityModify(1.5, "Steel Girder"); }
+		if (move.flags['slicing']) { value.abilityModify(1.3, "Sword Tail"); }
+		if (move.flags['slicing']) { value.abilityModify(1.5, "Teraform Blade"); }
+		if (move.type === 'Electric' && ['hail', 'snowscape', 'raindance', 'primordialsea'].includes(this.battle.weather)) { value.abilityModify(1.3, "Thunderhead"); }
+		if (move.flags['kick']) { value.abilityModify(1.3, "Thunder Thighs"); }
+		if (move.flags['pierce']) { value.abilityModify(1.3, "Unbound Domain"); }
+		if (move.flags['spin']) { value.abilityModify(1.5, "Volvation"); }
+		if (move.type === 'Grass') { value.abilityModify(1.5, "Wood Pillar"); }
+		if (move.flags['bite'] || move.flags['breath'] || move.flags['claw']) { value.abilityModify(1.5, "Dragon's Fury"); }
+		if (move.flags['pierce']) { value.abilityModify(2, "Fell Stinger"); }
+		if (move.flags['aura'] || move.flags['dance'] || move.flags['heal'] || move.flags['kick'] || move.flags['punch'] || move.flags['slicing'] || move.flags['sweep'] || move.flags['throw']) { value.abilityModify(1.3, "Indomitable Spirit"); }
+		if (move.recoil || move.hasCrashDamage || move.flags['pierce'] || move.flags['sweep']) { value.abilityModify(1.3, "Kingly Authority"); }
+		if (move.flags['beam']) { value.abilityModify(1.3, "Minus"); }
+		if (move.name.includes('Pulse')) { value.abilityModify(1.3, "Plus"); }
+		if (move.flags['solar']) { value.abilityModify(1.2, "Overgrow"); }
+		if (move.id === 'vinewhip') { value.abilityModify(2, "Overgrow"); }
+		if (move.flags['crush']) { value.abilityModify(0.5, "Rock Head"); }
+		if (move.flags['pierce'] || move.flags['wing']) { value.abilityModify(1.3, "Big Pecks"); }
+		if (move.flags['heal']) { value.abilityModify(1.3, "Healer"); }
+		if (value.tryAbility("Infiltrator") && (pokemon.ability === 'unbounddomain' || pokemon.ability2 === 'unbounddomain') && move.flags['pierce']) { value.modify(1.3, "Infiltrator"); }
+		// Teravolt/Turboblaze Overdrive is live: 1.5x applies whenever the OTHER ability is active anywhere
+		// on the field (either side), not a stored per-Pokemon flag - mirrors the server's own live check.
+		const hasFieldAbility = (name: string) => {
+			for (const ally of pokemon.side.active) {
+				if (!ally || ally.fainted) continue;
+				if (this.getAllyAbilities(ally).includes(name)) return true;
+			}
+			for (const foe of pokemon.side.foe.active) {
+				if (!foe || foe.fainted) continue;
+				if (foe.ability === name || foe.ability2 === name) return true;
+			}
+			return false;
+		};
+		if (move.type === 'Electric') { value.abilityModify(hasFieldAbility('Turboblaze') ? 1.5 : 1.3, "Teravolt"); }
+		if (move.type === 'Fire') { value.abilityModify(hasFieldAbility('Teravolt') ? 1.5 : 1.2, "Turboblaze"); }
+		// Fusion Bolt/Fusion Flare each carry their own separate 1.2x tied to the partner ability being
+		// active anywhere on the field - stacks with the ability's own Electric/Fire boost above. Doesn't
+		// account for the "used right after the partner move this turn" 2x case (turn order isn't known
+		// ahead of the move being chosen).
+		if (move.id === 'fusionbolt' && hasFieldAbility('Turboblaze')) { value.modify(1.2, 'Turboblaze'); }
+		if (move.id === 'fusionflare' && hasFieldAbility('Teravolt')) { value.modify(1.2, 'Teravolt'); }
+		if (move.flags['wind'] || move.flags['wing']) { value.abilityModify(1.3, "Gale Wings"); }
+		if (move.flags['magic']) { value.abilityModify(1.5, "Magician"); }
+		if (move.flags['dance']) { value.abilityModify(1.2, "Dancer"); }
+		if (move.flags['sound']) { value.abilityModify(1.2, "Liquid Voice"); }
+		if (move.flags['throw']) { value.abilityModify(1.3, "Receiver"); }
+		if (move.flags['weapon']) { value.abilityModify(1.2, "Dauntless Shield"); }
+		if (move.recoil || move.hasCrashDamage) { value.abilityModify(1.1, "Dauntless Shield"); }
+		if (move.flags['weapon']) { value.abilityModify(1.2, "Intrepid Sword"); }
+		if (move.flags['slicing']) { value.abilityModify(1.1, "Intrepid Sword"); }
+		if (move.flags['weapon']) { value.abilityModify(1.3, "Quick Draw"); }
+		for (let i = 1; i <= 5 && i <= pokemon.side.faintCounter; i++) { if (pokemon.volatiles[`fallen${i}`]) { value.abilityModify(1 + 0.05 * i, "Supreme Overlord"); } }
 		if (target) {
 			if (["MF", "FM"].includes(pokemon.gender + target.gender)) { value.abilityModify(0.75, "Rivalry"); } 
 			else if (["MM", "FF"].includes(pokemon.gender + target.gender)) { value.abilityModify(1.25, "Rivalry"); }
@@ -2338,32 +2218,36 @@ export class BattleTooltips {
 		const allowTypeOverride = !noTypeOverride.includes(move.id) && (move.id !== 'terablast' || !pokemon.terastallized);
 		if (move.category !== 'Status' && allowTypeOverride ) {
 			if (move.type === 'Normal') {
-				value.abilityModify(1.2, "Aerilate");
-				value.abilityModify(1.2, "Galvanize");
-				value.abilityModify(1.2, "Pixilate");
-				value.abilityModify(1.2, "Refrigerate");
+				value.abilityModify(1.3, "Aerilate");
+				value.abilityModify(1.5, "Galvanize");
+				value.abilityModify(1.3, "Pixilate");
+				value.abilityModify(1.3, "Refrigerate");
+				value.abilityModify(1.2, "Dragon Skin");
 			}
 			value.abilityModify(1.2, "Normalize");
 		}
-		if (move.recoil || move.hasCrashDamage) { value.abilityModify(1.2, 'Reckless'); }
+		if (move.type === 'Steel' && this.battle.abilityActive('Steely Spirit')) { value.modify(1.5, 'Steely Spirit'); }
+		if (move.type === 'Steel' && this.battle.abilityActive('Super Steely Spirit')) { value.modify(2, 'Super Steely Spirit'); }
+		if (move.recoil || move.hasCrashDamage) { value.abilityModify(1.3, 'Reckless'); }
 		if (move.category !== 'Status') {
 			let auraBoosted = '';
 			let auraBroken = false;
 			for (const ally of pokemon.side.active) {
 				if (!ally || ally.fainted) continue;
-				let allyAbility = this.getAllyAbility(ally);
-				if (moveType === 'Fairy' && allyAbility === 'Fairy Aura') { auraBoosted = 'Fairy Aura'; } 
-				else if (moveType === 'Dark' && allyAbility === 'Dark Aura') { auraBoosted = 'Dark Aura'; } 
-				else if (allyAbility === 'Aura Break') { auraBroken = true; } 
-				else if (allyAbility === 'Battery' && ally !== pokemon && move.category === 'Special') { value.modify(1.3, 'Battery'); } 
-				else if (allyAbility === 'Power Spot' && ally !== pokemon) { value.modify(1.3, 'Power Spot'); } 
-				else if (allyAbility === 'Steely Spirit' && moveType === 'Steel') { value.modify(1.5, 'Steely Spirit'); }
+				let allyAbilities = this.getAllyAbilities(ally);
+				if (moveType === 'Fairy' && allyAbilities.includes('Fairy Aura')) { auraBoosted = 'Fairy Aura'; }
+				if (moveType === 'Dark' && allyAbilities.includes('Dark Aura')) { auraBoosted = 'Dark Aura'; }
+				if (allyAbilities.includes('Aura Break')) { auraBroken = true; }
+				if (allyAbilities.includes('Battery') && ally !== pokemon && move.category === 'Special') { value.modify(ally.volatiles['charge'] ? 1.5 : 1.3, 'Battery'); }
+				if (allyAbilities.includes('Power Spot') && ally !== pokemon) { value.modify(1.3, 'Power Spot'); }
+				if (allyAbilities.includes('Steely Spirit') && moveType === 'Steel') { value.modify(1.5, 'Steely Spirit'); }
+				if (allyAbilities.includes('Super Steely Spirit') && moveType === 'Steel') { value.modify(2, 'Super Steely Spirit'); }
 			}
 			for (const foe of pokemon.side.foe.active) {
 				if (!foe || foe.fainted) continue;
-				if (foe.ability === 'Fairy Aura' && moveType === 'Fairy') { auraBoosted = 'Fairy Aura'; } 
-				else if (foe.ability === 'Dark Aura' && moveType === 'Dark') { auraBoosted = 'Dark Aura'; } 
-				else if (foe.ability === 'Aura Break') { auraBroken = true; }
+				if (foe.ability === 'Fairy Aura' || foe.ability2 === 'Fairy Aura') { if (moveType === 'Fairy') auraBoosted = 'Fairy Aura'; }
+				if (foe.ability === 'Dark Aura' || foe.ability2 === 'Dark Aura') { if (moveType === 'Dark') auraBoosted = 'Dark Aura'; }
+				if (foe.ability === 'Aura Break' || foe.ability2 === 'Aura Break') { auraBroken = true; }
 			}
 			if (auraBoosted) {
 				if (auraBroken) { value.modify(0.75, auraBoosted + ' + Aura Break'); } 
@@ -2374,35 +2258,21 @@ export class BattleTooltips {
 		if ((this.battle.isTerrain('Electric Terrain') && moveType === 'Electric') ||
 			(this.battle.isTerrain('Grassy Terrain') && moveType === 'Grass') ||
 			(this.battle.isTerrain('Psychic Terrain') && moveType === 'Psychic')) {
-			if (pokemon.isGrounded(serverPokemon)) { value.modify(this.battle.gen > 7 ? 1.3 : 1.5, 'Terrain boost'); }
+			if (pokemon.isGrounded(serverPokemon, true)) { value.modify(1.3, 'Terrain boost'); }
 		} else if (this.battle.isTerrain('Misty Terrain') && moveType === 'Dragon') {
-			// Unlike the other terrains, Misty Terrain isn't grounded-gated - it weakens
-			// Dragon moves against airborne targets too.
+			// Unlike the other terrains, Misty Terrain isn't grounded-gated 
 			value.modify(0.5, 'Misty Terrain');
-		} else if (this.battle.isTerrain('Grassy Terrain') && ['earthquake', 'bulldoze', 'magnitude'].includes(move.id)) { if (target ? target.isGrounded() : true) { value.modify(0.5, 'Grassy Terrain + grounded target'); } }
-		if (
-			move.id === 'expandingforce' &&
-			this.battle.isTerrain('Psychic Terrain') &&
-			pokemon.isGrounded(serverPokemon)
-		) { value.modify(1.5, 'Expanding Force + Psychic Terrain boost'); }
-		if (move.id === 'mistyexplosion' && this.battle.isTerrain('Misty Terrain')) { value.modify(1.5, 'Misty Explosion + Misty Terrain boost'); }
-		if (move.id === 'risingvoltage' && this.battle.isTerrain('Electric Terrain') && target?.isGrounded()) { value.modify(2, 'Rising Voltage + Electric Terrain boost'); }
+		} else if (this.battle.isTerrain('Grassy Terrain') && ['earthquake', 'bulldoze', 'magnitude'].includes(move.id)) { if (target ? target.isGrounded(undefined, true) : true) { value.modify(0.5, 'Grassy Terrain + grounded target'); } }
+		if (move.id === 'expandingforce' && this.battle.isTerrain('Psychic Terrain') && pokemon.isGrounded(serverPokemon, true)) { value.modify(1.5, 'Expanding Force + Psychic Terrain boost'); }
+		if (move.id === 'mistyexplosion' && this.battle.isTerrain('Misty Terrain') && pokemon.isGrounded(serverPokemon, true)) { value.modify(1.5, 'Misty Explosion + Misty Terrain boost'); }
+		if (move.id === 'risingvoltage' && this.battle.isTerrain('Electric Terrain') && target?.isGrounded(undefined, true)) { value.modify(2, 'Rising Voltage + Electric Terrain boost'); }
 		// Item
 		value = this.getItemBoost(move, value, moveType);
 		// Terastal base power floor
-		if (
-			pokemon.terastallized && (pokemon.terastallized === move.type || pokemon.terastallized === 'Stellar') &&
-			value.value < 60 && move.priority <= 0 && !move.multihit && !((move.basePower === 0 || move.basePower === 150) && move.basePowerCallback)
-		) { value.set(60, 'Tera type BP minimum'); }
+		if ( pokemon.terastallized && (pokemon.terastallized === move.type || pokemon.terastallized === 'Stellar') && value.value < 60 && move.priority <= 0 && !move.multihit && !((move.basePower === 0 || move.basePower === 150) && move.basePowerCallback)) { value.set(60, 'Tera type BP minimum'); }
 		// Burn isn't really a base power modifier, so it needs to be applied after the Tera BP floor
-		if (this.battle.gen > 2 && serverPokemon.status === 'brn' && move.id !== 'facade' && move.category === 'Physical') { if (!value.tryAbility("Guts")) value.modify(0.5, 'Burn'); }
-		if (
-			move.id === 'steelroller' &&
-			!this.battle.isTerrain('Electric Terrain') &&
-			!this.battle.isTerrain('Grassy Terrain') &&
-			!this.battle.isTerrain('Misty Terrain') &&
-			!this.battle.isTerrain('Psychic Terrain')
-		) { value.set(0, 'no Terrain'); }
+		if (serverPokemon.status === 'brn' && move.id !== 'facade' && move.category === 'Physical') { if (!value.tryAbility("Guts")) value.modify(0.5, 'Burn'); }
+		if (move.id === 'steelroller' && this.battle.terrain) { value.set(120, 'Terrain boost'); }
 		return value;
 	}
 	static incenseTypes: { [itemName: string]: Dex.TypeName } = {
@@ -2411,26 +2281,6 @@ export class BattleTooltips {
 		'Rose Incense': 'Grass',
 		'Sea Incense': 'Water',
 		'Wave Incense': 'Water',
-	};
-	static itemTypes: { [itemName: string]: Dex.TypeName } = {
-		'Black Belt': 'Fighting',
-		'Black Glasses': 'Dark',
-		'Charcoal': 'Fire',
-		'Dragon Fang': 'Dragon',
-		'Fairy Feather': 'Fairy',
-		'Hard Stone': 'Rock',
-		'Magnet': 'Electric',
-		'Metal Coat': 'Steel',
-		'Miracle Seed': 'Grass',
-		'Mystic Water': 'Water',
-		'Never-Melt Ice': 'Ice',
-		'Poison Barb': 'Poison',
-		'Sharp Beak': 'Flying',
-		'Silk Scarf': 'Normal',
-		'Silver Powder': 'Bug',
-		'Soft Sand': 'Ground',
-		'Spell Tag': 'Ghost',
-		'Twisted Spoon': 'Psychic',
 	};
 	static orbUsers: { [speciesForme: string]: string[] } = {
 		'Latias': ['Soul Dew'],
@@ -2457,6 +2307,36 @@ export class BattleTooltips {
 		'Struggle',
 		'Water Pledge',
 	];
+	// Same ratio-to-chance table as the teambuilder move list (search.js getCritChance).
+	static readonly CRIT_CHANCES = ['1/96', '1/64', '1/48', '1/32', '1/24', '1/16', '1/12', '1/8', '1/6', '1/4', '1/3', '1/2', '2/3', '3/4', '5/6', 'Always'];
+	// Shows "+X [Y/Z]": the move's crit ratio relative to the +0 baseline of 4, and its chance to crit.
+	private renderCritRatio(move: Dex.Move): string {
+		if (move.category === 'Status' || move.critRatio === -1 || move.critRatio === -5) return '';
+		const stage = move.critRatio - 4;
+		const chance = BattleTooltips.CRIT_CHANCES[Math.min(Math.max(0, move.critRatio), BattleTooltips.CRIT_CHANCES.length - 1)];
+		return ` <span title="Crit ratio (chance to crit)" style="display:inline-flex;flex-direction:column;justify-content:center;align-items:center;height:14px;margin-left:4px;vertical-align:top;font-weight:normal;white-space:nowrap;cursor:help;"><span style="font-size:6pt;line-height:6px;opacity:0.7;margin-bottom: 2px;">Crit Ratio</span><span style="font-size:7pt;line-height:8px;">${stage >= 0 ? '+' + stage : stage} [${chance}]</span></span>`;
+	}
+	//region Move PP
+	getPPUseText(moveTrackRow: [string, number], showKnown?: boolean) {
+		let [moveName, ppUsed] = moveTrackRow;
+		let move;
+		let maxpp;
+		if (moveName.startsWith('*')) { // Transformed move
+			move = this.battle.dex.moves.get(moveName.substr(1));
+			maxpp = 5;
+		} else { move = this.battle.dex.moves.get(moveName); }
+		const bullet = moveName.startsWith('*')? '<span style="color:#888">&#8226;</span>' : '&#8226;';
+		if (ppUsed === Infinity) { return `${bullet} ${move.name} <small>(0/${move.pp})</small>`; }
+		if (ppUsed || moveName.startsWith('*')) { return `${bullet} ${move.name} <small>(${move.pp - ppUsed}/${move.pp})</small>`; }
+		return `${bullet} ${move.name} ${showKnown ? ' <small>(revealed)</small>' : ''}`;
+	}
+	ppUsed(move: Dex.Move, pokemon: Pokemon) {
+		for (let [moveName, ppUsed] of pokemon.moveTrack) {
+			if (moveName.startsWith('*')) moveName = moveName.substr(1);
+			if (move.name === moveName) return ppUsed;
+		}
+		return 0;
+	}
 	//region Item Boost
 	getItemBoost(move: Dex.Move, value: ModifiableValue, moveType: Dex.TypeName) {
 		let item = this.battle.dex.items.get(value.serverPokemon.item);
@@ -2464,84 +2344,244 @@ export class BattleTooltips {
 		let moveName = move.name;
 		let species = this.battle.dex.species.get(value.serverPokemon.speciesForme);
 		let isTransform = value.pokemon.volatiles.transform;
-		let speciesName = isTransform && value.pokemon.volatiles.formechange?.[1] && this.battle.gen <= 4 ?
-		this.battle.dex.species.get(value.pokemon.volatiles.formechange[1]).baseSpecies : species.baseSpecies;
-		// Plates
-		if (item.onPlate === moveType) {
-			value.itemModify(1.2);
-			return value;
-		}
+		let speciesName = isTransform && value.pokemon.volatiles.formechange?.[1] && this.battle.gen <= 4 ? this.battle.dex.species.get(value.pokemon.volatiles.formechange[1]).baseSpecies : species.baseSpecies;
 		// Incenses
 		if (BattleTooltips.incenseTypes[item.name] === moveType) {
 			value.itemModify(1.2);
 			return value;
 		}
-		// Type-enhancing items
-		if (BattleTooltips.itemTypes[item.name] === moveType) {
-			value.itemModify(this.battle.gen < 4 ? 1.1 : 1.2);
+		// Plates
+		if (item.onPlate === moveType) {
+			value.itemModify(1.2);
 			return value;
 		}
-		// Light ball is a base power modifier in gen 4 only
-		if (item.name === 'Light Ball' && this.battle.gen === 4 && speciesName === 'Pikachu') {
-			value.itemModify(2);
-			return value;
-		}
-		// Pokemon-specific items
-		if (item.name === 'Soul Dew' && this.battle.gen < 7) return value;
-		if (BattleTooltips.orbUsers[speciesName]?.includes(item.name) &&
-			BattleTooltips.orbTypes[item.name]?.includes(moveType)) {
+		// Signature items
+		if (BattleTooltips.orbUsers[speciesName]?.includes(item.name) && BattleTooltips.orbTypes[item.name]?.includes(moveType)) {
 			value.itemModify(1.2);
 			return value;
 		}
 		if (speciesName === 'Ogerpon') {
 			const speciesForme = value.pokemon.getSpeciesForme();
-			if (
-				(speciesForme.startsWith('Ogerpon-Wellspring') && itemName === 'Wellspring Mask') ||
-				(speciesForme.startsWith('Ogerpon-Hearthflame') && itemName === 'Hearthflame Mask') ||
-				(speciesForme.startsWith('Ogerpon-Cornerstone') && itemName === 'Cornerstone Mask')
-			) {
+			if ((speciesForme.startsWith('Ogerpon-Wellspring') && itemName === 'Wellspring Mask') || (speciesForme.startsWith('Ogerpon-Hearthflame') && itemName === 'Hearthflame Mask') || (speciesForme.startsWith('Ogerpon-Cornerstone') && itemName === 'Cornerstone Mask')) {
 				value.itemModify(1.2);
 				return value;
 			}
 		}
-		// Gems
-		if (BattleTooltips.noGemMoves.includes(moveName)) return value;
-		if (itemName === moveType + ' Gem') {
-			value.itemModify(this.battle.gen < 6 ? 1.5 : 1.3);
-			return value;
+		// General
+		if (itemName === 'Absorb Bulb' && move.flags['drain']) { value.itemModify(1.2); }
+		if (itemName === 'Binding Band' && move.flags['binding']) { value.itemModify(1.2); }
+		if (itemName === 'Black Belt' && (move.type === 'Fighting' || move.flags['kick'] || move.flags['punch'] || move.flags['sweep'] || move.flags['throw'])) { value.itemModify(1.2); }
+		if (itemName === 'Black Glasses' && (move.type === 'Dark' || move.flags['aura'])) { value.itemModify(1.2); }
+		if (itemName === 'Charcoal' && move.type === 'Fire') { value.itemModify(1.2); }
+		if (itemName === 'Dawn Stone' && (move.flags['light'] || move.flags['solar'])) { value.itemModify(1.2); }
+		if (itemName === 'Dragon Fang' && (move.type === 'Dragon' || move.flags['bite'])) { value.itemModify(1.2); }
+		if (itemName === 'Dusk Stone' && (move.type === 'Dark' || move.flags['shadow'])) { value.itemModify(1.2); }
+		if (itemName === 'Fairy Feather' && (move.type === 'Fairy' || move.flags['wind'])) { value.itemModify(1.2); }
+		if (itemName === 'Fire Stone' && move.type === 'Fire') { value.itemModify(1.2); }
+		if (itemName === 'Grip Claw' && move.flags['claw']) { value.itemModify(1.2); }
+		if (itemName === 'Hard Stone' && (move.type === 'Rock' || move.flags['throw'])) { value.itemModify(1.2); }
+		if (itemName === 'Ice Stone' && move.type === 'Ice') { value.itemModify(1.2); }
+		if (itemName === 'Leaf Stone' && move.type === 'Grass') { value.itemModify(1.2); }
+		if (itemName === 'Luminous Moss' && move.flags['light']) { value.itemModify(1.2); }
+		if (itemName === 'Magnet' && move.type === 'Electric') { value.itemModify(1.2); }
+		if (itemName === 'Metal Alloy' && move.type === 'Steel') { value.itemModify(1.2); }
+		if (itemName === 'Metal Coat' && move.type === 'Steel') { value.itemModify(1.2); }
+		if (itemName === 'Miracle Seed' && move.type === 'Grass') { value.itemModify(1.2); }
+		if (itemName === 'Moon Stone') {
+			if (this.battle.weather === 'eclipse') {
+				if (move.flags['light'] || move.flags['lunar']) value.itemModify(1.4);
+				else if (move.flags['magic']) value.itemModify(1.2);
+				else if (move.flags['shadow']) value.itemModify(0.8);
+			} else if (move.flags['light'] || move.flags['lunar'] || move.flags['shadow']) value.itemModify(1.2);
 		}
-		if (itemName === 'Muscle Band' && move.category === 'Physical' ||
-			itemName === 'Wise Glasses' && move.category === 'Special' ||
-			itemName === 'Punching Glove' && move.flags['punch']) {
-			value.itemModify(1.1);
+		if (itemName === 'Muscle Band' && move.category === 'Physical') { value.itemModify(1.1); }
+		if (itemName === 'Mystic Water' && (move.type === 'Water' || move.flags['magic'])) { value.itemModify(1.2); }
+		if (itemName === 'Never-Melt Ice' && move.type === 'Ice') { value.itemModify(1.2); }
+		if (itemName === 'Poison Barb' && (move.type === 'Poison' || move.flags['pierce'])) { value.itemModify(1.2); }
+		if (itemName === 'Punching Glove' && move.flags['punch']) { value.itemModify(1.2); }
+		if (itemName === 'Reaper Cloth' && (move.type === 'Ghost' || move.flags['aura'])) { value.itemModify(1.2); }
+		if (itemName === 'Sharp Beak' && (move.type === 'Flying' || move.flags['pierce'])) { value.itemModify(1.2); }
+		if (itemName === 'Shiny Stone' && (move.flags['light'] || move.flags['pulse'])) { value.itemModify(1.2); }
+		if (itemName === 'Silk Scarf' && move.type === 'Normal') { value.itemModify(1.2); }
+		if (itemName === 'Silver Powder' && move.type === 'Bug') { value.itemModify(1.2); }
+		if (itemName === 'Snowball') {
+			if (this.battle.weather === 'snowscape') { if (move.type === 'Ice' || move.flags['throw']) value.itemModify(1.5); } 
+			else if (move.type === 'Ice' || move.flags['throw']) value.itemModify(1.2);
 		}
+		if (itemName === 'Soft Sand' && move.type === 'Ground') { value.itemModify(1.2); }
+		if (itemName === 'Spell Tag' && move.type === 'Ghost') { value.itemModify(1.2); }
+		if (itemName === 'Stardust' && move.type === 'Fairy') { value.itemModify(1.2); }
+		if (itemName === 'Sun Stone') {
+			if (this.battle.weather === 'sunnyday') { if (move.type === 'Fire' || move.flags['explosive'] || move.flags['light'] || move.flags['solar']) value.itemModify(1.3); } 
+			else if (move.type === 'Fire' || move.flags['explosive'] || move.flags['light'] || move.flags['solar']) value.itemModify(1.2);
+		}
+		if (itemName === 'Thunder Stone' && move.type === 'Electric') { value.itemModify(1.2); }
+		if (itemName === 'Twisted Spoon' && (move.type === 'Psychic' || move.flags['beam'] || move.flags['pulse'])) { value.itemModify(1.2); }
+		if (itemName === 'Water Stone' && (move.type === 'Water' || move.flags['pulse'] || move.flags['sweep'])) { value.itemModify(1.2); }
+		if (itemName === 'Wise Glasses' && move.category === 'Special') { value.itemModify(1.1); }
 		return value;
 	}
-	getPokemonTypes(pokemon: Pokemon | ServerPokemon, preterastallized = false): readonly Dex.TypeName[] {
-		if (!(pokemon as Pokemon).getTypes) { return this.battle.dex.species.get(pokemon.speciesForme).types; }
-		return (pokemon as Pokemon).getTypeList(undefined, preterastallized);
+	//region Misc trackers
+	// Necrozma/Necrozma-Dawn-Wings/Necrozma-Dusk-Mane shows a countdown of light hits until it Ultra Bursts. Starts at 3, counts down.
+	// Pip beside the item name, only for items that track charge (ItemData#chargeState): full circle = charged/active, empty = not.
+	private renderItemChargePip(itemId: string, clientPokemon: Pokemon | null): string {
+		const chargeState = itemId ? this.battle.dex.items.get(itemId).chargeState : undefined;
+		if (!chargeState) return '';
+		if (chargeState === 'counter') {
+			const count = clientPokemon?.itemChargeInfo?.count ?? 0;
+			const max = clientPokemon?.itemChargeInfo?.max ?? this.battle.dex.items.get(itemId).chargeMax ?? 0;
+			let pips = '';
+			for (let i = 0; i < max; i++) pips += `<i class="fa ${i < count ? 'fa-circle' : 'fa-circle-o'}" style="color:#d99a2a;font-size:11px;"></i> `;
+			return ` <span title="Absorbed ${count}/${max}" style="white-space:nowrap;">${pips}<small style="opacity:0.8;">${count}/${max}</small></span>`;
+		}
+		const charged = clientPokemon?.itemCharge ?? (chargeState === 'dulled');
+		const label = chargeState === 'dulled' ? (charged ? 'Active' : 'Dulled') : (charged ? 'Charged' : 'Not charged');
+		const info = chargeState === 'dulled' && !charged ? clientPokemon?.itemChargeInfo : null;
+		const infoParts: string[] = [];
+		if (info?.cause) infoParts.push(`Dulled by ${BattleLog.escapeHTML(info.cause)}`);
+		if (info?.turns) infoParts.push(`${info.turns}`);
+		const infoHTML = infoParts.length ? ` <small style="opacity:0.8;">${infoParts.join(' · ')}</small>` : '';
+		return ` <span title="${label}" style="white-space:nowrap;"><i class="fa ${charged ? 'fa-circle' : 'fa-circle-o'}" style="color:#d99a2a;font-size:11px;"></i>${infoHTML}</span>`;
 	}
-	pokemonHasType(pokemon: Pokemon | ServerPokemon, type: Dex.TypeName, types?: readonly Dex.TypeName[]) {
-		if (!types) types = this.getPokemonTypes(pokemon);
-		for (const curType of types) { if (curType === type) return true; }
-		return false;
+	// Pip beside an ability name, only for abilities that track charge (AbilityData#chargeState): filled pips count down/up toward chargeMax.
+	private renderAbilityChargePip(abilityId: string, clientPokemon: Pokemon | null): string {
+		if (!abilityId || clientPokemon?.abilityCharge !== abilityId) return '';
+		const chargeState = this.battle.dex.abilities.get(abilityId).chargeState;
+		if (chargeState !== 'counter') return '';
+		const count = clientPokemon?.abilityChargeInfo?.count ?? 0;
+		const max = clientPokemon?.abilityChargeInfo?.max ?? this.battle.dex.abilities.get(abilityId).chargeMax ?? 0;
+		if (!max) return '';
+		let pips = '';
+		for (let i = 0; i < max; i++) pips += `<i class="fa ${i < count ? 'fa-circle' : 'fa-circle-o'}" style="color:#d99a2a;font-size:11px;"></i> `;
+		return ` <span title="${count} turn${count === 1 ? '' : 's'} left" style="white-space:nowrap;">${pips}<small style="opacity:0.8;">${count}/${max}</small></span>`;
 	}
-	getAllyAbility(ally: Pokemon) {
-		let serverPokemon;
-		if (this.battle.myAllyPokemon) { serverPokemon = this.battle.myAllyPokemon[ally.slot]; } 
-		else if (this.battle.myPokemon) { serverPokemon = this.battle.myPokemon[ally.slot]; }
-		return ally.effectiveAbility(serverPokemon);
+	// The berry Belch will use: one being held (Belch eats it first), otherwise the last one eaten.
+	private getBelchItem(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): Dex.Item | null {
+		const heldName = serverPokemon?.item || clientPokemon?.item || '';
+		const held = heldName && heldName !== '(exists)' ? this.battle.dex.items.get(heldName) : null;
+		if (held && held.exists && held.isBerry) return held;
+		const eatenName = clientPokemon?.lastEatenBerry;
+		const eaten = eatenName ? this.battle.dex.items.get(eatenName) : null;
+		return eaten && eaten.exists ? eaten : null;
 	}
+	// Reads the "Belch Effect: ..." clause out of the item description, else describes its data.
+	private getBelchEffectText(item: Dex.Item): string {
+		const match = /belch effect:\s*(.*)/i.exec(item.shortDesc || '');
+		if (match) return match[1].replace(/\s*(1 time use|single use)\.?\s*$/i, '').replace(/\.$/, '');
+		const belch = item.belch;
+		if (!belch) return 'No Belch effect';
+		const statusNames: { [id: string]: string } = { brn: 'Burn', psn: 'Poison', tox: 'Toxic Poison', par: 'Paralysis', frz: 'Freeze', slp: 'Sleep', drowsy: 'Drowsy', dragonblight: 'Dragonblight', frostbite: 'Frostbite', bubbleblight: 'Bubbleblight', fear: 'Fear' };
+		const volatileNames: { [id: string]: string } = { flinch: 'Flinch', confusion: 'Confuse', attract: 'Infatuate' };
+		const parts: string[] = [];
+		if (belch.basePower) parts.push(`${belch.basePower} BP`);
+		const chance = belch.chance !== undefined ? `${belch.chance}% chance to ` : '';
+		if (belch.status) parts.push(`${chance}inflict ${statusNames[belch.status] || belch.status}`);
+		if (belch.volatileStatus) parts.push(`${chance}${volatileNames[belch.volatileStatus] || belch.volatileStatus}`);
+		return parts.length ? parts.join(', ') : 'No Belch effect';
+	}
+	private renderBelchMoveInfo(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): string {
+		const item = this.getBelchItem(clientPokemon, serverPokemon);
+		if (!item) return `<p><small>Belch effect:</small> <em>needs a berry to be held or eaten</em></p>`;
+		const held = !!(serverPokemon?.item && this.battle.dex.items.get(serverPokemon.item).id === item.id);
+		const icon = `<span style="display:inline-block;width:24px;height:24px;vertical-align:middle;${Dex.getItemIcon(item.name, 24 / 96)}"></span>`;
+		return `<p><small>Belch effect (${held ? 'eats held' : 'last eaten'}):</small> ${icon} <strong>${BattleLog.escapeHTML(item.name)}</strong> - ${BattleLog.escapeHTML(this.getBelchEffectText(item))}</p>`;
+	}
+	// Misc tracker: which berry Belch is currently drawing from and what that does.
+	private renderBelchBadge(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): string {
+		const knowsBelch = !!serverPokemon?.moves?.some(m => toID(m) === 'belch');
+		if (!clientPokemon?.lastEatenBerry && !knowsBelch) return '';
+		const item = this.getBelchItem(clientPokemon, serverPokemon);
+		if (!item) return '';
+		const icon = `<span style="display:inline-block;width:20px;height:20px;vertical-align:middle;${Dex.getItemIcon(item.name, 20 / 96)}"></span>`;
+		return `<p><small>Belch:</small> ${icon} ${BattleLog.escapeHTML(item.name)} <small style="opacity:0.85;">- ${BattleLog.escapeHTML(this.getBelchEffectText(item))}</small></p>`;
+	}
+	private renderLightChargeBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon) return '';
+		const speciesId = toID(clientPokemon.speciesForme);
+		if (!['necrozma', 'necrozmadawnwings', 'necrozmaduskmane'].includes(speciesId)) return '';
+		const max = clientPokemon.maxLightCharge || 3;
+		const remaining = Math.max(0, max - (clientPokemon.lightCharge || 0));
+		return `<p><small>Light Charge:</small> ` + `<span class="tooltip-light-badge${remaining === 0 ? ' ready' : ''}">` + `<i class="fa fa-sun-o"></i>` + `<span class="tooltip-light-badge-count">${remaining}</span>` + `</span></p>`;
+	}
+	private renderDragonCheerBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon || !clientPokemon.dragonCheer) return '';
+		const stacks = clientPokemon.dragonCheer;
+		const max = clientPokemon.maxDragonCheer || 3;
+		const pips = Array.from({ length: max }, (_, i) => `<i class="fa ${i < stacks ? 'fa-star' : 'fa-star-o'}" style="color:#7038F8;font-size:11px;"></i>`).join('');
+		return `<p style="display:flex;align-items:center;gap:4px;">` + `<small>Dragon Cheer:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` + `<small style="opacity:0.75;">(${stacks}/${max})</small></p>`;
+	}
+	private renderDreamerBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon?.dreamerSpecies.length) return '';
+		const count = clientPokemon.dreamerSpecies.length;
+		const pips = clientPokemon.dreamerSpecies.map(speciesId => {
+			const iconStyle = Dex.getPokemonIcon(speciesId);
+			return `<span style="position:relative;display:inline-block;width:32px;height:32px;border-radius:50%;overflow:hidden;background:#C060A0;">` + `<span class="picon" style="${iconStyle};opacity:0.6;filter:grayscale(100%);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);"></span>` + `</span>`;
+		}).join('');
+		const explanation = 'Every 3 dreams consumed, create a Shadow Clone of the most common species consumed, or a random species if tied.';
+		return `<p style="display:flex;align-items:center;gap:4px;">` + `<small>Dreams collected (${count}/3):</small>` + `<i class="fa fa-info-circle info-hover" data-tooltip-text="${explanation}" style="opacity:0.6;"></i>` + `<span style="display:inline-flex;align-items:center;gap:3px;">${pips}</span></p>`;
+	}
+	private renderSeedGiftBadge(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): string {
+		const max = clientPokemon?.maxSeedGiftCharges || 6;
+		let charges: number;
+		if (clientPokemon && clientPokemon.seedGiftCharges !== null) { charges = clientPokemon.seedGiftCharges; } 
+		else { 
+			if (serverPokemon?.ability !== 'seedgift' && serverPokemon?.ability2 !== 'seedgift') return '';
+			charges = max;
+		}
+		const pips = Array.from({ length: max }, (_, i) => `<span style="display:inline-block;width:14px;height:14px;opacity:${i < charges ? 1 : 0.3};${Dex.getItemIcon('miracleseed', 14 / 96)}"></span>`).join('');
+		return `<p style="display:flex;align-items:center;gap:4px;">` + `<small>Seed Gift:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` + `<small style="opacity:0.75;">(${charges}/${max})</small></p>`;
+	}
+	private renderStarterDoughBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon?.starterDoughState) return '';
+		const state = clientPokemon.starterDoughState;
+		const label = state === 2 ? 'Burnt' : 'Baked';
+		const detail = state === 2 ? 'DEF 2&times;, +Rock type' : 'DEF 1.5&times;';
+		const pips = Array.from({ length: 2 }, (_, i) => `<i class="fa ${i < state ? 'fa-circle' : 'fa-circle-o'}" style="color:#F08030;font-size:11px;"></i>`).join('');
+		return `<p style="display:flex;align-items:center;gap:4px;">` + `<small>Starter Dough:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` + `<small style="opacity:0.75;">${label} (${detail})</small></p>`;
+	}
+	private renderStockpileBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon) return '';
+		const max = clientPokemon.maxStockpile || 6;
+		const stacks = clientPokemon.stockpile || 0;
+		if (!stacks) return '';
+		const pips = Array.from({ length: max }, (_, i) => `<i class="fa ${i < stacks ? 'fa-circle' : 'fa-circle-o'}" style="color:#78C850;font-size:11px;"></i>`).join('');
+		return `<p style="display:flex;align-items:center;gap:4px;">` + `<small>Stockpile:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` + `<small style="opacity:0.75;">(${stacks}/${max})</small></p>`;
+	}
+	private static readonly TERA_SHELL_TYPES = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy',];
+	private static readonly TERA_SHELL_TYPE_COLORS: Record<string, string> = {
+		Normal: '#A8A878', Fire: '#F08030', Water: '#6890F0', Electric: '#F8D030', Grass: '#78C850', Ice: '#98D8D8', 
+		Fighting: '#C03028', Poison: '#A040A0', Ground: '#E0C068', Flying: '#A890F0', Psychic: '#F85888', Bug: '#A8B820', 
+		Rock: '#B8A038', Ghost: '#705898', Dragon: '#7038F8', Dark: '#705848', Steel: '#B8B8D0', Fairy: '#EE99AC',
+	};
+	private renderTeraShellBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon) return '';
+		const hasTeraShell = toID(clientPokemon.ability) === 'terashell' || toID(clientPokemon.ability2) === 'terashell';
+		if (!hasTeraShell) return '';
+		const used = clientPokemon.teraShellUsed || [];
+		const pips = BattleTooltips.TERA_SHELL_TYPES.map(type => {
+			const color = BattleTooltips.TERA_SHELL_TYPE_COLORS[type] || '#888';
+			const isUsed = used.includes(type);
+			const style = isUsed ? 'opacity:0.35;filter:saturate(0.6);' : '';
+			return `<span style="position:relative;display:inline-block;width:20px;height:20px;` +
+				`border-radius:50%;overflow:hidden;background:${color};${style}">` +
+				`<img src="${Dex.resourcePrefix}sprites/types/Tera${type}.png" alt="${type}" ` +
+				`style="position:absolute;top:50%;left:50%;width:26px;height:26px;transform:translate(-50%,-50%);" />` + `</span>`;
+		}).join('');
+		return `<p style="margin-bottom:2px;"><small>Tera Shell:</small></p>` + `<p style="display:grid;grid-template-columns:repeat(9, 1fr);justify-items:center;gap:4px 2px;">${pips}</p>`;
+	}
+	private renderWebArmorBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon?.webArmorBroken) return '';
+		const max = clientPokemon.webArmorMax || 4;
+		const cur = clientPokemon.webArmorCur || 0;
+		const remaining = Math.max(0, max - cur);
+		const pips = Array.from({ length: max }, (_, i) => `<i class="fa ${i < cur ? 'fa-circle' : 'fa-circle-o'}" style="color:#888;font-size:11px;"></i>`).join('');
+		return `<p style="display:flex;align-items:center;gap:4px;">` +
+			`<small>Web Armor:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` +
+			`<small style="opacity:0.75;">(${remaining} actions left until repair)</small></p>`;
+	}
+	//region get Ability Data
 	getPokemonAbilityData(clientPokemon: Pokemon | null, serverPokemon: ServerPokemon | null | undefined, restricted?: boolean) {
-		const abilityData: {
-  			ability: string; baseAbility: string;
-  			ability2: string; baseAbility2: string;
-  			possibilities: string[];
-		} = {
-  			ability: '', baseAbility: '',
-  			ability2: '', baseAbility2: '',
-  			possibilities: [],
-		};
+		const abilityData: { ability: string; baseAbility: string; ability2: string; baseAbility2: string; possibilities: string[]; } = { ability: '', baseAbility: '', ability2: '', baseAbility2: '', possibilities: [], };
 		if (clientPokemon && restricted) {
 			const cp: any = clientPokemon;
 			if (cp.revealedAbility) abilityData.ability = cp.revealedAbility;
@@ -2553,33 +2593,14 @@ export class BattleTooltips {
 			if (clientPokemon.ability) {
 				abilityData.ability = clientPokemon.ability || clientPokemon.baseAbility;
 				if (clientPokemon.baseAbility) { abilityData.baseAbility = clientPokemon.baseAbility; }
-				// Slot 2 support (ISL)
+				// Slot 2 support 
 				const cp: any = clientPokemon;
 				if (cp.ability2) abilityData.ability2 = cp.ability2;
 				if (cp.baseAbility2) abilityData.baseAbility2 = cp.baseAbility2;
 			}
-			// Always populate `possibilities` from species data, whether or not the ability is
-			// already known - getPokemonAbilityText below builds its "Ability Set" gold-header view
-			// (and the "Possible ability sets" list) entirely from `possibilities`/`sets`, narrowed
-			// separately by whatever's actually been revealed. Leaving this empty the moment an
-			// ability becomes known (as this used to, in an `else` branch that only ran while it was
-			// still unknown) meant that view lost its set data at exactly the point it had enough
-			// information to show something useful, silently falling back to the old plain
-			// "Ability: X" line instead.
 			const speciesForme = clientPokemon.getSpeciesForme() || serverPokemon?.speciesForme || '';
 			const species = this.battle.dex.species.get(speciesForme);
-			if (species.exists && species.abilities) {
-				abilityData.possibilities = Object.values(species.abilities);
-				if (this.battle.rules['Frantic Fusions Mod']) {
-					const fusionSpecies = this.battle.dex.species.get(clientPokemon.name);
-					if (fusionSpecies.exists && fusionSpecies.name !== species.name) {
-						for (const newAbility of Object.values(fusionSpecies.abilities)) {
-							if (abilityData.possibilities.includes(newAbility)) continue;
-							abilityData.possibilities.push(newAbility);
-						}
-					}
-				}
-			}
+			if (species.exists && species.abilities) { abilityData.possibilities = Object.values(species.abilities); }
 		}
 		if (serverPokemon && !restricted) {
 			// ServerPokemon (request payload) is authoritative and updates immediately.
@@ -2591,12 +2612,6 @@ export class BattleTooltips {
 			// Slot 2 support (ISL)
 			if (sp.ability2) abilityData.ability2 = sp.ability2;
 			if (sp.baseAbility2) abilityData.baseAbility2 = sp.baseAbility2;
-			// switchpokemon/allypokemon call this with clientPokemon === null (there's no in-battle
-			// Pokemon object for a benched party member yet), so neither branch above - both gated on
-			// `clientPokemon` being truthy - ever runs, and `possibilities` was never getting
-			// populated at all for this call shape. Same fix as the clientPokemon branch above: the
-			// "Ability Set" gold-header view needs it regardless of which of clientPokemon/
-			// serverPokemon is what's actually available.
 			if (!abilityData.possibilities.length) {
 				const species = this.battle.dex.species.get(serverPokemon.speciesForme);
 				if (species.exists && species.abilities) { abilityData.possibilities = Object.values(species.abilities); }
@@ -2629,10 +2644,7 @@ export class BattleTooltips {
 			const cur2Name = nameOf(cur2);
 			const base1Name = nameOf(base1);
 			const base2Name = nameOf(base2);
-			const isOwnPokemon = !restricted && (
-				(!!clientPokemon && (clientPokemon.side === this.battle.mySide || clientPokemon.side === this.battle.mySide.ally)) ||
-				(!clientPokemon && !!serverPokemon)
-			);
+			const isOwnPokemon = !restricted && ((!!clientPokemon && (clientPokemon.side === this.battle.mySide || clientPokemon.side === this.battle.mySide.ally)) || (!clientPokemon && !!serverPokemon));
 			// Build possible sets from the flat list [a1, a2, a1, a2, ...]
 			const sets: string[][] = [];
 			for (let i = 0; i < abilityData.possibilities.length; i += 2) {
@@ -2660,13 +2672,13 @@ export class BattleTooltips {
 			// Own Pokémon: always show the actual set, never the possible-set view.
 			if (isOwnPokemon) {
 				let out = `<span class="abilityset-title set-known">Ability Set:</span><br />`;
-				if (cur1Name) { out += `<span class="ability-line">${esc(cur1Name)}</span><br />`; } 
+				if (cur1Name) { out += `<span class="ability-line">${esc(cur1Name)}${this.renderAbilityChargePip(cur1, clientPokemon)}</span><br />`; }
 				else if (base1Name) { out += `<span class="ability-line">${esc(base1Name)}</span><br />`; }
 				if (status === 'aura' && cur2Name) {
-					if (base2Name && base2Name !== cur2Name) { out += `<span class="ability-line"><strong>${esc(cur2Name)}</strong> <small>(replaces ${esc(base2Name)})</small></span><br />`; } 
+					if (base2Name && base2Name !== cur2Name) { out += `<span class="ability-line"><strong>${esc(cur2Name)}</strong> <small>(replaces ${esc(base2Name)})</small></span><br />`; }
 					else { out += `<span class="ability-line"><strong>${esc(cur2Name)}</strong></span><br />`; }
-				} 
-				else if (cur2Name) { out += `<span class="ability-line">${esc(cur2Name)}</span><br />`; } 
+				}
+				else if (cur2Name) { out += `<span class="ability-line">${esc(cur2Name)}${this.renderAbilityChargePip(cur2, clientPokemon)}</span><br />`; }
 				else if (base2Name) { out += `<span class="ability-line">${esc(base2Name)}</span><br />`; }
 				return out;
 			}
@@ -2681,7 +2693,7 @@ export class BattleTooltips {
 			if (possible.length === 1) {
 				const s = possible[0];
 				let out = `<span class="abilityset-title set-known">Ability Set:</span><br />`;
-				for (const id of s) { out += `<span class="ability-line">${boldIfRevealed(id)}</span><br />`; }
+				for (const id of s) { out += `<span class="ability-line">${boldIfRevealed(id)}${this.renderAbilityChargePip(id, clientPokemon)}</span><br />`; }
 				if (status === 'aura' && cur2Name && base2Name && base2Name !== cur2Name) { out += `<span class="ability-line"><small>${esc(cur2Name)} currently replaces ${esc(base2Name)}</small></span><br />`; }
 				return out;
 			}
@@ -2692,11 +2704,6 @@ export class BattleTooltips {
 					const setNum = s + 1;
 					const setClass = setNum === 1 ? 'set-1' : (setNum === 2 ? 'set-2' : '');
 					const divider = s > 0 ? 'border-left:1px solid #888888;padding-left:8px;' : '';
-					// flex:0 1 auto (shrink-to-content), not 1 1 0% (stretch to equal columns) - a
-					// column stretched wider than its own text left the divider sitting in whatever
-					// leftover space that column had, so a short set (e.g. Set 1) read as having a
-					// bigger gap before the divider than after it. Sizing to content keeps the gap on
-					// both sides of the divider equal to the same `gap`/`padding-left` value.
 					out += `<span style="display:block;flex:0 1 auto;${divider}">`;
 					out += `<span class="abilityset-title ${setClass}">Set ${setNum}</span><br />`;
 					for (const id of possible[s]) { out += `<span class="ability-line">${boldIfRevealed(id)}</span><br />`; }
@@ -2716,24 +2723,25 @@ export class BattleTooltips {
 		if (!text && abilityData.possibilities.length && !hidePossible && !(tier.includes('Almost Any Ability') || tier.includes('Hackmons') || tier.includes('Inheritance') || tier.includes('Metronome'))) { text = '<small>Possible abilities:</small> ' + abilityData.possibilities.join(', '); }
 		return text;
 	}
+	/** Both of `ally`'s currently active abilities (this fork lets a Pokemon have two at once) - filters out empty/suppressed slots. */
+	getAllyAbilities(ally: Pokemon): string[] {
+		let serverPokemon;
+		if (this.battle.myAllyPokemon) { serverPokemon = this.battle.myAllyPokemon[ally.slot]; }
+		else if (this.battle.myPokemon) { serverPokemon = this.battle.myPokemon[ally.slot]; }
+		return [ally.effectiveAbility(serverPokemon), ally.effectiveAbility2(serverPokemon)].filter(Boolean);
+	}
 }
+//region Battle Stat Guesser
 export class BattleStatGuesser {
 	formatid: ID;
 	dex: ModdedDex;
 	moveCount: any = null;
 	hasMove: any = null;
-	ignoreEVLimits: boolean;
 	supportsEVs: boolean;
 	supportsAVs: boolean;
 	constructor(formatid: ID) {
 		this.formatid = formatid;
 		this.dex = formatid ? Dex.mod(formatid.slice(0, 4) as ID) : Dex;
-		this.ignoreEVLimits = (
-			this.dex.gen < 3 ||
-			((this.formatid.endsWith('hackmons') || this.formatid.endsWith('bh')) && this.dex.gen !== 6) ||
-			this.formatid.includes('metronomebattle') ||
-			this.formatid.endsWith('norestrictions')
-		);
 		this.supportsEVs = !this.formatid.includes('letsgo');
 		this.supportsAVs = !this.supportsEVs && this.formatid.endsWith('norestrictions');
 	}
@@ -2910,10 +2918,7 @@ export class BattleStatGuesser {
 		moveCount['bulk'] = bulk;
 		moveCount['physicalBulk'] = physicalBulk;
 		moveCount['specialBulk'] = specialBulk;
-		if (
-			hasMove['agility'] || hasMove['dragondance'] || hasMove['quiverdance'] ||
-			hasMove['rockpolish'] || hasMove['shellsmash'] || hasMove['flamecharge']
-		) { isFast = true; } 
+		if (hasMove['agility'] || hasMove['dragondance'] || hasMove['quiverdance'] || hasMove['rockpolish'] || hasMove['shellsmash'] || hasMove['flamecharge']) { isFast = true; } 
 		else if (abilityid === 'unburden' || abilityid === 'speedboost' || abilityid === 'motordrive') {
 			isFast = true;
 			moveCount['Ultrafast'] = 1;
@@ -3044,18 +3049,7 @@ export class BattleStatGuesser {
 			if (!moveCount['PhysicalAttack']) evs.atk = 0;
 			if (!moveCount['SpecialAttack']) evs.spa = 0;
 			if (hasMove['gyroball'] || hasMove['trickroom']) evs.spe = 0;
-		} else if (!this.supportsEVs) {
-			// Let's Go, AVs disabled
-		} else if (this.ignoreEVLimits) {
-			// Gen 1-2, hackable EVs (like Hackmons)
-			evs = { hp: 252, atk: 252, def: 252, spa: 252, spd: 252, spe: 252 };
-			if (!moveCount['PhysicalAttack']) evs.atk = 0;
-			if (!moveCount['SpecialAttack'] && this.dex.gen > 1) evs.spa = 0;
-			if (hasMove['gyroball'] || hasMove['trickroom']) evs.spe = 0;
-			if (this.dex.gen === 1) evs.spd = 0;
-			if (this.dex.gen < 3) return evs;
 		} else {
-			// Normal Gen 3-7
 			if (!statChart[role]) return {};
 			let evTotal = 0;
 			let primaryStat = statChart[role][0];
@@ -3167,7 +3161,6 @@ export class BattleStatGuesser {
 		let baseStat = species.baseStats[stat];
 		let iv = set.ivs?.[stat];
 		if (typeof iv !== 'number') iv = 31;
-		if (this.dex.gen <= 2) iv &= 30;
 		let ev = set.evs?.[stat];
 		if (typeof ev !== 'number') ev = (this.dex.gen > 2 ? 0 : 252);
 		if (evOverride !== undefined) ev = evOverride;
@@ -3191,11 +3184,7 @@ export class BattleStatGuesser {
 export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 	if (!set.evs) return null;
 	const dex = Dex.mod(formatid.slice(0, 4) as ID);
-	const ignoreEVLimits = (
-		dex.gen < 3 ||
-		((formatid.endsWith('hackmons') || formatid.endsWith('bh')) && dex.gen !== 6) ||
-		formatid.includes('metronomebattle') || formatid.endsWith('norestrictions')
-	);
+	const ignoreEVLimits = (formatid.endsWith('hackmons') || formatid.includes('metronomebattle') || formatid.endsWith('norestrictions'));
 	const supportsEVs = !formatid.includes('letsgo');
 	if (!supportsEVs || ignoreEVLimits) return null;
 	const species = dex.species.get(set.species);

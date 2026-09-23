@@ -533,7 +533,7 @@ Storage.unpackAllTeams = function (buffer) {
 			if (format && format.slice(0, 3) !== 'gen') format = 'gen6' + format;
 			if (format && format.endsWith('-box')) {
 				format = format.slice(0, -4);
-				capacity = 24;
+				capacity = 200;
 			}
 			return {
 				name: oldTeam.name || '',
@@ -586,7 +586,7 @@ Storage.unpackLine = function (line) {
 		format: format,
 		gen: parseInt(format[3], 10) || 6,
 		team: line.slice(pipeIndex + 1),
-		capacity: isBox ? 24 : 6,
+		capacity: isBox ? 200 : 6,
 		folder: line.slice(bracketIndex + 1, slashIndex > 0 ? slashIndex : bracketIndex + 1),
 		iconCache: ''
 	};
@@ -595,7 +595,7 @@ Storage.packAllTeams = function (teams) {
 	return teams.map(function (team) {
 		return (
 			(team.teamid ? '' + team.teamid + '[' : '') +
-			(team.format ? '' + team.format + (team.capacity === 24 ? '-box]' : ']') : '') +
+			(team.format ? '' + team.format + (team.capacity > 10 ? '-box]' : ']') : '') +
 			(team.folder ? '' + team.folder + '/' : '') + team.name + '|' +
 			Storage.getPackedTeam(team)
 		);
@@ -607,6 +607,7 @@ Storage.packTeam = function (team) {
 	var hasHP;
 	for (var i = 0; i < team.length; i++) {
 		var set = team[i];
+		if (!set.species) continue; // still-blank placeholder slot (mid search, not yet confirmed) - never pack it
 		if (buf) buf += ']';
 		// name
 		buf += set.name || set.species;
@@ -993,7 +994,7 @@ Storage.importTeam = function (buffer, teams) {
 				if (format && format.slice(0, 3) !== 'gen') format = 'gen6' + format;
 				if (format && format.endsWith('-box')) {
 					format = format.slice(0, -4);
-					capacity = 24;
+					capacity = 200;
 				}
 				line = $.trim(line.substr(bracketIndex + 1));
 			}
@@ -1115,7 +1116,7 @@ Storage.exportAllTeams = function () {
 	var buf = '';
 	for (var i = 0, len = Storage.teams.length; i < len; i++) {
 		var team = Storage.teams[i];
-		buf += '=== ' + (team.format ? '[' + team.format + (team.capacity === 24 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
+		buf += '=== ' + (team.format ? '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
 		buf += Storage.exportTeam(team.team, team.gen);
 		buf += '\n';
 	}
@@ -1126,7 +1127,7 @@ Storage.exportFolder = function (folder) {
 	for (var i = 0, len = Storage.teams.length; i < len; i++) {
 		var team = Storage.teams[i];
 		if (team.folder + "/" === folder || team.format === folder) {
-			buf += '=== ' + (team.format ? '[' + team.format + (team.capacity === 24 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
+			buf += '=== ' + (team.format ? '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
 			buf += Storage.exportTeam(team.team, team.gen);
 			buf += '\n';
 		}
@@ -1159,7 +1160,7 @@ Storage.exportTeam = function (team, gen, hidestats) {
 		if (curSet.guardAction) { text += 'Guard Action: ' + curSet.guardAction + "  \n"; }
 		if (gen === 9) {
 			var species = Dex.species.get(curSet.species);
-			text += 'Tera Type: ' + (curSet.teraType || species.requiredTeraType || species.types[0]) + "  \n";
+			text += 'Tera Type: ' + (curSet.teraType || species.requiredTeraType || Dex.getDefaultTeraType(species)) + "  \n";
 		}
 		if (!hidestats) {
 			var first = true;
@@ -1312,7 +1313,7 @@ Storage.nwLoadTeamFile = function (filename, localApp) {
 		if (format && /^gen6gen[0-9]/.test(format)) format = format.slice(4);
 		if (format && format.endsWith('-box')) {
 			format = format.slice(0, -4);
-			capacity = 24;
+			capacity = 200;
 		}
 		line = $.trim(line.slice(bracketIndex + 1));
 	}
@@ -1382,7 +1383,7 @@ Storage.nwDeleteTeamFile = function (filename, callback) {
 Storage.nwSaveTeam = function (team) {
 	if (!team) return;
 	var filename = team.name + '.txt';
-	if (team.format) filename = '[' + team.format + (team.capacity === 24 ? '-box] ' : '] ') + filename;
+	if (team.format) filename = '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') + filename;
 	filename = filename.trim().replace(/[\\\/]+/g, '');
 	if (team.folder) filename = '' + team.folder.replace(/[\\\/]+/g, '') + '/' + filename;
 	// not too hard to support saving to nested directories, but loading is a whole other issue
@@ -1415,7 +1416,7 @@ Storage.nwDoSaveAllTeams = function () {
 	for (var i = 0; i < this.teams.length; i++) {
 		var team = this.teams[i];
 		var filename = team.name + '.txt';
-		if (team.format) filename = '[' + team.format + (team.capacity === 24 ? '-box] ' : '] ') + filename;
+		if (team.format) filename = '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') + filename;
 		filename = $.trim(filename).replace(/[\\\/]+/g, '');
 		team.filename = filename;
 		fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeam(team.team, team.gen).replace(/\n/g, '\r\n'), function () {});

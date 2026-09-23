@@ -6,13 +6,12 @@
  * @license MIT
  */
 import { execSync } from "child_process";
-import { ProcessManager, type Streams } from '../lib';
+import { ProcessManager, Utils, type Streams } from '../lib';
 import { BattleStream } from "../sim/battle-stream";
 import { RoomGamePlayer, RoomGame } from "./room-game";
 import * as ConfigLoader from './config-loader';
 import type { Tournament } from './tournaments/index';
 import type { RoomSettings } from './rooms';
-import type { BestOfGame } from './room-battle-bestof';
 import type { GameTimerSettings } from '../sim/dex-formats';
 type ChannelIndex = 0 | 1 | 2 | 3 | 4;
 export type PlayerIndex = 1 | 2 | 3 | 4;
@@ -50,6 +49,8 @@ export class RoomBattlePlayer extends RoomGamePlayer<RoomBattle> {
 	wantsTie: boolean;
 	wantsOpenTeamSheets: boolean | null;
 	eliminated: boolean;
+	/** The bestOf value this player has asked to extend a finished set to, or null if none pending. */
+	runbackRequest: number | null = null;
 	/**
 	 * Total timer.
 	 *
@@ -411,6 +412,8 @@ export interface RoomBattleOptions {
 	 * rather than a battle.
 	 */
 	isBestOfSubBattle?: boolean;
+	/** 3 or 5 to start this battle as a best-of set (all games play out in this same room). */
+	bestOf?: number;
 }
 export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 	override readonly gameid = 'battle' as ID;
@@ -452,6 +455,23 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 	gameNumber = 1; // Which game of a best-of set this room is currently on. Stays 1 for a battle that's never used startNextGame
 	/** Games won so far in this set (0-0 for a battle that's never used startNextGame). */
 	wins: { p1: number, p2: number } = { p1: 0, p2: 0 };
+	/** 1, 3, or 5. Mutable so /runback can retroactively extend a finished set. */
+	bestOf: 1 | 3 | 5 = 1;
+	/** Games needed to win the set outright. */
+	winThreshold = 1;
+	ties = 0;
+	/** The room's original .rated value, captured once so a best-of set's per-game end() calls
+	 * can tell whether the SET's eventual result should update the ladder, after this.room.rated
+	 * itself gets zeroed to suppress any accidental per-game rating update. */
+	gameRated = 0;
+	/** True during the between-game ready-up window for a best-of set. */
+	waiting = false;
+	readyState: [boolean, boolean] = [false, false];
+	nextBattleTimerEnd: number | null = null;
+	nextBattleTimer: NodeJS.Timeout | null = null;
+	paused = false;
+	pausedRemainingMs: number | null = null;
+	pauseRequestedBy: 0 | 1 | null = null;
 	options: RoomBattleOptions;
 	frozen?: boolean;
 	dataResolvers?: [((args: string[]) => void), ((error: Error) => void)][];
@@ -466,6 +486,14 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		this.gameType = format.gameType;
 		this.challengeType = options.challengeType || 'challenge';
 		this.rated = options.rated === true ? 1 : options.rated || 0;
+		if (options.bestOf === 3 || options.bestOf === 5) {
+			this.bestOf = options.bestOf;
+			this.winThreshold = Math.floor(this.bestOf / 2) + 1;
+			// Only the set's overall result should update the ladder - capture the room's rated
+			// status once, then suppress it so each individual game's end() doesn't submit its own.
+			this.gameRated = this.room.rated;
+			this.room.rated = 0;
+		}
 		this.ladder = typeof format.rated === 'string' ? toID(format.rated) : options.format;
 		this.playerCap = format.playerCount;
 		this.stream = PM.createStream();
@@ -738,18 +766,47 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		this.setEnded();
 		// Declare variables here in case we need them for non-rated battles logging.
 		let p1score = 0.5;
-		const winnerid = toID(winnerName);
+		let winnerid = toID(winnerName);
+		// Prefer winnerSlot: unlike a userid match, it's unambiguous even when p1/p2 share a userid.
+		const winnerSlot = this.logData?.winnerSlot as SideID | null | undefined;
 
 		// Check if the battle was rated to update the ladder, return its response, and log the battle.
-		if (winnerid === this.p1.id) {
+		if (winnerSlot ? winnerSlot === 'p1' : winnerid === this.p1.id) {
 			p1score = 1;
 			this.wins.p1++;
-		} else if (winnerid === this.p2.id) {
+		} else if (winnerSlot ? winnerSlot === 'p2' : winnerid === this.p2.id) {
 			p1score = 0;
 			this.wins.p2++;
+		} else if (this.bestOf > 1) {
+			this.ties++;
+			this.winThreshold = Math.floor((this.bestOf - this.ties) / 2) + 1;
 		}
 		Chat.runHandlers('onBattleEnd', this, winnerid, this.players.map(p => p.id));
-		if (this.room.rated && !this.options.isBestOfSubBattle) {
+
+		if (this.bestOf > 1) {
+			const gameWinnerSeat = p1score === 1 ? 'p1' : p1score === 0 ? 'p2' : '';
+			this.room.add(`|bestofscore|${this.wins.p1}|${this.wins.p2}|${gameWinnerSeat}`).update();
+			const setWinnerSlot: SideID | '' = this.wins.p1 >= this.winThreshold ? 'p1' :
+				this.wins.p2 >= this.winThreshold ? 'p2' : '';
+			const setDecided = !!setWinnerSlot || this.gameNumber >= this.bestOf;
+			if (!setDecided) {
+				// The set continues - this game's result doesn't affect rating/logging yet.
+				this.room.add(
+					`|html|<div class="infobox">Game ${this.gameNumber} result: ${this.wins.p1}-${this.wins.p2}</div>`
+				).update();
+				(this as any).ended = false;
+				this.startWait();
+				return;
+			}
+			// The set is decided - the overall series result (not just this last game) is what counts.
+			winnerid = setWinnerSlot === 'p1' ? this.p1.id : setWinnerSlot === 'p2' ? this.p2.id : '' as ID;
+			p1score = setWinnerSlot === 'p1' ? 1 : setWinnerSlot === 'p2' ? 0 : 0.5;
+			this.room.add(
+				`|html|<div class="infobox">Game ${this.gameNumber} result: ${this.wins.p1}-${this.wins.p2} - set won!` +
+				`${this.gameRated ? ` Use /runback to keep playing (won't affect rank).` : ``}</div>`
+			).update();
+		}
+		if ((this.bestOf > 1 ? this.gameRated : this.room.rated) && !this.options.isBestOfSubBattle) {
 			void this.updateLadder(p1score, winnerid);
 		} else if (Config.logchallenges) {
 			void this.logBattle(p1score);
@@ -835,10 +892,6 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		// console.log(JSON.stringify(logData));
 	}
 	override onConnect(user: User, connection: Connection | null = null) {
-		if (this.ended && this.room.parent?.game?.constructor.name === 'BestOfGame') {
-			const parentGame = this.room.parent.game as BestOfGame;
-			parentGame.playerTable[user.id]?.updateReadyButton();
-		}
 		// this handles joining a battle in which a user is a participant,
 		// where the user has already identified before attempting to join
 		// the battle
@@ -939,7 +992,25 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		return this.forfeitPlayer(this.playerTable[user], message);
 	}
 
+	/** True once one side has clinched a best-of set outright under the current bestOf target. */
+	setDecided() {
+		return this.wins.p1 >= this.winThreshold || this.wins.p2 >= this.winThreshold;
+	}
 	forfeitPlayer(player: RoomBattlePlayer, message = '') {
+		if (this.bestOf > 1 && this.waiting) {
+			// Between games in a best-of set - there's no active sim battle to force-lose,
+			// so end the set directly here instead.
+			if (player.eliminated) return false;
+			player.eliminated = true;
+			this.clearWait();
+			const winnerSlot: 'p1' | 'p2' = player.slot === 'p1' ? 'p2' : 'p1';
+			this.wins[winnerSlot] = this.winThreshold;
+			this.room.add(`|-message|${player.name}${message || ' forfeited.'}`);
+			this.room.add(`|bestofscore|${this.wins.p1}|${this.wins.p2}|${winnerSlot}`);
+			this.room.add(`|win|${this[winnerSlot].name}`).update();
+			this.setEnded();
+			return true;
+		}
 		if (this.ended || !this.started || player.eliminated) return false;
 
 		player.eliminated = true;
@@ -1194,7 +1265,162 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		const color = gameColors[Math.min(this.gameNumber - 1, gameColors.length - 1)];
 		this.room.add(`|html|<div class="set-game-divider set-game-${color}"><strong>Game ${this.gameNumber}</strong></div>`).update();
 	}
+	/** Starts the 60s ready-up window between games of a best-of set. */
+	startWait() {
+		this.waiting = true;
+		this.readyState = [false, false];
+		this.paused = false;
+		this.pausedRemainingMs = null;
+		this.pauseRequestedBy = null;
+		this.nextBattleTimerEnd = Date.now() + 60 * 1000;
+		if (this.nextBattleTimer) clearInterval(this.nextBattleTimer);
+		this.nextBattleTimer = setInterval(() => this.pokeWaitTimer(), 10000);
+		this.broadcastWaitState();
+	}
+	pokeWaitTimer() {
+		if (!this.waiting || this.paused || !this.nextBattleTimerEnd) return;
+		if (Date.now() >= this.nextBattleTimerEnd) this.advanceGame();
+	}
+	clearWait() {
+		this.waiting = false;
+		this.paused = false;
+		this.pausedRemainingMs = null;
+		this.pauseRequestedBy = null;
+		if (this.nextBattleTimer) { clearInterval(this.nextBattleTimer); this.nextBattleTimer = null; }
+		this.nextBattleTimerEnd = null;
+		this.room.add(`|bestofwaitend`).update();
+	}
+	advanceGame() {
+		this.clearWait();
+		this.startNextGame();
+	}
+	broadcastWaitState() {
+		const endField = this.paused ? '' : `E${this.nextBattleTimerEnd ?? 0}`;
+		const remainingField = this.paused ? `P${this.pausedRemainingMs ?? 0}` : '';
+		const pauseBy = this.pauseRequestedBy === 0 ? 'p1' : this.pauseRequestedBy === 1 ? 'p2' : '';
+		this.room.add(
+			`|bestofwait|${this.gameNumber + 1}|${this.bestOf}|${this.wins.p1}|${this.wins.p2}|${endField}|${remainingField}|` +
+			`${this.readyState[0] ? '1' : '0'}|${this.readyState[1] ? '1' : '0'}|${pauseBy}|${this.roomid}`
+		).update();
+	}
+	/** 0 if this user is p1, 1 if p2, null if they aren't a player in this battle. */
+	private slotFor(user: User): 0 | 1 | null {
+		if (this.p1 && user.id === this.p1.id) return 0;
+		if (this.p2 && user.id === this.p2.id) return 1;
+		return null;
+	}
+	confirmReady(user: User) {
+		if (!this.waiting) throw new Chat.ErrorMessage(`There's no active between-game wait to ready up for.`);
+		const slot = this.slotFor(user);
+		if (slot === null) throw new Chat.ErrorMessage(`You aren't a player in this battle.`);
+		this.readyState[slot] = true;
+		this.broadcastWaitState();
+		if (this.readyState[0] && this.readyState[1]) this.advanceGame();
+	}
+	requestPause(user: User) {
+		if (!this.waiting) throw new Chat.ErrorMessage(`There's no active between-game wait to pause.`);
+		const slot = this.slotFor(user);
+		if (slot === null) throw new Chat.ErrorMessage(`You aren't a player in this battle.`);
+		if (this.paused) throw new Chat.ErrorMessage(`The timer is already paused.`);
+		if (this.pauseRequestedBy === slot) {
+			throw new Chat.ErrorMessage(`You've already requested a pause; waiting for the other player to accept.`);
+		}
+		this.pauseRequestedBy = slot;
+		this.broadcastWaitState();
+		const opponent = slot === 0 ? this.p2 : this.p1;
+		const cmd = `/msgroom ${this.roomid},/acceptpause`;
+		this.room.add(
+			`|c|~|/uhtml pauserequest,<div class="infobox"><p style="margin:6px">${Utils.escapeHTML(user.name)} wants to pause the timer.</p>` +
+			`<p style="margin:6px"><button class="button notifying" name="send" value="${cmd}">Accept Pause</button></p></div>`
+		).update();
+		opponent?.sendRoom(`|tempnotify|choice|Pause requested|${user.name} wants to pause the between-game timer.`);
+	}
+	acceptPause(user: User) {
+		if (!this.waiting) throw new Chat.ErrorMessage(`There's no active between-game wait to pause.`);
+		const slot = this.slotFor(user);
+		if (slot === null) throw new Chat.ErrorMessage(`You aren't a player in this battle.`);
+		if (this.pauseRequestedBy === null) throw new Chat.ErrorMessage(`There's no pending pause request.`);
+		if (this.pauseRequestedBy === slot) throw new Chat.ErrorMessage(`You can't accept your own pause request.`);
+		this.paused = true;
+		this.pausedRemainingMs = Math.max(0, (this.nextBattleTimerEnd ?? Date.now()) - Date.now());
+		this.nextBattleTimerEnd = null;
+		this.pauseRequestedBy = null;
+		this.room.add(`|uhtmlchange|pauserequest,`).add(`|html|The between-game timer has been paused.`).update();
+		this.broadcastWaitState();
+	}
+	resumePause(user: User) {
+		if (!this.paused) throw new Chat.ErrorMessage(`The timer isn't paused.`);
+		const slot = this.slotFor(user);
+		if (slot === null) throw new Chat.ErrorMessage(`You aren't a player in this battle.`);
+		this.paused = false;
+		this.nextBattleTimerEnd = Date.now() + (this.pausedRemainingMs ?? 0);
+		this.pausedRemainingMs = null;
+		this.room.add(`|html|The between-game timer has resumed.`).update();
+		this.broadcastWaitState();
+	}
+	/** Bo1 -> Bo3 -> Bo5. null once already at Bo5 - there's nowhere further to extend to. */
+	static nextBestOf(bestOf: number): number | null {
+		if (bestOf >= 5) return null;
+		return bestOf + 2;
+	}
+	/**
+	 * Runback: extend a just-finished battle/set to a longer bestOf, in the same room, without
+	 * creating a new challenge - mutual agreement shape (each player calls this once; the second
+	 * call to land a matching value executes it), since unlike a fresh Rematch, a real opponent
+	 * has to agree before their finished result gets extended.
+	 */
+	requestRunback(user: User, newBestOf: number) {
+		if (!this.ended) throw new Chat.ErrorMessage(`You can only runback after the battle has ended.`);
+		const slot = this.slotFor(user);
+		if (slot === null) throw new Chat.ErrorMessage(`You aren't a player in this battle.`);
+		const expected = RoomBattle.nextBestOf(this.bestOf);
+		if (newBestOf !== expected) {
+			throw new Chat.ErrorMessage(
+				expected ?
+					`You can only runback to a best-of-${expected} from here.` :
+					`This set is already a best-of-${this.bestOf}; there's nowhere left to extend to.`
+			);
+		}
+		const player = slot === 0 ? this.p1 : this.p2;
+		const opponent = slot === 0 ? this.p2 : this.p1;
+		player.runbackRequest = newBestOf;
+		if (opponent.runbackRequest === newBestOf) {
+			this.runback(newBestOf);
+			return;
+		}
+		const cmd = `/msgroom ${this.roomid},/requestrunback ${newBestOf}`;
+		this.room.add(
+			`|c|~|/uhtml runback,<div class="infobox"><p style="margin:6px">${Utils.escapeHTML(user.name)} wants to extend this to a best-of-${newBestOf}!</p>` +
+			`<p style="margin:6px">This is just for fun - only the original best-of-${this.bestOf} result counts for rank.</p>` +
+			`<p style="margin:6px"><button class="button notifying" name="send" value="${cmd}">Accept Runback (Best of ${newBestOf})</button></p></div>`
+		).update();
+		opponent.sendRoom(
+			`|tempnotify|choice|Runback requested|${user.name} wants to extend this set to a best-of-${newBestOf} (won't affect rank)!`
+		);
+	}
+	/** Both players have agreed - bump the target and continue in the same room immediately, unrated. */
+	runback(newBestOf: number) {
+		const wasRated = !!this.gameRated;
+		this.bestOf = newBestOf as 1 | 3 | 5;
+		this.winThreshold = Math.floor((this.bestOf - this.ties) / 2) + 1;
+		// The original result (if rated) already submitted its ladder update at the deciding
+		// end() call, and that stands - zeroing gameRated/rated here means every future game in
+		// this extended set is unambiguously friendly, not a second, double-counting result.
+		this.gameRated = 0;
+		(this as any).rated = 0;
+		for (const p of this.players) {
+			p.runbackRequest = null;
+			p.sendRoom(`|tempnotifyoff|choice`);
+		}
+		this.room.add(`|uhtmlchange|runback,`).add(
+			`|html|<div class="infobox">Runback! Extending to a best-of-${newBestOf}...` +
+			(wasRated ? ` The rest of this set is unrated.` : ``) + `</div>`
+		).update();
+		(this as any).ended = false;
+		this.startNextGame();
+	}
 	override destroy() {
+		if (this.nextBattleTimer) { clearInterval(this.nextBattleTimer); this.nextBattleTimer = null; }
 		if (!this.ended) {
 			this.setEnded();
 			this.room.parent?.game?.onBattleWin?.(this.room, '');

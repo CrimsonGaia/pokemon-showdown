@@ -93,10 +93,21 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	 *  Used for Best-of-set cross-game knowledge persistence (Side.setKnowledge). */
 	trueAbility = '';
 	revealedItem = '';
+	itemCharge: boolean | null = null;
+	abilityCharge: string | null = null;
+	abilityChargeInfo: { count?: number, max?: number } | null = null;
+	/** Why a dulled stone is dulled: the weather/terrain cause and/or turns left from a hit. */
+	itemChargeInfo: { cause?: string, turns?: number, count?: number, max?: number } | null = null;
 	item = '';
 	itemEffect = '';
 	prevItem = '';
 	prevItemEffect = '';
+	/** The last berry this Pokemon ate, which is what Belch draws its effect from (sent by the server as -belchitem). */
+	lastEatenBerry = '';
+	/** Berry this Pokemon just stole and ate; its heal message must not be read as a held item. */
+	stolenBerry = '';
+	/** Berry icon to fly in when a stealing item (Sharp Beak) is first attributed to this Pokemon. */
+	flyItem = '';
 	/** The Pokemon's own set item, once genuinely revealed - unlike `item`, this is never
 	 *  overwritten by a transfer mechanic (Trick/Switcheroo, Thief/Covet/Magician/Pickpocket,
 	 *  Bestow, Symbiosis-given, Pickup) that puts a DIFFERENT item in this Pokemon's hands, and
@@ -121,6 +132,9 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	/** Dragon Cheer's stack count, mirrored from the sim via `-dragoncheer`. */
 	dragonCheer = 0;
 	maxDragonCheer = 3;
+	/** Seed Gift's remaining charges (counts down from 6), mirrored via `-seedgift`; null until revealed, since 0 here means "exhausted", not "unused". */
+	seedGiftCharges: number | null = null;
+	maxSeedGiftCharges = 6;
 	/** Stockpile's stack count, mirrored from the sim via `-stockpile`; persists across switching. */
 	stockpile = 0;
 	/**
@@ -130,23 +144,28 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	 */
 	mossArmorBroken = false;
 	mudArmorBroken = false;
+	webArmorBroken = false;
+	/** Actions until Web Armor regrows, mirrored from the sim via `-webarmorcd`. */
+	webArmorCur = 0;
+	webArmorMax = 0;
 	maxStockpile = 6;
 	guardActionMoveId = '';
 	guardActionCur = 0;
 	guardActionMax = 0;
 	/** Dreamer's dreamed species so far this cycle (up to 3, oldest first), mirrored from the sim via `-dreamerdream`. */
 	dreamerSpecies: string[] = [];
+	/** Tera Shell's types already used up this battle, mirrored from the sim via `-terashell`; persists across switching. */
+	teraShellUsed: string[] = [];
+	/** Starter Dough's baked/burnt progression (0=none, 1=baked, 2=burnt), mirrored from the sim via the ability's own `-activate` message; persists across switching. */
+	starterDoughState: 0 | 1 | 2 = 0;
 	/**
 	 * Live height(m)/weight(kg), mirrored from the sim via `-heightweight` - already includes
 	 * this Pokemon's Size tier (XS-XL) plus any in-battle change (Dynamax Cannon, Bulk Up,
-	 * Growth, Autotomize...). `original*` is set once, from the very first `-heightweight` this
-	 * Pokemon ever receives (its size-adjusted starting value) - current is overwritten every
-	 * time. Both null until the first message arrives (species-only fallback used until then).
+	 * Growth, Autotomize...). Null until the first `-heightweight` message arrives (species-only
+	 * fallback used until then).
 	 */
 	currentHeightm: number | null = null;
 	currentWeightkg: number | null = null;
-	originalHeightm: number | null = null;
-	originalWeightkg: number | null = null;
 	/** Size tier (XS/S/M/L/XL), mirrored from the sim via `-heightweight`. */
 	sizeTier: string | null = null;
 	/** [[moveName, ppUsed]] */
@@ -495,23 +514,40 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 		const addedType = (this.volatiles.typeadd ? this.volatiles.typeadd[1] : '');
 		return [types, addedType];
 	}
-	isGrounded(serverPokemon?: ServerPokemon) {
+	isGrounded(serverPokemon?: ServerPokemon, forTerrain = false) { return this.getGroundingInfo(serverPokemon, forTerrain).grounded; }
+	// Mirrors the sim's isGrounded from public info; `by` names the deciding effects.
+	getGroundingInfo(serverPokemon?: ServerPokemon, forTerrain = false): { grounded: boolean, by: string[], viaAbility: boolean } {
 		const battle = this.side.battle;
-		if (battle.hasPseudoWeather('Gravity')) { return true; } 
-		else if (this.volatiles['ingrain'] && battle.gen >= 4) { return true; } 
-		else if (this.volatiles['smackdown']) { return true; }
+		const flying = this.getTypeList(serverPokemon).includes('Flying');
+		const abilities = [this.effectiveAbility(serverPokemon), this.effectiveAbility2(serverPokemon)].filter(Boolean);
+		const abilityNames = (...ids: string[]) => abilities.filter(name => ids.includes(toID(name)));
 		let item = toID(serverPokemon ? serverPokemon.item : this.item);
-		let ability = toID(this.effectiveAbility(serverPokemon));
-		if (battle.hasPseudoWeather('Magic Room') || this.volatiles['embargo'] || ability === 'klutz') { item = '' as ID; }
-		if (item === 'ironball') { return true; }
-		if (ability === 'levitate') { return false; }
-		// These volatiles are tracked here by the display name each one's own -start message uses
-		// (run through toID by the generic -start handler), NOT the sim's own internal condition id
-		// (magnetriseairborne, discombobulated) - see battle-tooltips.ts's VOLATILE_EFFECTIVENESS
-		// table for the same distinction.
-		if (this.volatiles['magnetrise'] || this.volatiles['discombobulate']) { return false; }
-		if (item === 'airballoon') { return false; }
-		return !this.getTypeList(serverPokemon).includes('Flying');
+		if (battle.hasPseudoWeather('Magic Room') || this.volatiles['embargo'] || abilityNames('klutz').length) { item = '' as ID; }
+		const weather = battle.abilityActive(['Air Lock', 'Cloud Nine']) ? '' : battle.weather;
+		const windName = weather === 'turbulentwinds' ? 'Turbulent Winds' : weather === 'deltastream' ? 'Delta Stream' : '';
+		const groundedBy: string[] = [];
+		if (battle.hasPseudoWeather('Gravity')) groundedBy.push('Gravity');
+		if (this.volatiles['ingrain'] && battle.gen >= 4) groundedBy.push('Ingrain');
+		if (this.volatiles['smackdown']) groundedBy.push('Smack Down');
+		if (item === 'ironball') groundedBy.push('Iron Ball');
+		const antigravity = [...abilityNames('antigravitysystem', 'icestilts', 'lunamancy'), ...(this.volatiles['roost'] ? [] : abilityNames('cargoflier'))];
+		if (antigravity.length) return { grounded: false, by: antigravity, viaAbility: false };
+		const lunamancy = (mon: Pokemon | null) => !!mon && !mon.fainted && toID(mon.effectiveAbility()) === 'lunamancy';
+		if (['sunnyday', 'desolateland', 'eclipse'].includes(weather) && this.side.foe.active.some(lunamancy)) { return { grounded: true, by: ['Lunamancy'], viaAbility: false }; }
+		if (flying && windName) return { grounded: false, by: groundedBy.length ? [windName] : [], viaAbility: false };
+		const airborneBy = abilityNames('aerodynamic', 'eelevate', 'levitate', 'stormswrath');
+		const viaAbility = !flying && airborneBy.length > 0;
+		if (!forTerrain && battle.terrain) airborneBy.push(...abilityNames('surgesurfer'));
+		if (windName && (this.getTypeList(serverPokemon).includes('Bug') || abilityNames('galeforce').length)) airborneBy.push(windName);
+		if (this.volatiles['discombobulate']) airborneBy.push('Discombobulate');
+		if (this.volatiles['magnetrise']) airborneBy.push('Magnet Rise');
+		if (this.volatiles['balloonphysics']) airborneBy.push('Balloon Physics');
+		if (this.volatiles['airborne']) airborneBy.push('Utility Umbrella');
+		if (this.volatiles['superconductor'] && ['hail', 'snowscape'].includes(weather)) airborneBy.push('Superconductor');
+		if (item === 'airballoon') airborneBy.push('Air Balloon');
+		if ((flying || airborneBy.length) && this.side.active.some(mate => mate !== this && lunamancy(mate))) { return { grounded: false, by: [...airborneBy, 'Lunamancy'], viaAbility: false }; }
+		if (groundedBy.length) return { grounded: true, by: groundedBy, viaAbility: false };
+		return { grounded: !flying && !airborneBy.length, by: airborneBy, viaAbility };
 	}
 	effectiveAbility(serverPokemon?: ServerPokemon) {
 		const ability = this.side.battle.dex.abilities.get(serverPokemon?.ability || this.ability || serverPokemon?.baseAbility || '');
@@ -785,7 +821,7 @@ export class Side {
 						if (curPoke === poke) continue;
 						if (curPoke.fainted) continue;
 						if (this.active.includes(curPoke)) continue;
-						if (curPoke.speciesForme === 'Zoroark' || curPoke.speciesForme === 'Zorua' || curPoke.ability === 'Illusion') {
+						if (curPoke.speciesForme === 'Zoroark' || curPoke.speciesForme === 'Zorua' || curPoke.ability === 'Illusion' || curPoke.ability2 === 'Illusion') {
 							illusionFound = curPoke;
 							break;
 						}
@@ -920,6 +956,7 @@ export class Side {
 		pokemon.details = pokemon.details.replace(/, tera:[a-z]+/i, '');
 		pokemon.searchid = pokemon.searchid.replace(/, tera:[a-z]+/i, '');
 		if (pokemon.side.faintCounter < 100) pokemon.side.faintCounter++;
+		if (toID(pokemon.getSpeciesForme()) === 'necrozmaultra') this.battle.scene.necrozmaUltraFaintCheck(pokemon);
 		this.battle.scene.animFaint(pokemon);
 	}
 	destroy() {
@@ -927,6 +964,24 @@ export class Side {
 		this.battle = null!;
 		this.foe = null!;
 	}
+}
+/** Mirrors the server's `|bestofwait|` protocol line - see BestOfGame/TestBattle's ready-up timer. */
+export interface BestOfWaitState {
+	gameNum: number;
+	bestOf: number;
+	p1wins: number;
+	p2wins: number;
+	/** ms-since-epoch the timer ends at; null while paused. */
+	endTime: number | null;
+	/** ms remaining, frozen; null while running. */
+	remainingMs: number | null;
+	paused: boolean;
+	p1ready: boolean;
+	p2ready: boolean;
+	/** Which side has a pending pause request out, awaiting the other's accept. */
+	pauseRequestedBy: 'p1' | 'p2' | null;
+	/** The roomid ready-up/pause commands must be sent to (the set's wrapper room for ranked Best-of-X, or this same room for Test Battle). */
+	setRoomId: string;
 }
 export interface PokemonDetails {
 	details: string;
@@ -997,7 +1052,7 @@ export class Battle {
 	/** null = not seeking, 0 = seek start, Infinity = seek end, otherwise: seek turn number */
 	seeking: number | null = null;
 	activeMoveIsSpread: string | null = null;
-	subscription: ((state:'playing' | 'paused' | 'turn' | 'atqueueend' | 'callback' | 'ended' | 'error') => void) | null;
+	subscription: ((state:'playing' | 'paused' | 'turn' | 'atqueueend' | 'callback' | 'ended' | 'error' | 'bestof') => void) | null;
 	mute = false;
 	messageFadeTime = 300;
 	messageShownTime = 1;
@@ -1054,6 +1109,13 @@ export class Battle {
 	sides: Side[] = null!;
 	myPokemon: ServerPokemon[] | null = null;
 	myAllyPokemon: ServerPokemon[] | null = null;
+	/** Keeps the request's ServerPokemon item in step with mid-turn item logs, since the request only refreshes next turn. */
+	syncServerItem(poke: Pokemon, itemId: string) {
+		const list = poke.side === this.mySide ? this.myPokemon : poke.side === this.mySide?.ally ? this.myAllyPokemon : null;
+		if (!list) return;
+		const serverPoke = list[poke.side.pokemon.indexOf(poke)];
+		if (serverPoke && serverPoke.ident.slice(serverPoke.ident.indexOf(': ') + 2) === poke.name) serverPoke.item = itemId;
+	}
 	lastMove = '';
 	gen = 8;
 	dex: ModdedDex = Dex;
@@ -1070,6 +1132,12 @@ export class Battle {
 	/** Games won so far in this set, going into the current game. */
 	p1wins = 0;
 	p2wins = 0;
+	/** Set by the 'win'/'tie' protocol message; undefined until the current game ends. */
+	winnerName: string | undefined = undefined;
+	/** Which seat won the just-finished game of a Best-of set, from 'bestofscore' - disambiguates same-name Test Battle self-play seats that a plain name comparison against winnerName can't tell apart. */
+	lastGameWinnerSeat: 'p1' | 'p2' | null = null;
+	/** Ready-up/pause state between games of a Best-of set; null outside that window. See 'bestofwait'. */
+	bestOfWait: BestOfWaitState | null = null;
 	gameType: 'singles' | 'doubles' | 'triples' | 'multi' | 'freeforall' | 'rotation' = 'singles';
 	compatMode = true;
 	rated: string | boolean = false;
@@ -1282,6 +1350,7 @@ export class Battle {
 	winner(winner?: string) {
 		this.log(['win', winner || '']);
 		this.ended = true;
+		this.winnerName = winner;
 		this.subscription?.('ended');
 	}
 	prematureEnd() {
@@ -1334,7 +1403,7 @@ export class Battle {
 				this.weatherTimeLeft = exactDuration;
 				this.weatherMinTimeLeft = 0;
 			} else {
-				let isExtremeWeather = (weather === 'deltastream' || weather === 'desolateland' || weather === 'primordialsea');
+				let isExtremeWeather = (weather === 'deltastream' || weather === 'desolateland' || weather === 'primordialsea' || weather === 'eclipse');
 				if (poke) {
 					if (ability) { this.activateAbility(poke, ability.name); }
 					this.weatherTimeLeft = (this.gen <= 5 || isExtremeWeather) ? 0 : 8;
@@ -1525,6 +1594,7 @@ export class Battle {
 		this.scene.updateStatbar(pokemon);
 		if (effect.id in BattleStatusAnims) { this.scene.runStatusAnim(effect.id, [pokemon]); }
 		this.activateAbility(pokemon, effect);
+		this.revealItemEffect(pokemon, effect);
 		if (move.id) pokemon.rememberMove(move.name, 0);
 		switch (effect.id) {
 		case 'par':
@@ -1598,15 +1668,24 @@ export class Battle {
 			const tag = effectLabel.slice(0, bar);
 			const abilityName = effectLabel.slice(bar + 1).split(':')[0];
 			if (!abilityName) continue;
-			if (tag === 'ABILITY_IMMUNE' || tag === 'ABILITY_QUIRK') {
-				poke.rememberAbility(abilityName);
-			} else if (tag === 'EFFECT_QUIRK' && abilityName !== 'Fear' && abilityName !== 'Phantom Frost') {
-				// Fear is a status condition, not an ability - never feed it to rememberAbility.
-				poke.rememberAbility(abilityName);
-			}
+			if (tag === 'ABILITY_IMMUNE' || tag === 'ABILITY_QUIRK') { poke.rememberAbility(abilityName); }
 		}
 	}
+	/** An item named by an effect tag (`item: X`, `[from] item: X`) is revealed on its holder, unless it was already consumed. */
+	revealItemEffect(pokemon: Pokemon | null | undefined, effect: Dex.Effect) {
+		if (!pokemon || effect.effectType !== 'Item') return;
+		if (pokemon.prevItem === effect.name || ['eaten', 'popped', 'consumed', 'held up'].includes(pokemon.prevItemEffect)) return;
+		pokemon.item = effect.name;
+		pokemon.rememberTrueItem(effect.name);
+	}
+	// Commands that already reveal items themselves (or carry a transfer, not a holder) are skipped.
+	revealItemFromMessage(args: Args, kwArgs: KWArgs) {
+		if (['-damage', '-heal', '-status', '-item', '-enditem'].includes(args[0])) return;
+		if (kwArgs.from) { this.revealItemEffect(this.getPokemon(kwArgs.of) || this.getPokemon(args[1]), Dex.getEffect(kwArgs.from)); }
+		if (['-activate', '-block', '-start', '-end', '-fail'].includes(args[0]) && args[2]) { this.revealItemEffect(this.getPokemon(args[1]), Dex.getEffect(args[2])); }
+	}
 	runMinor(args: Args, kwArgs: KWArgs, nextArgs?: Args, nextKwargs?: KWArgs) {
+		this.revealItemFromMessage(args, kwArgs);
 		if (nextArgs && nextKwargs) {
 			if (args[2] === 'Sturdy' && args[0] === '-activate') { args[2] = 'ability: Sturdy'; }
 			if (['-crit', '-supereffective', '-resisted'].includes(args[0]) || args[2] === 'ability: Sturdy') { kwArgs.then = '.'; }
@@ -1644,7 +1723,7 @@ export class Battle {
 				this.activateAbility(ofpoke, effect);
 				if (effect.effectType === 'Item') {
 					const itemPoke = ofpoke || poke;
-					if (itemPoke.prevItem !== effect.name && !CONSUMED.includes(itemPoke.prevItemEffect)) {
+					if (itemPoke.prevItem !== effect.name && itemPoke.stolenBerry !== effect.name && !CONSUMED.includes(itemPoke.prevItemEffect)) {
 						itemPoke.item = effect.name;
 						itemPoke.rememberTrueItem(effect.name);
 					}
@@ -1698,7 +1777,7 @@ export class Battle {
 				let ofpoke = this.getPokemon(kwArgs.of);
 				this.activateAbility(ofpoke || poke, effect);
 				if (effect.effectType === 'Item' && !CONSUMED.includes(poke.prevItemEffect)) {
-					if (poke.prevItem !== effect.name) { poke.item = effect.name; poke.rememberTrueItem(effect.name); }
+					if (poke.prevItem !== effect.name && poke.stolenBerry !== effect.name) { poke.item = effect.name; poke.rememberTrueItem(effect.name); }
 				}
 				switch (effect.id) {
 				case 'lunardance':
@@ -1943,9 +2022,53 @@ export class Battle {
 			}
 			break;
 		}
+		case '-webarmorcd': {
+			let poke = this.getPokemon(args[1]);
+			if (poke) {
+				poke.webArmorCur = parseInt(args[2], 10) || 0;
+				poke.webArmorMax = parseInt(args[3], 10) || 0;
+			}
+			break;
+		}
 		case '-dreamerdream': {
 			let poke = this.getPokemon(args[1]);
 			if (poke) { poke.dreamerSpecies = args[2] ? args[2].split(',') : []; }
+			break;
+		}
+		case '-belchitem': {
+			const poke = this.getPokemon(args[1]);
+			if (poke) poke.lastEatenBerry = Dex.items.get(args[2]).name;
+			break;
+		}
+		case '-itemcharge': {
+			const poke = this.getPokemon(args[1]);
+			if (poke) {
+				poke.itemCharge = args[2] === '1' ? true : args[2] === '0' ? false : null;
+				const info: { cause?: string, turns?: number, count?: number, max?: number } = {};
+				for (const part of (args[3] || '').split(',')) {
+					const key = part.slice(0, part.indexOf(':'));
+					const value = part.slice(part.indexOf(':') + 1);
+					if (key === 'env') info.cause = value;
+					else if (key === 'hit') info.turns = parseInt(value, 10);
+					else if (key === 'count') { const [count, max] = value.split('/'); info.count = parseInt(count, 10); info.max = parseInt(max, 10); }
+				}
+				poke.itemChargeInfo = info.cause || info.turns || info.max ? info : null;
+			}
+			break;
+		}
+		case '-abilitycharge': {
+			const poke = this.getPokemon(args[1]);
+			if (poke) {
+				poke.abilityCharge = args[2] && args[2] !== '-' ? args[2] : null;
+				let count: number | undefined;
+				let max: number | undefined;
+				for (const part of (args[3] || '').split(',')) {
+					const key = part.slice(0, part.indexOf(':'));
+					const value = part.slice(part.indexOf(':') + 1);
+					if (key === 'count') { const [c, m] = value.split('/'); count = parseInt(c, 10); max = parseInt(m, 10); }
+				}
+				poke.abilityChargeInfo = poke.abilityCharge && max ? { count, max } : null;
+			}
 			break;
 		}
 		case '-heightweight': {
@@ -1953,8 +2076,6 @@ export class Battle {
 			if (poke) {
 				const heightm = Number(args[2]) / 1000;
 				const weightkg = Number(args[3]) / 10;
-				if (poke.originalHeightm === null) poke.originalHeightm = heightm;
-				if (poke.originalWeightkg === null) poke.originalWeightkg = weightkg;
 				poke.currentHeightm = heightm;
 				poke.currentWeightkg = weightkg;
 				poke.sizeTier = args[4] || 'M';
@@ -2201,6 +2322,15 @@ export class Battle {
 			this.scene.updateStatbarIfExists(poke);
 			break;
 		}
+		case '-seedgift': {
+			const poke = this.getPokemon(args[1]);
+			if (!poke) break;
+			const [currentText, maxText] = (args[2] || '').split('/');
+			poke.seedGiftCharges = parseInt(currentText || '0', 10) || 0;
+			poke.maxSeedGiftCharges = parseInt(maxText || '6', 10) || 6;
+			this.scene.updateStatbarIfExists(poke);
+			break;
+		}
 		case '-stockpile': {
 			const poke = this.getPokemon(args[1]);
 			if (!poke) break;
@@ -2208,6 +2338,11 @@ export class Battle {
 			poke.stockpile = parseInt(currentText || '0', 10) || 0;
 			poke.maxStockpile = parseInt(maxText || '6', 10) || 6;
 			this.scene.updateStatbarIfExists(poke);
+			break;
+		}
+		case '-terashell': {
+			const poke = this.getPokemon(args[1]);
+			if (poke) { poke.teraShellUsed = args[2] ? args[2].split(',') : []; }
 			break;
 		}
 		case '-item': {
@@ -2229,6 +2364,7 @@ export class Battle {
 			poke.item = item.name;
 			poke.revealedItem = item.name;
 			poke.itemEffect = '';
+			this.syncServerItem(poke, item.id);
 			poke.removeVolatile('airballoon' as ID);
 			if (item.id === 'airballoon') poke.addVolatile('airballoon' as ID);
 			// Only a handful of these effect.id values genuinely reveal poke's OWN set item -
@@ -2311,6 +2447,7 @@ export class Battle {
 				poke.itemEffect = '';
 				poke.prevItem = item.name;
 				poke.prevItemEffect = '';
+				this.syncServerItem(poke, '');
 			}
 			poke.removeVolatile('airballoon' as ID);
 			poke.addVolatile('itemremoved' as ID);
@@ -2318,6 +2455,8 @@ export class Battle {
 				poke.prevItemEffect = 'eaten';
 				this.scene.runOtherAnim('consume' as ID, [poke]);
 				this.lastMove = item.id;
+			} else if (kwArgs.broken) {
+				poke.prevItemEffect = 'broken';
 			} else if (kwArgs.weaken) {
 				poke.prevItemEffect = 'eaten';
 				this.lastMove = item.id;
@@ -2332,9 +2471,21 @@ export class Battle {
 					this.scene.runOtherAnim('itemoff' as ID, [poke]);
 					this.scene.resultAnim(poke, 'Item knocked off', 'neutral');
 					break;
-				case 'stealeat':
+				case 'stealeat': {
 					poke.prevItemEffect = 'stolen';
+					const thief = this.getPokemon(kwArgs.of);
+					if (thief) {
+						thief.stolenBerry = item.name;
+						if (kwArgs.item) {
+							const heldItem = Dex.items.get(kwArgs.item);
+							thief.item = heldItem.name;
+							thief.revealedItem = heldItem.name;
+							thief.rememberTrueItem(heldItem.name);
+							thief.flyItem = item.name;
+						}
+					}
 					break;
+				}
 				case 'gem':
 					poke.prevItemEffect = 'consumed';
 					break;
@@ -2729,7 +2880,7 @@ export class Battle {
 			let effect = Dex.getEffect(args[2]);
 			let fromeffect = Dex.getEffect(kwArgs.from);
 			poke.removeVolatile(effect.id);
-			if (kwArgs.silent && !(effect.id === 'protosynthesis' || effect.id === 'quarkdrive')) { } // do nothing
+			if (kwArgs.silent && !(effect.id === 'protosynthesis' || effect.id === 'quarkdrive' || effect.id === 'leap' || effect.id === 'burrow' || effect.id === 'disperse')) { } // do nothing
 			else {
 				switch (effect.id) {
 				case 'dynamax':
@@ -2738,7 +2889,13 @@ export class Battle {
 				case 'powertrick':
 					this.scene.resultAnim(poke, 'Power Trick', 'neutral');
 					break;
+				case 'leap':
+				case 'burrow':
+				case 'disperse':
+					this.scene.anim(poke, { time: 100 });
+					break;
 				case 'skydrop':
+				case 'abduct':
 					if (kwArgs.interrupt) { this.scene.anim(poke, { time: 100 }); }
 					break;
 				case 'confusion':
@@ -2777,6 +2934,9 @@ export class Battle {
 					break;
 				case 'slowstart':
 					this.scene.resultAnim(poke, 'Slow Start ended', 'good');
+					break;
+				case 'magnetrise':
+					this.scene.resultAnim(poke, 'Magnet Rise ended', 'good');
 					break;
 				case 'perishsong': // for backwards compatibility
 					poke.removeVolatile('perish3' as ID);
@@ -2892,6 +3052,16 @@ export class Battle {
 			case 'mudarmor':
 				poke.mudArmorBroken = true;
 				break;
+			case 'webarmor':
+				// Same -activate message for both breaking and regrowing - toggle off the
+				// current state rather than always setting broken.
+				poke.webArmorBroken = !poke.webArmorBroken;
+				if (!poke.webArmorBroken) { poke.webArmorCur = 0; poke.webArmorMax = 0; }
+				break;
+			case 'starterdough':
+				// Same -activate message for both baked and burnt - advance the progression.
+				poke.starterDoughState = poke.starterDoughState >= 2 ? 2 : (poke.starterDoughState + 1) as 1 | 2;
+				break;
 			case 'poltergeist':
 				poke.item = kwArgs.item;
 				poke.itemEffect = 'disturbed';
@@ -2977,12 +3147,15 @@ export class Battle {
 				poke.addMovestatus('charge' as ID);
 				break;
 			case 'forewarn':
-				if (target) { target.rememberMove(kwArgs.move, 0); } 
+				if (target) { target.rememberMove(kwArgs.move, 0); }
 				else {
 					let foeActive = [] as Pokemon[];
 					for (const maybeTarget of poke.side.foe.active) { if (maybeTarget && !maybeTarget.fainted) foeActive.push(maybeTarget); }
 					if (foeActive.length === 1) { foeActive[0].rememberMove(kwArgs.move, 0); }
 				}
+				break;
+			case 'anticipation':
+				if (target) { target.rememberMove(kwArgs.move, 0); }
 				break;
 			case 'lingeringaroma':
 			case 'mummy':
@@ -3407,6 +3580,7 @@ export class Battle {
 				break;
 			}
 			case 'turn': {
+				for (const side of this.sides) { for (const pokemon of side.pokemon) { pokemon.stolenBerry = ''; pokemon.flyItem = ''; } }
 				this.setTurn(parseInt(args[1], 10));
 				this.log(args);
 				break;
@@ -3441,6 +3615,47 @@ export class Battle {
 				this.bestOf = parseInt(args[2], 10) || 0;
 				this.p1wins = parseInt(args[3], 10) || 0;
 				this.p2wins = parseInt(args[4], 10) || 0;
+				this.ended = false;
+				this.winnerName = undefined;
+				this.bestOfWait = null;
+				// Re-arms the turn===-1 check that triggers scene.updateBgm() on the next |start.
+				this.turn = -1;
+				this.scene.resetBgmForNewGame();
+				this.scene.updateTeamBar();
+				this.subscription?.('bestof');
+				break;
+			}
+			case 'bestofwait': { // bestofwait|GAMENUM|BESTOF|P1WINS|P2WINS|E<endtime>|P<remainingms>|P1READY|P2READY|PAUSEREQUESTEDBY|SETROOMID
+				const [endRaw, remainingRaw] = [args[5], args[6]];
+				this.bestOfWait = {
+					gameNum: parseInt(args[1], 10) || 0,
+					bestOf: parseInt(args[2], 10) || 0,
+					p1wins: parseInt(args[3], 10) || 0,
+					p2wins: parseInt(args[4], 10) || 0,
+					paused: !!remainingRaw,
+					endTime: endRaw ? parseInt(endRaw.slice(1), 10) : null,
+					remainingMs: remainingRaw ? parseInt(remainingRaw.slice(1), 10) : null,
+					p1ready: args[7] === '1',
+					p2ready: args[8] === '1',
+					pauseRequestedBy: (args[9] as 'p1' | 'p2') || null,
+					setRoomId: args[10] || '',
+				};
+				this.scene.setWaitingMusic(true);
+				this.subscription?.('bestof');
+				break;
+			}
+			case 'bestofwaitend': {
+				this.bestOfWait = null;
+				this.scene.setWaitingMusic(false);
+				this.subscription?.('bestof');
+				break;
+			}
+			case 'bestofscore': { // bestofscore|P1WINS|P2WINS|WINNERSEAT - sent right alongside |win| so the scoreboard updates immediately
+				this.p1wins = parseInt(args[1], 10) || 0;
+				this.p2wins = parseInt(args[2], 10) || 0;
+				this.lastGameWinnerSeat = (args[3] as 'p1' | 'p2') || null;
+				this.scene.updateTeamBar();
+				this.subscription?.('bestof');
 				break;
 			}
 			case 'gametype': {

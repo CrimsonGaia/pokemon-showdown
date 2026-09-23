@@ -10,6 +10,7 @@
  * @license MIT
  */
 import { Dex, toID } from './dex';
+import { moveDisplayCategory } from './dex-moves';
 import { Teams } from './teams';
 import { Field } from './field';
 import { Pokemon, type EffectState, RESTORATIVE_BERRIES } from './pokemon';
@@ -27,14 +28,7 @@ export type ChannelMessages<T extends ChannelID | -1> = Record<T, string[]>;
 const splitRegex = /^\|split\|p([1234])\n(.*)\n(.*)|.+/gm;
 export function extractChannelMessages<T extends ChannelID | -1>(message: string, channelIds: T[]): ChannelMessages<T> {
 	const channelIdSet = new Set(channelIds);
-	const channelMessages: ChannelMessages<ChannelID | -1> = {
-		[-1]: [],
-		0: [],
-		1: [],
-		2: [],
-		3: [],
-		4: [],
-	};
+	const channelMessages: ChannelMessages<ChannelID | -1> = { [-1]: [], 0: [], 1: [], 2: [], 3: [], 4: [], };
 	for (const [lineMatch, playerMatch, secretMessage, sharedMessage] of message.matchAll(splitRegex)) {
 		const player = playerMatch ? parseInt(playerMatch) : 0;
 		for (const channelId of channelIdSet) {
@@ -120,6 +114,8 @@ export class Battle {
 	actions: BattleActions;
 	queue: BattleQueue;
 	readonly faintQueue: { target: Pokemon, source: Pokemon | null, effect: Effect | null, }[];
+	/** Residual heals that were a no-op because the target was already at max HP - retried once, after everything else in the Residual phase. */
+	readonly residualHealRetries: { effect: Effect, state: EffectState, target: Pokemon }[];
 	readonly log: string[];
 	readonly inputLog: string[];
 	readonly messageLog: string[];
@@ -137,11 +133,17 @@ export class Battle {
 	p1wins: number;
 	p2wins: number;
 	winner?: string;
+	/** The winning side's id - unambiguous even when both sides share a display name (Test Battle). */
+	winnerSlot?: SideID | null;
 	effect: Effect;
 	effectState: EffectState;
 	event: AnyObject;
 	events: AnyObject | null;
 	eventDepth: number;
+	effectivenessTrace: { effect: Effect, delta: number }[] = [];
+	effectivenessAttackType = '';
+	/** While set, every ability on the other side of this Pokemon is ignored (Ability Shield's defensive calculations). */
+	abilityShieldTarget: Pokemon | null = null;
 	activeMove: ActiveMove | null;
 	activePokemon: Pokemon | null;
 	activeTarget: Pokemon | null;
@@ -182,8 +184,7 @@ export class Battle {
 		this.id = '';
 		this.debugMode = format.debug || !!options.debug;
 		// Require debug mode and explicitly passed true/false
-		this.forceRandomChance = (this.debugMode && typeof options.forceRandomChance === 'boolean') ?
-			options.forceRandomChance : null;
+		this.forceRandomChance = (this.debugMode && typeof options.forceRandomChance === 'boolean') ? options.forceRandomChance : null;
 		this.deserialized = !!options.deserialized;
 		this.strictChoices = !!options.strictChoices;
 		this.formatData = this.initEffectState({ id: format.id });
@@ -200,6 +201,7 @@ export class Battle {
 		this.queue = new BattleQueue(this);
 		this.actions = new BattleActions(this);
 		this.faintQueue = [];
+		this.residualHealRetries = [];
 		this.inputLog = [];
 		this.messageLog = [];
 		this.sentLogPos = 0;
@@ -297,26 +299,9 @@ export class Battle {
 	 * 5. EffectOrder, low to high (default 0)
 	 * Doesn't reference `this` so doesn't need to be bound.
 	 */
-	comparePriority(this: void, a: AnyObject, b: AnyObject) {
-		return -((b.order || 4294967296) - (a.order || 4294967296)) ||
-			((b.priority || 0) - (a.priority || 0)) ||
-			((b.speed || 0) - (a.speed || 0)) ||
-			-((b.subOrder || 0) - (a.subOrder || 0)) ||
-			-((b.effectOrder || 0) - (a.effectOrder || 0)) ||
-			0;
-	}
-	static compareRedirectOrder(this: void, a: AnyObject, b: AnyObject) {
-		return ((b.priority || 0) - (a.priority || 0)) ||
-			((b.speed || 0) - (a.speed || 0)) ||
-			-(((b.effectOrder ?? b.state?.effectOrder ?? 0) - (a.effectOrder ?? a.state?.effectOrder ?? 0))) ||
-			0;
-	}
-	static compareLeftToRightOrder(this: void, a: AnyObject, b: AnyObject) {
-		return -((b.order || 4294967296) - (a.order || 4294967296)) ||
-			((b.priority || 0) - (a.priority || 0)) ||
-			-((b.index || 0) - (a.index || 0)) ||
-			0;
-	}
+	comparePriority(this: void, a: AnyObject, b: AnyObject) { return -((b.order || 4294967296) - (a.order || 4294967296)) || ((b.priority || 0) - (a.priority || 0)) || ((b.speed || 0) - (a.speed || 0)) || -((b.subOrder || 0) - (a.subOrder || 0)) || -((b.effectOrder || 0) - (a.effectOrder || 0)) || 0; }
+	static compareRedirectOrder(this: void, a: AnyObject, b: AnyObject) { return ((b.priority || 0) - (a.priority || 0)) || ((b.speed || 0) - (a.speed || 0)) || -(((b.effectOrder ?? b.state?.effectOrder ?? 0) - (a.effectOrder ?? a.state?.effectOrder ?? 0))) || 0; }
+	static compareLeftToRightOrder(this: void, a: AnyObject, b: AnyObject) { return -((b.order || 4294967296) - (a.order || 4294967296)) || ((b.priority || 0) - (a.priority || 0)) || -((b.index || 0) - (a.index || 0)) || 0; }
 	/** Sort a list, resolving speed ties the way the games do. */
 	speedSort<T extends AnyObject>(list: T[], comparator: (a: T, b: T) => number = this.comparePriority) {
 		if (list.length < 2) return;
@@ -341,6 +326,7 @@ export class Battle {
 			sorted += nextIndexes.length;
 		}
 	}
+	//region events
 	// Runs an event with no source on each Pokémon on the field, in Speed order.
 	eachEvent(eventid: string, effect?: Effect | null, relayVar?: boolean) {
 		const actives = this.getAllActive();
@@ -356,7 +342,7 @@ export class Battle {
 	fieldEvent(eventid: string, targets?: Pokemon[]) {
 		const callbackName = `on${eventid}`;
 		let getKey: undefined | 'duration';
-		if (eventid === 'Residual') { getKey = 'duration'; }
+		if (eventid === 'Residual') { getKey = 'duration'; this.residualHealRetries.splice(0); }
 		let handlers = this.findFieldEventHandlers(this.field, `onField${eventid}`, getKey);
 		for (const side of this.sides) {
 			if (side.n < 2 || !side.allySide) { handlers = handlers.concat(this.findSideEventHandlers(side, `onSide${eventid}`, getKey)); }
@@ -422,15 +408,19 @@ export class Battle {
 			this.faintMessages();
 			if (this.ended) return;
 		}
+		if (eventid === 'Residual' && this.residualHealRetries.length && !this.field.getPseudoWeather('timebreak')) {
+			const retries = this.residualHealRetries.splice(0);
+			for (const { effect, state, target } of retries) {
+				if (!target.hp || target.fainted) continue;
+				this.singleEvent('Residual', effect, state, target);
+				this.faintMessages();
+				if (this.ended) return;
+			}
+		}
 	}
 	/** The entire event system revolves around this function and runEvent. */
-	singleEvent(
-		eventid: string, effect: Effect, state: EffectState | Record<string, never> | null,
-		target: string | Pokemon | Side | Field | Battle | null, source?: string | Pokemon | Effect | false | null,
-		sourceEffect?: Effect | string | null, relayVar?: any, customCallback?: unknown
-	) {
-		if (this.eventDepth >= 8) {
-			// oh fuck
+	singleEvent(eventid: string, effect: Effect, state: EffectState | Record<string, never> | null, target: string | Pokemon | Side | Field | Battle | null, source?: string | Pokemon | Effect | false | null, sourceEffect?: Effect | string | null, relayVar?: any, customCallback?: unknown) {
+		if (this.eventDepth >= 8) { // oh fuck
 			this.add('message', 'STACK LIMIT EXCEEDED');
 			this.add('message', 'PLEASE REPORT IN BUG THREAD');
 			this.add('message', 'Event: ' + eventid);
@@ -459,7 +449,7 @@ export class Battle {
 			this.debug(eventid + ' handler suppressed by Embargo, Klutz or Magic Room');
 			return relayVar;
 		}
-		if (eventid !== 'End' && effect.effectType === 'Ability' && (target instanceof Pokemon) && target.ignoringAbility()) {
+		if (eventid !== 'End' && effect.effectType === 'Ability' && (target instanceof Pokemon) && target.ignoringAbility(effect)) {
 			this.debug(eventid + ' handler suppressed by Gastro Acid or Neutralizing Gas');
 			return relayVar;
 		}
@@ -487,11 +477,6 @@ export class Battle {
 		this.event = parentEvent;
 		return returnVal === undefined ? relayVar : returnVal;
 	}
-	/**
-	 * Returns the effectOrder of the ability slot (1 or 2) matching one of abilityIds, or
-	 * slot 1's effectOrder if abilityIds isn't given. Used to order simultaneous-priority
-	 * effects (Dancer/Musician) against Pokemon with two active abilities.
-	 */
 	getAbilityEffectOrder(pokemon: Pokemon, abilityIds?: string[]) {
 		const wanted = abilityIds?.map(id => toID(id));
 		const slots = pokemon.getAbilitySlots();
@@ -501,31 +486,15 @@ export class Battle {
 		}
 		return 0;
 	}
-	/**
-	 * Runs eventid against every active ability slot on holder. For call sites outside the
-	 * normal runEvent/findEventHandlers pipeline (which already dispatches to both ability
-	 * slots on its own target - see the ability1/ability2 pushes in findEventHandlers above).
-	 * This is for directly notifying a specific Pokemon's abilities from outside that pipeline,
-	 * e.g. trap checks run once per foe rather than through the foe's own handler list.
-	 */
-	runAbilityEventNotify(
-		eventid: string, holder: Pokemon, target?: Pokemon | null, source?: Pokemon | null,
-		effect?: Effect | null, ...args: any[]
-	) {
-		const slots = holder.getActiveAbilitySlots();
-		for (const slot of slots) {
-			if (!slot.state) continue;
-			this.singleEvent(eventid, slot.effect, slot.state, target ?? holder, source, effect, ...args);
+	runAbilityEventNotify(eventid: string, holder: Pokemon, target?: Pokemon | null, source?: Pokemon | null, effect?: Effect | null, ...args: any[]) {
+		const callbackName = `on${eventid}`;
+		const handlers = [ ...this.findPokemonEventHandlers(holder, callbackName), ...this.findFieldEventHandlers(this.field, callbackName, undefined, holder), ...this.findSideEventHandlers(holder.side, callbackName, undefined, holder), ...this.findBattleEventHandlers(callbackName, undefined, holder),];
+		for (const handler of handlers) {
+			if (!handler.state) continue;
+			this.singleEvent(eventid, handler.effect, handler.state, target ?? holder, source, effect, ...args);
 		}
 	}
-	runEvent(
-		eventid: string, target?: Pokemon | Pokemon[] | Side | Battle | null, source?: string | Pokemon | false | null,
-		sourceEffect?: Effect | null, relayVar?: any, onEffect?: boolean, fastExit?: boolean
-	) {
-		// if (Battle.eventCounter) {
-		// 	if (!Battle.eventCounter[eventid]) Battle.eventCounter[eventid] = 0;
-		// 	Battle.eventCounter[eventid]++;
-		// }
+	runEvent(eventid: string, target?: Pokemon | Pokemon[] | Side | Battle | null, source?: string | Pokemon | false | null, sourceEffect?: Effect | null, relayVar?: any, onEffect?: boolean, fastExit?: boolean) {
 		if (this.eventDepth >= 8) { // oh fuck
 			this.add('message', 'STACK LIMIT EXCEEDED');
 			this.add('message', 'PLEASE REPORT IN BUG THREAD');
@@ -617,10 +586,7 @@ export class Battle {
 			effect.effectType === 'Item' && (effectHolder instanceof Pokemon) && effectHolder.ignoringItem()) {
 				if (eventid !== 'Update') { this.debug(eventid + ' handler suppressed by Embargo, Klutz or Magic Room'); }
 				continue;
-			} else if (
-				eventid !== 'End' && effect.effectType === 'Ability' &&
-				(effectHolder instanceof Pokemon) && effectHolder.ignoringAbility()
-			) {
+			} else if (eventid !== 'End' && effect.effectType === 'Ability' && (effectHolder instanceof Pokemon) && effectHolder.ignoringAbility(effect)) {
 				if (eventid !== 'Update') { this.debug(eventid + ' handler suppressed by Gastro Acid or Neutralizing Gas'); }
 				continue;
 			}
@@ -639,6 +605,7 @@ export class Battle {
 				this.effect = parentEffect;
 				this.effectState = parentEffectState;
 			} else { returnVal = handler.callback; }
+			if (eventid === 'Effectiveness' && typeof returnVal === 'number' && returnVal !== relayVar) { this.effectivenessTrace.push({ effect: handler.effect, delta: returnVal - relayVar }); }
 			if (returnVal !== undefined) {
 				relayVar = returnVal;
 				if (!relayVar || fastExit) {
@@ -693,10 +660,6 @@ export class Battle {
 			}
 		}
 		if (callbackName.endsWith('SwitchIn') || callbackName.endsWith('RedirectTarget')) {
-			// If multiple hazards are present on one side, their event handlers all perfectly tie in speed, priority,
-			// and subOrder. They should activate in the order they were created, which is where effectOrder comes in.
-			// This also applies to speed ties for which ability like Lightning Rod redirects moves.
-			// TODO: In-game, other events are also sorted this way, but that's an implementation for another refactor
 			handler.effectOrder = handler.state?.effectOrder;
 		}
 		if (handler.effectHolder && (handler.effectHolder as Pokemon).getStat) {
@@ -705,9 +668,6 @@ export class Battle {
 			if (handler.effect.effectType === 'Ability' && handler.effect.name === 'Magic Bounce' &&
 			callbackName === 'onAllyTryHitSide') { handler.speed = pokemon.getStat('spe', true, true); }
 			if (callbackName.endsWith('SwitchIn')) {
-				// Pokemon speeds including ties are resolved before all onSwitchIn handlers and aren't re-sorted in-between
-				// so we subtract a fractional speed from each Pokemon's respective event handlers by using the index of their
-				// unique field position in a pre-sorted-by-speed array
 				const fieldPositionValue = pokemon.side.n * this.sides.length + pokemon.position;
 				handler.speed -= this.speedOrder.indexOf(fieldPositionValue) / (this.activePerHalf * 2);
 			}
@@ -716,17 +676,13 @@ export class Battle {
 	}
 	getCallback(target: Pokemon | Side | Field | Battle, effect: Effect, callbackName: string) {
 		let callback: Function | undefined = (effect as any)[callbackName];
-		// Abilities and items Start at different times during the SwitchIn event, so we run their onStart handlers
-		// during the SwitchIn event instead of running the Start event during switch-ins
-		// gens 4 and before still use the old system, though
 		if (callback === undefined && target instanceof Pokemon && this.gen >= 5 && callbackName === 'onSwitchIn' && !(effect as any).onAnySwitchIn && (['Ability', 'Item'].includes(effect.effectType) || ( effect.effectType === 'Status' && ['ability', 'item'].includes(effect.id.split(':')[0]) ))) { callback = (effect as any).onStart; }
 		return callback;
 	}
 	findEventHandlers(target: Pokemon | Pokemon[] | Side | Battle, eventName: string, source?: Pokemon | null) {
 		let handlers: EventListener[] = [];
 		if (Array.isArray(target)) {
-			for (const [i, pokemon] of target.entries()) {
-				// console.log(`Event: ${eventName}, Target: ${pokemon}, ${i}`);
+			for (const [i, pokemon] of target.entries()) { // console.log(`Event: ${eventName}, Target: ${pokemon}, ${i}`);
 				const curHandlers = this.findEventHandlers(pokemon, eventName, source);
 				for (const handler of curHandlers) {
 					handler.target = pokemon; // Original "effectHolder"
@@ -804,16 +760,7 @@ export class Battle {
 			const slotConditionState = side.slotConditions[pokemon.position][conditionid];
 			const slotCondition = this.dex.conditions.getByID(conditionid as ID);
 			callback = this.getCallback(pokemon, slotCondition, callbackName);
-			if (callback !== undefined || (getKey && slotConditionState[getKey])) {
-				handlers.push(this.resolvePriority({
-					effect: slotCondition,
-					callback,
-					state: slotConditionState,
-					end: side.removeSlotCondition,
-					endCallArgs: [side, pokemon, slotCondition.id],
-					effectHolder: pokemon,
-				}, callbackName));
-			}
+			if (callback !== undefined || (getKey && slotConditionState[getKey])) { handlers.push(this.resolvePriority({ effect: slotCondition, callback, state: slotConditionState, end: side.removeSlotCondition, endCallArgs: [side, pokemon, slotCondition.id], effectHolder: pokemon, }, callbackName)); }
 		}
 		return handlers;
 	}
@@ -826,10 +773,7 @@ export class Battle {
 		if (this.events && (callback = this.events[callbackName]) !== undefined) {
 			for (const handler of callback) {
 				const state = (handler.target.effectType === 'Format') ? this.formatData : null;
-				handlers.push({
-					effect: handler.target, callback: handler.callback, state, end: null, effectHolder: customHolder || this,
-					priority: handler.priority, order: handler.order, subOrder: handler.subOrder,
-				});
+				handlers.push({ effect: handler.target, callback: handler.callback, state, end: null, effectHolder: customHolder || this, priority: handler.priority, order: handler.order, subOrder: handler.subOrder, });
 			}
 		}
 		return handlers;
@@ -841,12 +785,7 @@ export class Battle {
 			const pseudoWeatherState = field.pseudoWeather[id];
 			const pseudoWeather = this.dex.conditions.getByID(id as ID);
 			callback = this.getCallback(field, pseudoWeather, callbackName);
-			if (callback !== undefined || (getKey && pseudoWeatherState[getKey])) {
-				handlers.push(this.resolvePriority({
-					effect: pseudoWeather, callback, state: pseudoWeatherState,
-					end: customHolder ? null : field.removePseudoWeather, effectHolder: customHolder || field,
-				}, callbackName));
-			}
+			if (callback !== undefined || (getKey && pseudoWeatherState[getKey])) { handlers.push(this.resolvePriority({ effect: pseudoWeather, callback, state: pseudoWeatherState, end: customHolder ? null : field.removePseudoWeather, effectHolder: customHolder || field, }, callbackName)); }
 		}
 		const weather = field.getWeather();
 		callback = this.getCallback(field, weather, callbackName);
@@ -924,6 +863,7 @@ export class Battle {
 		if (eventHandlers === undefined) { this.events[callbackName] = [eventHandler]; } 
 		else { eventHandlers.push(eventHandler); }
 	}
+	//region Check Contact
 	checkMoveMakesContact(move: ActiveMove, attacker: Pokemon, defender: Pokemon, announcePads = false) {
 		if (move.flags['contact'] && attacker.hasItem('protectivepads')) {
 			if (announcePads) {
@@ -1003,10 +943,6 @@ export class Battle {
 			for (let i = 0; i < this.sides.length; i++) {
 				const side = this.sides[i];
 				if (!side.pokemonLeft) continue;
-				// immediateOnly (mid-turn requests only) excludes fainted replacements - those are
-				// deferred to end-of-turn (see turnLoop()) so the new Pokemon isn't exposed to the
-				// rest of the turn it fainted in. Living forced-switches (U-turn, Eject Button,
-				// Emergency Exit, etc.) still request immediately as before.
 				const switchTable = side.active.map(pokemon => {
 					if (!pokemon?.switchFlag) return false;
 					if (immediateOnly && pokemon.fainted) return false;
@@ -1096,9 +1032,10 @@ export class Battle {
 	tie() { return this.win(); }
 	win(side?: SideID | '' | Side | null) {
 		if (this.ended) return false;
-		if (side && typeof side === 'string') { side = this.getSide(side); } 
+		if (side && typeof side === 'string') { side = this.getSide(side); }
 		else if (!side || !this.sides.includes(side)) { side = null; }
 		this.winner = side ? side.name : '';
+		this.winnerSlot = side ? side.id : null;
 		this.add('');
 		if (side?.allySide) { this.add('win', side.name + ' & ' + side.allySide.name); } 
 		else if (side) { this.add('win', side.name); } 
@@ -1227,7 +1164,7 @@ export class Battle {
 					if (!species.abilities) continue;
 					for (const abilitySlot in species.abilities) {
 						const abilityName = species.abilities[abilitySlot as keyof Species['abilities']];
-						if (abilityName === source.ability1 || abilityName === source.ability2) { continue; } // pokemon event was already run above so we don't need to run it again.
+						if (toID(abilityName) === source.ability1 || toID(abilityName) === source.ability2) { continue; } // pokemon event was already run above so we don't need to run it again.
 						const ruleTable = this.ruleTable;
 						if ((ruleTable.has('+hackmons') || !ruleTable.has('obtainableabilities')) && !this.format.team) { continue; } // hackmons format
 						else if (abilitySlot === 'H' && species.unreleasedHidden) { continue; } // unreleased hidden ability
@@ -1659,6 +1596,7 @@ export class Battle {
 		if (target.fainted) this.faint(target);
 		return damage;
 	}
+	//region Healing
 	heal(damage: number, target?: Pokemon, source: Pokemon | null = null, effect: 'drain' | Effect | null = null) {
 		if (this.event) {
 			target ||= this.event.target;
@@ -1666,6 +1604,11 @@ export class Battle {
 			effect ||= this.effect;
 		}
 		if (effect === 'drain') effect = this.dex.conditions.getByID(effect as ID);
+		// Affinity/Aversion also affects healing, not just damage
+		if (source && effect && effect.effectType === 'Move' && (effect as Move).flags) {
+			const flagAffinityModifier = this.actions.getFlagAffinityModifier(source, (effect as Move).flags);
+			if (flagAffinityModifier !== 1) { damage = this.modify(damage, flagAffinityModifier); }
+		}
 		if (damage && damage <= 1) damage = 1;
 		damage = this.trunc(damage);
 		// for things like Liquid Ooze, the Heal event still happens when nothing is healed.
@@ -1678,6 +1621,7 @@ export class Battle {
 		switch (effect?.id) {
 		case 'leechseed':
 		case 'rest':
+		case 'roomservice':
 			this.add('-heal', target, target.getHealth, '[silent]');
 			break;
 		case 'drain':
@@ -1687,6 +1631,9 @@ export class Battle {
 			break;
 		case 'zpower':
 			this.add('-heal', target, target.getHealth, '[zeffect]');
+			break;
+		case 'healer': // announced once by the ability itself
+			this.add('-heal', target, target.getHealth);
 			break;
 		default:
 			if (!effect) break;
@@ -1698,18 +1645,26 @@ export class Battle {
 		this.runEvent('Heal', target, source, effect, finalDamage);
 		return finalDamage;
 	}
-	// An ability blocking a hit via its own onTryHit (Sap Sipper, Bulletproof, Soundproof, etc.) has
-	// no real type-chart matchup to report - Pokemon#runImmunity's chain construction is for a
-	// genuine type/flag immunity, not an ability blocking the move outright - so this builds its own
-	// row instead: the move's own triggering type or flag stands in for the usual "attacking type"
-	// (so it gets a real type/flag icon, same as any other row), and the ability's name takes the
-	// "defending type" slot instead of a real type, so the row reads "GRASS vs Sap Sipper" exactly
-	// like a genuine type interaction reads "GRASS vs FIRE".
+	healOrDefer(damage: number, target?: Pokemon, source: Pokemon | null = null, effect: 'drain' | Effect | null = null) {
+		if (this.event) {
+			target ||= this.event.target;
+			source ||= this.event.source;
+			effect ||= this.effect;
+		}
+		const wasFull = !!target?.hp && target.hp >= target.maxhp;
+		const result = this.heal(damage, target, source, effect);
+		if (!result && wasFull && target) this.deferHeal(target);
+		return result;
+	}
+	deferHeal(target: Pokemon) {
+		if (!this.effect || !this.effectState) return;
+		this.residualHealRetries.push({ effect: this.effect, state: this.effectState, target });
+	}
 	abilityImmuneMessage(target: Pokemon, move: ActiveMove, abilityName: string, trigger: { kind: 'type' | 'flag', label: string }) {
 		const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
 		const targetTypes = target.getTypes();
 		const header = [
-			move.name, move.type, move.type2 || '', move.category, moveFlags.join(','),
+			move.name, move.type, move.type2 || '', moveDisplayCategory(move), moveFlags.join(','),
 			target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', -99,
 		].join('~');
 		const entry = [
@@ -1721,31 +1676,110 @@ export class Battle {
 			`[from] ability:${abilityName}`, '[chain] ' + header + '##' + entry
 		);
 	}
-	// A move whose ignoreImmunity bypasses an ability's own onTryHit block (Sour Extract vs. Sap
-	// Sipper) skips that ability's normal messaging entirely - it just lets the hit through with no
-	// annotation, since the block lives outside the type chart runEffectiveness already builds a
-	// chain for. Stashes a note on the move instead of emitting a message directly here: the
-	// ability's onTryHit fires before getDamage()'s own effectiveness chain is built for this same
-	// hit, so runEffectiveness (Pokemon#runEffectiveness) picks this up and folds it into that
-	// chain as its own row - reusing the exact same MOVE_QUIRK styling Bitter Extract's
-	// resistance-canceling already uses, rather than a second, parallel "bypass" system.
+	itemImmuneMessage(target: Pokemon, move: ActiveMove, itemName: string, trigger: { kind: 'type' | 'flag', label: string }) {
+		const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
+		const targetTypes = target.getTypes();
+		const header = [
+			move.name, move.type, move.type2 || '', moveDisplayCategory(move), moveFlags.join(','),
+			target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', -99,
+		].join('~');
+		const entry = [trigger.kind, trigger.label, itemName, 0, `ITEM_IMMUNE:${itemName}:${trigger.label}:${trigger.kind}`, '1', ''].join('~');
+		this.add('-resisted', target, "It doesn't affect [POKEMON]...", `[from] item: ${itemName}`, '[chain] ' + header + '##' + entry);
+	}
+	flagImmuneMessage(target: Pokemon, move: ActiveMove, flag: string, defendingType: string) {
+		const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
+		const targetTypes = target.getTypes();
+		const header = [
+			move.name, move.type, move.type2 || '', moveDisplayCategory(move), moveFlags.join(','),
+			target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', -99,
+		].join('~');
+		const entry = ['flag', flag, defendingType, 0, '', '1'].join('~');
+		this.add('-resisted', target, "It doesn't affect [POKEMON]...", '[chain] ' + header + '##' + entry);
+	}
 	registerAbilityImmunityBypass(move: ActiveMove, type: string, abilityName: string) {
-		// The pre-hit event this fires from can run more than once for the same hit (e.g. once per
-		// step that re-checks TryHit), so guard against the same type piling up multiple identical
-		// chain rows instead of tracking down every caller that re-triggers it.
 		const bypasses = ((move as any).abilityImmunityBypasses ??= []) as { type: string, abilityName: string }[];
 		if (!bypasses.some(b => b.type === type && b.abilityName === abilityName)) bypasses.push({ type, abilityName });
 	}
-	// A resistance/weakness an ability or status condition grants against a specific incoming type
-	// (Thick Fat vs. Fire/Ice, Ore Eater... er, Phantom Frost ignoring Fire's Ice-resistance) has no
-	// event of its own the type chart dispatches to - unlike a move's own onEffectiveness, which
-	// Pokemon#runEffectiveness already reads directly. Rather than move the real damage math (still
-	// a plain chainModify in the ability/condition's own onSourceModifyDamage/onSourceModifyAtk/
-	// onSourceModifySpA/onModifyDamage hook - untouched by this) into that event and risk changing
-	// *where* in the multiplication chain it applies, this only stashes a side-channel note for
-	// runEffectiveness to fold into the same chain it already builds, purely for display - same
-	// pattern as registerAbilityImmunityBypass above, generalized to carry a real mod instead of
-	// always implying a full bypass-to-neutral.
+	// Companion-proc helpers: a Pokemon's other ability still fires its own reaction when this
+	// one's immunity blocks the move that would have triggered it.
+	triggerGaleforce(pokemon: Pokemon) { this.field.setWeather('turbulentwinds'); }
+	triggerWindPower(pokemon: Pokemon) {
+		pokemon.addVolatile('charge');
+		this.boost({ spa: 1 }, pokemon, pokemon, this.dex.abilities.get('windpower'));
+	}
+	triggerRattled(pokemon: Pokemon) { this.boost({ spe: 1 }, pokemon); }
+	triggerPressurizedCell(pokemon: Pokemon) {
+		this.add('-activate', pokemon, 'ability: Pressurized Cell');
+		this.actions.useMove('pressurizedcell', pokemon, { sourceEffect: this.dex.abilities.get('pressurizedcell') });
+	}
+	triggerFlareBoost(pokemon: Pokemon) { this.boost({ spa: 1, spe: 1 }, pokemon, pokemon); }
+	triggerThermalExchange(pokemon: Pokemon) { this.boost({ atk: 1 }, pokemon); }
+	triggerSteamEngine(pokemon: Pokemon) { this.boost({ spe: 6 }, pokemon); }
+	// Reapplies grounded entry hazards to a Pokemon that just became grounded mid-battle (losing
+	// airborne-ness), as if it had just switched in.
+	applyGroundedHazards(pokemon: Pokemon) {
+		const side = pokemon.side;
+		if (side.sideConditions['stickyweb']) {
+			if (!pokemon.hasItem('heavydutyboots')) {
+				this.add('-activate', pokemon, 'move: Sticky Web');
+				this.boost({ spe: -1 }, pokemon, side.foe.active[0], this.dex.getActiveMove('stickyweb'));
+			}
+		}
+		if (side.sideConditions['spikes']) {
+			if (!pokemon.hasItem('heavydutyboots') && !pokemon.hasType('Bug')) {
+				const layers = side.sideConditions['spikes'].layers;
+				const damageAmounts = [0, 3, 4, 6]; // 1/8, 1/6, 1/4
+				this.damage(damageAmounts[layers] * pokemon.maxhp / 24, pokemon, pokemon, this.dex.conditions.get('spikes'));
+			}
+		}
+		if (side.sideConditions['toxicspikes']) {
+			if (pokemon.hasType('Poison')) {
+				this.add('-sideend', side, 'move: Toxic Spikes', `[of] ${pokemon}`);
+				side.removeSideCondition('toxicspikes');
+			} else if (!pokemon.hasType('Steel') && !pokemon.hasItem('heavydutyboots') && !pokemon.hasType('Bug')) {
+				const layers = side.sideConditions['toxicspikes'].layers;
+				if (layers >= 2) { pokemon.trySetStatus('tox', side.foe.active[0]); }
+				else { pokemon.trySetStatus('psn', side.foe.active[0]); }
+			}
+		}
+		if (side.sideConditions['caltrops']) {
+			if (!pokemon.hasItem('heavydutyboots')) {
+				const layers = side.sideConditions['caltrops'].layers || 1;
+				const damageAmounts = [0, 3, 4, 6]; // 1/8, 1/6, 1/4
+				this.damage(damageAmounts[layers] * pokemon.maxhp / 24, pokemon, pokemon, this.dex.conditions.get('caltrops'));
+			}
+		}
+	}
+	// Tells clients when a holder's item charge changes (state only, never the item) so the hover tooltip can show a pip.
+	syncItemCharges() {
+		for (const side of this.sides) {
+			for (const pokemon of side.active) {
+				if (!pokemon || pokemon.fainted) continue;
+				const state = pokemon.getItemChargeState();
+				const info = state === null ? '' : pokemon.getItemChargeInfo();
+				const signature = state === null ? '' : `${pokemon.item}:${state ? 1 : 0}:${info}`;
+				if (signature === pokemon.itemChargeSent) continue;
+				pokemon.itemChargeSent = signature;
+				if (info) { this.add('-itemcharge', pokemon, '0', info); }
+				else { this.add('-itemcharge', pokemon, state === null ? '-' : state ? '1' : '0'); }
+			}
+		}
+	}
+	// Tells clients when a holder's tracked ability charge (e.g. Slow Start's counter) changes, so the hover tooltip can show a pip.
+	syncAbilityCharges() {
+		for (const side of this.sides) {
+			for (const pokemon of side.active) {
+				if (!pokemon || pokemon.fainted) continue;
+				const slot = pokemon.getAbilityChargeSlot();
+				const info = slot === null ? '' : pokemon.getAbilityChargeInfo();
+				const signature = slot === null ? '' : `${pokemon.getAbility(slot).id}:${info}`;
+				if (signature === pokemon.abilityChargeSent) continue;
+				pokemon.abilityChargeSent = signature;
+				if (info) { this.add('-abilitycharge', pokemon, pokemon.getAbility(slot!).id, info); }
+				else { this.add('-abilitycharge', pokemon, '-'); }
+			}
+		}
+	}
 	registerEffectivenessNote(move: ActiveMove, type: string, sourceName: string, mod: number) {
 		const notes = ((move as any).effectivenessNotes ??= []) as { type: string, sourceName: string, mod: number }[];
 		if (!notes.some(n => n.type === type && n.sourceName === sourceName)) notes.push({ type, sourceName, mod });
@@ -2063,7 +2097,14 @@ export class Battle {
 	getActionSpeed(action: AnyObject) {
 		if (action.choice === 'guard') {
 			const guardMove = action.pokemon.getGuardActionMove();
-			action.priority = guardMove ? guardMove.priority : 0;
+			let priority = guardMove ? guardMove.priority : 0;
+			if (guardMove) {
+				// Separate from 'ModifyPriority' (which is for real move choices) so an ability like
+				// this can't also accidentally boost the user's regular moves.
+				priority = this.singleEvent('ModifyGuardActionPriority', guardMove, null, action.pokemon, null, null, priority);
+				priority = this.runEvent('ModifyGuardActionPriority', action.pokemon, null, guardMove, priority);
+			}
+			action.priority = priority;
 			if (guardMove) {
 				action.moveid = guardMove.id;
 				action.move = guardMove;
@@ -2382,6 +2423,8 @@ export class Battle {
 		let action;
 		while ((action = this.queue.shift())) {
 			this.runAction(action);
+			this.syncItemCharges();
+			this.syncAbilityCharges();
 			if (this.requestState || this.ended) return;
 		}
 		if (this.sides.some(side => side.active.some(pokemon => pokemon && pokemon.switchFlag))) {
@@ -2640,6 +2683,7 @@ export class Battle {
 		if (!this.sentEnd && this.ended) {
 			const log = {
 				winner: this.winner,
+				winnerSlot: this.winnerSlot,
 				seed: this.prngSeed,
 				turns: this.turn,
 				p1: this.sides[0].name,

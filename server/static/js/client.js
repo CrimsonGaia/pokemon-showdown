@@ -1821,9 +1821,27 @@ function toId() { // toId has been renamed toID
 				delete app.dispatchingButton;
 			}
 		},
+		// Baseline interactive selectors that exist outside any room's own Backbone `events` map
+		// (bound as separate jQuery handlers, e.g. BattleTooltips' `.has-tooltip` touch/click
+		// listeners) - kept short since most interactivity is already covered by introspecting
+		// `this.events` in dispatchClickBackground below.
+		backgroundExcludeSelector: 'a, button, input, select, textarea, label, .has-tooltip, [data-entry], [tabindex]',
+		isInteractiveClickTarget: function (target) {
+			if ($(target).closest(this.backgroundExcludeSelector).length) return true;
+			// Also treat a click as "already handled" if it lands on anything this room has its
+			// own delegated 'click X' handler for (button/background handled separately above) -
+			// this makes every existing and future per-room click handler automatically exempt
+			// from stealing focus back to the chatbox, without needing to individually list them.
+			for (var key in this.events) {
+				var match = /^click\s+(.+)$/.exec(key);
+				if (match && $(target).closest(match[1]).length) return true;
+			}
+			return false;
+		},
 		dispatchClickBackground: function (e) {
 			app.dismissPopups();
 			if (e.shiftKey || (window.getSelection && !window.getSelection().isCollapsed)) { return; }
+			if (e.target && this.isInteractiveClickTarget(e.target)) { return; }
 			this.focus(e);
 		},
 		// communication

@@ -17,6 +17,7 @@
 import { Utils, ProcessManager } from '../../lib';
 import type { UserSettings } from '../users';
 import type { GlobalPermission, RoomPermission } from '../user-groups';
+import { TestBattle } from '../room-battle-test';
 
 export const crqHandlers: { [k: string]: Chat.CRQHandler } = {
 	userdetails(target, user, trustable) {
@@ -939,15 +940,40 @@ export const commands: Chat.ChatCommands = {
 	],
 
 	confirmready(target, room, user) {
-		const game = this.requireGame(Rooms.BestOfGame);
-		game.confirmReady(user);
+		room = this.requireRoom();
+		if (room.battle instanceof TestBattle) { room.battle.readyUp(user, target); return; }
+		if (!room.battle) throw new Chat.ErrorMessage(`Must be in a battle room.`);
+		room.battle.confirmReady(user);
+	},
+
+	requestpause(target, room, user) {
+		room = this.requireRoom();
+		if (room.battle instanceof TestBattle) { room.battle.requestPauseCmd(user, target); return; }
+		if (!room.battle) throw new Chat.ErrorMessage(`Must be in a battle room.`);
+		room.battle.requestPause(user);
+	},
+
+	acceptpause(target, room, user) {
+		room = this.requireRoom();
+		if (room.battle instanceof TestBattle) { room.battle.acceptPauseCmd(user, target); return; }
+		if (!room.battle) throw new Chat.ErrorMessage(`Must be in a battle room.`);
+		room.battle.acceptPause(user);
+	},
+
+	resumepause(target, room, user) {
+		room = this.requireRoom();
+		if (room.battle instanceof TestBattle) { room.battle.resumePauseCmd(user, target); return; }
+		if (!room.battle) throw new Chat.ErrorMessage(`Must be in a battle room.`);
+		room.battle.resumePause(user);
 	},
 
 	requestrunback(target, room, user) {
-		const game = this.requireGame(Rooms.BestOfGame);
+		room = this.requireRoom();
+		if (room.battle instanceof TestBattle) { room.battle.requestRunbackCmd(user, target); return; }
+		if (!room.battle) throw new Chat.ErrorMessage(`Must be in a battle room.`);
 		const n = parseInt(target, 10);
 		if (n !== 3 && n !== 5) return this.errorReply(`Usage: /requestrunback 3 or /requestrunback 5`);
-		game.requestRunback(user, n);
+		room.battle.requestRunback(user, n);
 	},
 
 	acceptopenteamsheets(target, room, user, connection, cmd) {

@@ -1,7 +1,7 @@
 export const ItemsText: { [id: IDEntry]: ItemText } = {
 	abilityshield: {
 		name: "Ability Shield",
-		shortDesc: "Holder's Ability cannot be changed, suppressed, or ignored by any effect.",
+		shortDesc: "Protects holder from the effects of enemy abilities in defensive calculations. Immune to protection breaking effects. If the user's Guard Action is Guard, upgrades it to Guard Lv2.",
 
 		block: "  [POKEMON]'s Ability is protected by the effects of its Ability Shield!",
 	},
@@ -15,7 +15,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	absorbbulb: {
 		name: "Absorb Bulb",
-		shortDesc: "Raises holder's Sp. Atk by 1 stage if hit by a Water-type attack. Single use.",
+		shortDesc: "1.2x damage on Draining moves. Holder resists Water Type moves and heals 1/8 MaxHP when hit by a Water Type attack. After absorbing 1 move the bulb bursts, giving the user Aqua Ring.",
 	},
 	adamantcrystal: {
 		name: "Adamant Crystal",
@@ -96,7 +96,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	babiriberry: {
 		name: "Babiri Berry",
-		shortDesc: "Halves damage taken from a supereffective Steel-type attack. Single use.",
+		shortDesc: "1st supereffective Steel hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, sets Caltrops on both sides and loses charge. Belch Effect: 20% chance to Burn target.",
 	},
 	banettite: {
 		name: "Banettite",
@@ -132,7 +132,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	bigroot: {
 		name: "Big Root",
-		shortDesc: "Holder gains 1.3x HP from draining/Aqua Ring/Ingrain/Leech Seed/Strength Sap.",
+		shortDesc: "Holder gains 1.5x HP from Draining moves, Aqua Ring, Ingrain, Leech Seed, Strength Sap.",
 		gen6: {
 			shortDesc: "Holder gains 1.3x HP from draining moves, Aqua Ring, Ingrain, and Leech Seed.",
 		},
@@ -229,7 +229,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	charcoal: {
 		name: "Charcoal",
-		shortDesc: "Holder's Fire-type attacks have 1.2x power.",
+		shortDesc: "1.2x power on holder's Fire type moves. Holder resists Dark/Ghost type moves. Dark, Ghost type holders take 1/16HP per turn.",
 		gen3: {
 			shortDesc: "Holder's Fire-type attacks have 1.1x power.",
 		},
@@ -244,7 +244,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	chartiberry: {
 		name: "Charti Berry",
-		shortDesc: "Halves damage taken from a supereffective Rock-type attack. Single use.",
+		shortDesc: "1st supereffective Rock hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, sets Stealth Rock on both sides and loses charge. Belch Effect: 130 BP, 20% flinch chance.",
 	},
 	cheriberry: {
 		name: "Cheri Berry",
@@ -264,7 +264,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	chilanberry: {
 		name: "Chilan Berry",
-		shortDesc: "Halves damage taken from a Normal-type attack. Single use.",
+		shortDesc: "Halves damage from a Normal-type attack. Fragile. Belch Effect: 140 BP, removes target's active aura. 1 time use.",
 	},
 	chilldrive: {
 		name: "Chill Drive",
@@ -288,7 +288,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	chopleberry: {
 		name: "Chople Berry",
-		shortDesc: "Halves damage taken from a supereffective Fighting-type attack. Single use.",
+		shortDesc: "1st supereffective Fighting hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, Burns holder. If broken while charged, also grants Focus Energy. Belch Effect: 10% chance to Burn target.",
 	},
 	clawfossil: {
 		name: "Claw Fossil",
@@ -310,11 +310,11 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	cobaberry: {
 		name: "Coba Berry",
-		shortDesc: "Halves damage taken from a supereffective Flying-type attack. Single use.",
+		shortDesc: "1st supereffective Flying hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken while charged, applies Wind Burst.",
 	},
 	colburberry: {
 		name: "Colbur Berry",
-		shortDesc: "Halves damage taken from a supereffective Dark-type attack. Single use.",
+		shortDesc: "If hit by contact move while holding, transfers to attacker. 1st supereffective Dark hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, sets Spikes on both sides and loses charge. Belch Effect: 20% chance to lower target's Attack 1 stage.",
 	},
 	cornerstonemask: {
 		name: "Cornerstone Mask",
@@ -339,7 +339,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	custapberry: {
 		name: "Custap Berry",
-		shortDesc: "Holder moves first in its priority bracket when at 1/4 max HP or less. Single use.",
+		shortDesc: "If HP≤1/3 (or 2/3 with Gluttony), holder moves 1st in its priority bracket, and heals 30HP. Fragile; if broken, heals 20HP and grants Pepped for 2 turns. Belch Effect: inflicts Lagging for 2 turns. 1 time use.",
 
 		activate: "  [POKEMON] can act faster than normal, thanks to its Custap Berry!",
 	},
@@ -364,8 +364,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	dawnstone: {
 		name: "Dawn Stone",
-		desc: "Evolves male Kirlia into Gallade and female Snorunt into Froslass when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x power on holder's Light, Solar moves. Holder resists Dark type, Lunar, Shadow moves. Holder's Dark type, Lunar, and Shadow moves fail. Item's effect is dulled under Eclipse, or for 2 turns after being hit by a Dark type, Lunar, or Shadow move.",
+		cant: "[POKEMON] can't use [MOVE] while holding its Dawn Stone!",
 	},
 	decidiumz: {
 		name: "Decidium Z",
@@ -415,7 +415,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	dragonfang: {
 		name: "Dragon Fang",
-		shortDesc: "Holder's Dragon-type attacks have 1.2x power.",
+		shortDesc: "1.2x power on holder's Dragon type, Bite moves. Bite moves have a 10% chance to inflict Dragonblight.",
 		gen3: {
 			shortDesc: "Holder's Dragon-type attacks have 1.1x power.",
 		},
@@ -478,8 +478,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	duskstone: {
 		name: "Dusk Stone",
-		desc: "Evolves Murkrow into Honchkrow, Misdreavus into Mismagius, Lampent into Chandelure, and Doublade into Aegislash when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x power on holder's Dark type, Shadow moves. Holder resists Light, Solar moves. Holder's Light, Solar moves fail. Item's effect is dulled under Sun, or for 2 turns after being hit by a Light or Solar move.",
+		cant: "[POKEMON] can't use [MOVE] while holding its Dusk Stone!",
 	},
 	earthplate: {
 		name: "Earth Plate",
@@ -617,8 +617,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	firestone: {
 		name: "Fire Stone",
-		desc: "Evolves Vulpix into Ninetales, Growlithe into Arcanine, Eevee into Flareon, and Pansear into Simisear when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x power on holder's Fire type moves. Holder resists Ice type moves. Immune to Freeze and Frostbite. Ice type holders take 1/16HP per turn. Item's effect is dulled under rain, or for 2 turns after being hit by a Water type move.",
 	},
 	firiumz: {
 		name: "Firium Z",
@@ -638,7 +637,9 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	floatstone: {
 		name: "Float Stone",
-		shortDesc: "Holder's weight is halved.",
+		shortDesc: "1/2 weight, 1.2x Speed. Holder is weak to Crash, Launch, and Throw moves.",
+
+		start: "  [POKEMON] moves like a weight has been lifted of their shoulder thanks to it's Float Stone!",
 	},
 	floettite: {
 		name: "Floettite",
@@ -827,7 +828,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	habanberry: {
 		name: "Haban Berry",
-		shortDesc: "Halves damage taken from a supereffective Dragon-type attack. Single use.",
+		shortDesc: "1st supereffective Dragon hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed while charged, Dragonblights holder and loses charge. Belch Effect: 30% chance to Dragonblight the target.",
 	},
 	hardstone: {
 		name: "Hard Stone",
@@ -899,8 +900,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	icestone: {
 		name: "Ice Stone",
-		desc: "Evolves Alolan Sandshrew into Alolan Sandslash, Alolan Vulpix into Alolan Ninetales, Eevee into Glaceon, and Galarian Darumaka into Galarian Darmanitan when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x power on holder's Ice type moves. Holder resists Water type moves. Immune to Burn. Fire, Grass type holders take 1/16HP per turn. Item's effect is dulled under Sun, or over Sea of Fire, or for 2 turns after being hit by a Fire type move.",
 		gen7: {
 			desc: "Evolves Alolan Sandshrew into Alolan Sandslash and Alolan Vulpix into Alolan Ninetales when used.",
 		},
@@ -930,7 +930,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	ironball: {
 		name: "Iron Ball",
-		shortDesc: "Holder is grounded, Speed halved. If Flying type, takes neutral Ground damage.",
+		shortDesc: "Holder's weight increases by 35 kg. Holder becomes grounded and is prevented from using Airborne moves. Lowers Speed by how much the ball adds to the holder's weight (weight x type modifier): 2x = 1x Speed, 1.5x = 0.9x, 1x = 0.8x, 0.75x = 0.7x, 0.5x = 0.5x. Type weight modifiers: Bug 4x, Dragon/Fighting 2x, Flying 0.5x.",
+		cant: "[POKEMON] can't use [MOVE] while holding its Iron Ball!",
 		gen4: {
 			shortDesc: "Holder's Speed is halved and it becomes grounded.",
 		},
@@ -949,11 +950,11 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	kasibberry: {
 		name: "Kasib Berry",
-		shortDesc: "Halves damage taken from a supereffective Ghost-type attack. Single use.",
+		shortDesc: "1st supereffective Ghost hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. While held: Grants immunity to Curse. Volatile; if disturbed while charged, inflicts Curse and loses charge. Belch Effect: cures target's Curse. 1 time use.",
 	},
 	kebiaberry: {
 		name: "Kebia Berry",
-		shortDesc: "Halves damage taken from a supereffective Poison-type attack. Single use.",
+		shortDesc: "1st supereffective Poison hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, inflicts poison; if broken while charged, inflicts Toxic Poison and sets Toxic Spikes on both sides. Belch Effect: 20% chance each to Toxic Poison or Poison target.",
 	},
 	keeberry: {
 		name: "Kee Berry",
@@ -982,7 +983,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	lansatberry: {
 		name: "Lansat Berry",
-		shortDesc: "Holder gains the Focus Energy effect when at 1/4 max HP or less. Single use.",
+		shortDesc: "When holder is at 2/3 HP or below (or 100% with Gluttony), gives the user +2 Crit Ratio and Rainbow. While held, gives the Luck volatile, increasing the chance of secondary effects by 20%. Belch Effect: +2 Crit Ratio to the target. Fragile Effect: +2 Crit Ratio to the holder.",
 	},
 	latiasite: {
 		name: "Latiasite",
@@ -1001,8 +1002,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	leafstone: {
 		name: "Leaf Stone",
-		desc: "Evolves Gloom into Vileplume, Weepinbell into Victreebel, Exeggcute into Exeggutor or Alolan Exeggutor, Eevee into Leafeon, Nuzleaf into Shiftry, and Pansage into Simisage when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x power on holder's Grass type moves. Holder resists Water type moves. Under Sun, heal holder 1/24HP and 1/6 chance to cure status at end of every turn. Item's effect is dulled under Hail or Snow, or for 2 turns after being hit by a Ice type move.",
 		gen7: {
 			desc: "Evolves Gloom into Vileplume, Weepinbell into Victreebel, Exeggcute into Exeggutor or Alolan Exeggutor, Nuzleaf into Shiftry, and Pansage into Simisage when used.",
 		},
@@ -1029,7 +1029,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	liechiberry: {
 		name: "Liechi Berry",
-		shortDesc: "Raises holder's Attack by 1 stage when at 1/4 max HP or less. Single use.",
+		shortDesc: "If HP≤1/3(or 2/3 with Gluttony), Raises holder's Attack 1 stage. Fragile; if broken, raises Attack 1 stage.",
 	},
 	lifeorb: {
 		name: "Life Orb",
@@ -1088,7 +1088,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	luminousmoss: {
 		name: "Luminous Moss",
-		shortDesc: "Raises holder's Sp. Def by 1 stage if hit by a Water-type attack. Single use.",
+		shortDesc: "1.2x damage on Light moves. +1 Sp. Def if hit by a Water Type attack or under Rain. Item is consumed upon use. If the holder is hit by a Light move, this item is charged, boosting the effect to +2 Sp. Def.",
 	},
 	lunaliumz: {
 		name: "Lunalium Z",
@@ -1124,7 +1124,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	magnet: {
 		name: "Magnet",
-		shortDesc: "Holder's Electric-type attacks have 1.2x power.",
+		shortDesc: "1.2x damage on Electric Type moves. Electric Types and Steel Type moves are redirected to the holder.",
+		activate: "  [POKEMON] drew the attack to itself with its Magnet!",
 		gen3: {
 			shortDesc: "Holder's Electric-type attacks have 1.1x power.",
 		},
@@ -1276,8 +1277,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	moonstone: {
 		name: "Moon Stone",
-		desc: "Evolves Nidorina into Nidoqueen, Nidorino into Nidoking, Clefairy into Clefable, Jigglypuff into Wigglytuff, Skitty into Delcatty, and Munna into Musharna when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "Boosts light/lunar/shadow moves 1.2x. Holder is weak to Solar, Magic moves. Holder can use Light and Shadow moves under Eclipse. Under Eclipse, 1.4x damage on holder's Light, Lunar moves; 1.2x damage on Magic moves; 0.8x damage on Shadow moves; 1/2 chance to cure holder's Status at end of turn. Item's effect is dulled under Hail, Rain, Sandstorm, Snow, or for 2 turns after being hit by a Dark type, or Solar move.",
 	},
 	muscleband: {
 		name: "Muscle Band",
@@ -1326,7 +1326,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	occaberry: {
 		name: "Occa Berry",
-		shortDesc: "Halves damage taken from a supereffective Fire-type attack. Single use.",
+		shortDesc: "1st supereffective Fire hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed, Burns holder; if broken while charged, sets Sea of Fire on both sides 2 turns. Belch Effect: 20% chance each to Burn target.",
 	},
 	oddincense: {
 		name: "Odd Incense",
@@ -1354,11 +1354,11 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	passhoberry: {
 		name: "Passho Berry",
-		shortDesc: "Halves damage taken from a supereffective Water-type attack. Single use.",
+		shortDesc: "1st supereffective Water hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 125HP. Fragile; if broken, cures holder of Burn; if broken while charged, Grants holder Aqua Ring. Belch Effect: cures target of Burn.",
 	},
 	payapaberry: {
 		name: "Payapa Berry",
-		shortDesc: "Halves damage taken from a supereffective Psychic-type attack. Single use.",
+		shortDesc: "1st supereffective Psychic type hit's damage is halved. The holder then transforms into the attacker. Fragile; if broken, transforms the holder into the attacker",
 	},
 	pechaberry: {
 		name: "Pecha Berry",
@@ -1370,7 +1370,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	petayaberry: {
 		name: "Petaya Berry",
-		shortDesc: "Raises holder's Sp. Atk by 1 stage when at 1/4 max HP or less. Single use.",
+		shortDesc: "If HP≤1/3(or 2/3 with Gluttony), Raises holder's Special Attack 1 stage. Fragile; if broken, raises Special Attack 1 stage.",
 	},
 	pidgeotite: {
 		name: "Pidgeotite",
@@ -1478,13 +1478,13 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	protectivepads: {
 		name: "Protective Pads",
-		shortDesc: "Holder's moves are protected from adverse contact effects, except Pickpocket.",
+		shortDesc: "Holder's contact moves do not activate contact effects. Recoil and crash damage is halved. Immune to protection breaking effects. If user's Guard Action is 'Guard' upgrade it to 'Guardlv2'.",
 
 		block: "  [POKEMON] protected itself with its Protective Pads!",
 	},
 	protector: {
 		name: "Protector",
-		shortDesc: "Evolves Rhydon into Rhyperior when traded.",
+		shortDesc: "Holder's Defense is 1.2x, weight +100kg. Immune to protection breaking effects. Lowers Speed by how much the item adds to the holder's weight (weight x type modifier): 2x = 1x Speed, 1.5x = 0.9x, 1x = 0.8x, 0.75x = 0.7x, 0.5x = 0.5x. Type weight modifiers: Bug 4x, Dragon/Fighting 2x, Flying 0.5x. Evolves Rhydon into Rhyperior when traded.",
 	},
 	psychicgem: {
 		name: "Psychic Gem",
@@ -1507,7 +1507,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	punchingglove: {
 		name: "Punching Glove",
-		shortDesc: "Holder's punch-based attacks have 1.1x power and do not make contact.",
+		shortDesc: "Holder's Punch moves have 1.2x power and do not make contact. Immune to protection breaking effects. Holder resists Punch moves.",
 	},
 	pyroarite: {
 		name: "Pyroarite",
@@ -1584,7 +1584,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	rindoberry: {
 		name: "Rindo Berry",
-		shortDesc: "Halves damage taken from a supereffective Grass-type attack. Single use.",
+		shortDesc: "1st supereffective Grass hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, cures holder of Drowsy or Sleep, and heals 125HP. Fragile; if broken while charged, cures holder of Drowsy or Sleep, and Grants holder Ingrain. Belch Effect: 30% chance to inflict Drowsy.",
 	},
 	ringtarget: {
 		name: "Ring Target",
@@ -1629,7 +1629,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	roseliberry: {
 		name: "Roseli Berry",
-		shortDesc: "Halves damage taken from a supereffective Fairy-type attack. Single use.",
+		shortDesc: "1st supereffective Fairy hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, cures holder of Dragonblight; if broken while charged, Inflicts holder with Magic Dust. Belch Effect: Supereffective on Dragon Type targets.",
 	},
 	rowapberry: {
 		name: "Rowap Berry",
@@ -1702,7 +1702,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	sharpbeak: {
 		name: "Sharp Beak",
-		shortDesc: "Holder's Flying-type attacks have 1.2x power.",
+		shortDesc: "1.2x power on holder's Flying type, Pierce moves. Holder's Bite moves consume opponent's held berries.",
 		gen3: {
 			shortDesc: "Holder's Flying-type attacks have 1.1x power.",
 		},
@@ -1723,8 +1723,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	shinystone: {
 		name: "Shiny Stone",
-		desc: "Evolves Togetic into Togekiss, Roselia into Roserade, Minccino into Cinccino, and Floette into Florges when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x power on holder's Light, Pulse moves. Holder resists Dark type, Shadow moves. Holder's Dark type, Shadow moves fail.",
+		cant: "[POKEMON] can't use [MOVE] while holding its Shiny Stone!",
 	},
 	shockdrive: {
 		name: "Shock Drive",
@@ -1732,7 +1732,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	shucaberry: {
 		name: "Shuca Berry",
-		shortDesc: "Halves damage taken from a supereffective Ground-type attack. Single use.",
+		shortDesc: "1st supereffective Ground hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile.",
 	},
 	silkscarf: {
 		name: "Silk Scarf",
@@ -1743,10 +1743,9 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	silverpowder: {
 		name: "Silver Powder",
-		shortDesc: "Holder's Bug-type attacks have 1.2x power.",
-		gen3: {
-			shortDesc: "Holder's Bug-type attacks have 1.1x power.",
-		},
+		shortDesc: "1.2x power on holder's Bug type moves. Holder resists Light moves; increases power against Dark, Fairy, Ghost type targets 20%. Holder's Silver Dust lasts 6 turns instead of 3.",
+
+		end: "  [POKEMON]'s Silver Powder washed away!",
 	},
 	sitrusberry: {
 		name: "Sitrus Berry",
@@ -1782,13 +1781,14 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	snowball: {
 		name: "Snowball",
 		shortDesc: "Raises holder's Attack by 1 if hit by an Ice-type attack. Single use.",
+
+		end: "  [POKEMON]'s Snowball melted!",
 	},
 	softsand: {
 		name: "Soft Sand",
 		shortDesc: "Holder's Ground-type attacks have 1.2x power.",
-		gen3: {
-			shortDesc: "Holder's Ground-type attacks have 1.1x power.",
-		},
+		
+		end: "  [POKEMON]'s Soft Sand washed away!",
 	},
 	solganiumz: {
 		name: "Solganium Z",
@@ -1803,7 +1803,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	spelltag: {
 		name: "Spell Tag",
-		shortDesc: "Holder's Ghost-type attacks have 1.2x power.",
+		shortDesc: "1.2x power on holder's Ghost type moves. Immune to Magic moves; holder's Magic moves fail. Suppresses holder's Magic Bounce, Magic Guard, Magician, and Misty Terrain. Dragon, Fairy type holders take 1/12HP per turn. Ghost type holders are revealed: contact resistance becomes a weakness.",
+		cant: "[POKEMON] can't use [MOVE] while holding its Spell Tag!",
 		gen3: {
 			shortDesc: "Holder's Ghost-type attacks have 1.1x power.",
 		},
@@ -1823,6 +1824,12 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	sportball: {
 		name: "Sport Ball",
 		shortDesc: "A special Poke Ball for the Bug-Catching Contest.",
+	},
+	stardust: {
+		name: "Stardust",
+		shortDesc: "1.2x power on holder's Fairy type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%. Holder's Magic Dust lasts 6 turns instead of 3.",
+	
+		end: "  [POKEMON]'s Stardust washed away!",
 	},
 	starfberry: {
 		name: "Starf Berry",
@@ -1880,8 +1887,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	sunstone: {
 		name: "Sun Stone",
-		desc: "Evolves Gloom into Bellossom, Sunkern into Sunflora, Cottonee into Whimsicott, Petilil into Lilligant, and Helioptile into Heliolisk when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x[1.3x under Sun] power on holder's Fire type, Explosive, Light, Solar moves. Holder is weak to Water type, Lunar moves and resists Dark type, Shadow moves. Item's effect is dulled under Eclipse, Hail, Rain, Sandstorm Snow, or for 2 turns after being hit by a Dark type or Lunar move.",
 	},
 	swampertite: {
 		name: "Swampertite",
@@ -1901,7 +1907,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	tangaberry: {
 		name: "Tanga Berry",
-		shortDesc: "Halves damage taken from a supereffective Bug-type attack. Single use.",
+		shortDesc: "1st supereffective Bug hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Volatile; if disturbed, Confuses the holder; if disturbed while charged, spreads Sticky Web on both sides. Belch Effect: 20% chance to Confuse.",
 	},
 	tapuniumz: {
 		name: "Tapunium Z",
@@ -1925,11 +1931,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	thunderstone: {
 		name: "Thunder Stone",
-		desc: "Evolves Pikachu into Raichu or Alolan Raichu, Eevee into Jolteon, Eelektrik into Eelektross, and Charjabug into Vikavolt when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
-		gen7: {
-			desc: "Evolves Pikachu into Raichu or Alolan Raichu, Eevee into Jolteon, and Eelektrik into Eelektross when used.",
-		},
+		shortDesc: "1.2x power on holder's Electric type moves. Immune to Drowsy, Sleep. Flying, Water type holders take 1/12HP per turn. Item's effect is dulled for 2 turns if holder's Electric type move targets a Ground type.",
 	},
 	timerball: {
 		name: "Timer Ball",
@@ -2375,8 +2377,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	utilityumbrella: {
 		name: "Utility Umbrella",
-		desc: "The holder ignores rain- and sun-based effects, including those of its Ability unless it is Orichalcum Pulse or Protosynthesis. Damage and accuracy calculations from attacks used by the holder are affected by rain and sun, but not attacks used against the holder.",
-		shortDesc: "The holder ignores rain- and sun-based effects.",
+		shortDesc: "Holder resists Beam, Breath, and Pulse moves. If hit by a Launch move, or after using an Airborne move, holder is airborne for 2 turns. Holder is unaffected by Sun, Rain, Snow, and Hail. Breaks if hit by a critical Beam, Breath, or Pulse move.",
 		gen8: {
 			desc: "The holder ignores rain- and sun-based effects, including those of its Ability. Damage and accuracy calculations from attacks used by the holder are affected by rain and sun, but not attacks used against the holder.",
 		},
@@ -2391,7 +2392,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	wacanberry: {
 		name: "Wacan Berry",
-		shortDesc: "Halves damage taken from a supereffective Electric-type attack. Single use.",
+		shortDesc: "1st supereffective Electric hit charges berry and negates all damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, Paralyzes holder; if broken while charged, holder also loses 1/3HP. Belch Effect: 10% chance to Paralyze target.",
 	},
 	watergem: {
 		name: "Water Gem",
@@ -2406,8 +2407,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	waterstone: {
 		name: "Water Stone",
-		desc: "Evolves Poliwhirl into Poliwrath, Shellder into Cloyster, Staryu into Starmie, Eevee into Vaporeon, Lombre into Ludicolo, and Panpour into Simipour when used.",
-		shortDesc: "Evolves certain species of Pokemon when used.",
+		shortDesc: "1.2x power on holder's Water type, Pulse, Sweeping moves. Holder resists Fire type moves. Immune to Burn. Fire, Poison type holders take 1/12HP per turn. Item's effect is dulled over Electric, Grassy, Toxic terrains, or for 2 turns after being hit by an Electric, Grass, or Poison type move.",
 	},
 	wateriumz: {
 		name: "Waterium Z",
@@ -2463,7 +2463,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	yacheberry: {
 		name: "Yache Berry",
-		shortDesc: "Halves damage taken from a supereffective Ice-type attack. Single use.",
+		shortDesc: "1st supereffective Ice hit charges berry and halves incoming damage. 2nd hit consumes berry, halves damage, and heals 75HP. Fragile; if broken, Freezes holder; if broken while charged, holder also loses 1/3HP. Belch Effect: 10% chance to Freeze target.",
 	},
 	zapplate: {
 		name: "Zap Plate",

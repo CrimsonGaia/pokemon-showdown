@@ -6,43 +6,91 @@
 import { RoomBattle, type RoomBattlePlayer, type RoomBattlePlayerOptions, type RoomBattleOptions } from './room-battle';
 export class TestBattle extends RoomBattle {
 	readonly dualSeat = true;
-	/** 1, 3, or 5. Mutable so /runback can retroactively extend a finished set. */
-	bestOf: 1 | 3 | 5 = 1;
-	constructor(room: GameRoom, options: RoomBattleOptions) {
-		super(room, options);
-		const requested = (options as any).bestOf;
-		if (requested === 3 || requested === 5) this.bestOf = requested;
+	/**
+	 * Slot-based readiness/pause for the self-play case (see confirmReadySlot/requestPauseSlot/etc.
+	 * below) - the shared waiting/readyState/pauseRequestedBy fields and startWait/pokeWaitTimer/
+	 * clearWait/advanceGame/broadcastWaitState/end/setDecided/destroy logic all live on RoomBattle
+	 * itself now and are inherited unchanged; only the user->slot resolution differs here, since
+	 * both seats can be the same real user.
+	 */
+	confirmReadySlot(slot: 0 | 1) {
+		if (!this.waiting) throw new Chat.ErrorMessage(`There's no active between-game wait to ready up for.`);
+		this.readyState[slot] = true;
+		this.broadcastWaitState();
+		if (this.readyState[0] && this.readyState[1]) this.advanceGame();
 	}
-	override async end(winnerName: unknown) {
-		// this.wins (inherited from RoomBattle) is incremented by super.end() itself.
-		await super.end(winnerName);
-		if (this.bestOf > 1) {
-			const decided = this.setDecided();
-			this.room.add(
-				`|html|<div class="infobox">Game ${this.gameNumber} result: ${this.wins.p1}-${this.wins.p2}` +
-				`${decided ? ` - set won!` : ` - use /runback to continue the set`}</div>`
-			).update();
-		}
+	requestPauseSlot(slot: 0 | 1) {
+		if (!this.waiting) throw new Chat.ErrorMessage(`There's no active between-game wait to pause.`);
+		if (this.paused) throw new Chat.ErrorMessage(`The timer is already paused.`);
+		if (this.pauseRequestedBy === slot) throw new Chat.ErrorMessage(`You've already requested a pause; waiting for the other seat to accept.`);
+		this.pauseRequestedBy = slot;
+		this.broadcastWaitState();
 	}
-	/** True once one side has clinched the set outright under the current bestOf target. */
-	setDecided() {
-		const need = Math.floor(this.bestOf / 2) + 1;
-		return this.wins.p1 >= need || this.wins.p2 >= need;
+	acceptPauseSlot(slot: 0 | 1) {
+		if (!this.waiting) throw new Chat.ErrorMessage(`There's no active between-game wait to pause.`);
+		if (this.pauseRequestedBy === null) throw new Chat.ErrorMessage(`There's no pending pause request.`);
+		if (this.pauseRequestedBy === slot) throw new Chat.ErrorMessage(`You can't accept your own pause request.`);
+		this.paused = true;
+		this.pausedRemainingMs = Math.max(0, (this.nextBattleTimerEnd ?? Date.now()) - Date.now());
+		this.nextBattleTimerEnd = null;
+		this.pauseRequestedBy = null;
+		this.broadcastWaitState();
+	}
+	resumePauseSlot(slot: 0 | 1) {
+		if (!this.paused) throw new Chat.ErrorMessage(`The timer isn't paused.`);
+		this.paused = false;
+		this.nextBattleTimerEnd = Date.now() + (this.pausedRemainingMs ?? 0);
+		this.pausedRemainingMs = null;
+		this.broadcastWaitState();
+	}
+	/** Thin wrappers resolving a `/cmd :p1`/`:p2` target to a seat slot, for the shared chat commands in core.ts. */
+	readyUp(user: User, data: string) {
+		const { player } = this.parseSeat(user, data);
+		if (!player) throw new Chat.ErrorMessage(`Test battle ready-up needs a seat, e.g. \`/confirmready :p1\`.`);
+		this.confirmReadySlot(player.slot === 'p1' ? 0 : 1);
+	}
+	requestPauseCmd(user: User, data: string) {
+		const { player } = this.parseSeat(user, data);
+		if (!player) throw new Chat.ErrorMessage(`Needs a seat, e.g. \`/requestpause :p1\`.`);
+		this.requestPauseSlot(player.slot === 'p1' ? 0 : 1);
+	}
+	acceptPauseCmd(user: User, data: string) {
+		const { player } = this.parseSeat(user, data);
+		if (!player) throw new Chat.ErrorMessage(`Needs a seat, e.g. \`/acceptpause :p1\`.`);
+		this.acceptPauseSlot(player.slot === 'p1' ? 0 : 1);
+	}
+	resumePauseCmd(user: User, data: string) {
+		const { player } = this.parseSeat(user, data);
+		if (!player) throw new Chat.ErrorMessage(`Needs a seat, e.g. \`/resumepause :p1\`.`);
+		this.resumePauseSlot(player.slot === 'p1' ? 0 : 1);
+	}
+	/** Both seats are the same account, so mutual agreement can't be verified server-side - the client's 2-click confirm (see requestrunback in client-battle.js) is what guards this instead. */
+	requestRunbackCmd(user: User, data: string) {
+		const spaceIdx = data.indexOf(' ');
+		const n = parseInt(spaceIdx < 0 ? data : data.slice(0, spaceIdx), 10);
+		const { player } = this.parseSeat(user, spaceIdx < 0 ? '' : data.slice(spaceIdx + 1));
+		if (!player) throw new Chat.ErrorMessage(`Needs a seat, e.g. \`/requestrunback 3 :p1\`.`);
+		if (n !== 3 && n !== 5) throw new Chat.ErrorMessage(`Usage: /requestrunback 3 or /requestrunback 5`);
+		if (!this.setDecided()) throw new Chat.ErrorMessage(`You can only runback after the set has ended.`);
+		if (!this.runbackTest(n)) throw new Chat.ErrorMessage(`Can't runback to a best-of-${n} from a best-of-${this.bestOf}.`);
+		this.room.add(`|html|<div class="infobox">The set was extended to a best-of-${n}!</div>`).update();
 	}
 	/** Runback: retroactively raise the target (1->3->5) and continue in this same room. */
-	runback(newBestOf: 3 | 5) {
+	runbackTest(newBestOf: 3 | 5) {
 		if (newBestOf <= this.bestOf) return false;
 		this.bestOf = newBestOf;
+		this.winThreshold = Math.floor(this.bestOf / 2) + 1;
 		// Rebuild the format string's 'Best Of' custom rule from scratch rather than trying to patch
 		// it in place - a 1->3 runback has no existing 'Best Of' rule to find (bestOf: 1 never gets
 		// one attached, since the rule itself rejects values under 3), while a 3->5 runback does.
 		const baseFormat = this.format.split('@@@')[0];
 		(this as any).format = `${baseFormat}@@@Best Of = ${newBestOf}`;
+		(this as any).ended = false;
 		this.startNextGame();
 		return true;
 	}
 	/**
-	 * RoomGame.addPlayer keys playerTable by the bare userid and refuses a second registration for the same id. 
+	 * RoomGame.addPlayer keys playerTable by the bare userid and refuses a second registration for the same id.
 	 * Seat-scope the key instead (`p1:userid`, `p2:userid`) so the same real user can hold both seats.
 	 */
 	override addPlayer(user: User | string | null, playerOpts?: RoomBattlePlayerOptions | null) {
@@ -128,8 +176,8 @@ export class TestBattle extends RoomBattle {
 		void this.stream.write(`>${player.slot} undo`);
 	}
 	/**
-	 * Only the sideupdate/request path needs to change: it now tags each request with which seat it belongs to, 
-	 * since both seats' requests land on the same connection. 
+	 * Only the sideupdate/request path needs to change: it now tags each request with which seat it belongs to,
+	 * since both seats' requests land on the same connection.
 	 * Everything else (turn log, errors, battle end) is genuinely shared and untouched via super.receive.
 	 */
 	override receive(lines: string[]) {
@@ -144,6 +192,12 @@ export class TestBattle extends RoomBattle {
 			request.seat = slot; // lets a shared connection tell p1's request from p2's
 			const requestJSON = JSON.stringify(request);
 			this[slot].request = { rqid: this.rqid, request: requestJSON, isWait: request.wait ? 'cantUndo' : false, choice: '', };
+			if (request.side) {
+				this[slot].lastCharge = {
+					tera: request.side.teraCharge ?? 25, teraMax: request.side.teraChargeMax ?? 100,
+					mega: request.side.megaCharge ?? 60, megaMax: request.side.megaChargeMax ?? 100,
+				};
+			}
 			this.requestCount++;
 			player?.sendRoom(`|request|${requestJSON}`);
 			if (!request.update) this.timer.nextRequest(player);
@@ -214,9 +268,9 @@ export class TestBattle extends RoomBattle {
 		return true;
 	}
 	/**
-	 * Deliberately NOT overridden. RoomGame.setPlayerUser (which the base onRename calls into via updatePlayer) 
+	 * Deliberately NOT overridden. RoomGame.setPlayerUser (which the base onRename calls into via updatePlayer)
 	 * writes playerTable[player.id] with a bare userid - that would silently reintroduce the exact key
-	 * collision this whole class exists to avoid. Renaming mid-test-battle is a low-value edge case, 
+	 * collision this whole class exists to avoid. Renaming mid-test-battle is a low-value edge case,
 	 * so it's left as a no-op (base onRename's lookups against bare ids just never match here) rather than risk
 	 * corrupting the seat-scoped table with a half-correct reimplementation.
 	 */

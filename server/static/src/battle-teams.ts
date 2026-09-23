@@ -236,7 +236,10 @@ export const Teams = new class {
 			if (set.ability || dex.gen >= 3) text += `[${set.ability || '(select ability)'}]`;
 			if (set.item || dex.gen >= 2) text += ` @ ${set.item || "(no item)"}`;
 			text += `\n`;
-		} else if (set.ability && set.ability !== 'No Ability') { text += `Ability: ${set.ability}\n`; }
+		} else if (set.ability && set.ability !== 'No Ability') {
+			text += `Ability: ${set.ability}\n`;
+			if (set.ability2) text += `Ability 2: ${set.ability2}\n`;
+		}
 		if (newFormat) {
 			if (set.moves) {
 				for (let move of set.moves) {
@@ -345,8 +348,9 @@ export const Teams = new class {
 					set.name = '';
 				}
 			}
-		} else if (line.startsWith('Trait: ')) { set.ability = line.slice(7); } 
-		else if (line.startsWith('Ability: ')) { set.ability = line.slice(9); } 
+		} else if (line.startsWith('Trait: ')) { set.ability = line.slice(7); }
+		else if (line.startsWith('Ability: ')) { set.ability = line.slice(9); }
+		else if (line.startsWith('Ability 2: ')) { set.ability2 = line.slice(11); }
 		else if (line.startsWith('Item: ')) { set.item = line.slice(6); } 
 		else if (line.startsWith('Nickname: ')) { set.name = line.slice(10); } 
 		else if (line.startsWith('Species: ')) { set.species = line.slice(9); } 

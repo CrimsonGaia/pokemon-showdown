@@ -7,7 +7,8 @@ interface BelchData {
 	status?: string;
 	volatileStatus?: string;
 	effect?: CommonHandlers['ResultMove'];
-	chance?: number; 
+	modifyMove?: (this: Battle, move: ActiveMove, source: Pokemon, target: Pokemon) => void;
+	chance?: number;
 }
 interface FlingData {
 	basePower: number;
@@ -22,9 +23,14 @@ export interface ItemData extends Partial<Item>, PokemonEventMethods {
 	/** If true, this item will break, and may trigger an effect when disturbed. */
 	isFragile?: boolean;
 	/** If true, this item will trigger its effect when disturbed, but will not break. */
-	isMildlyFragile?: boolean;
+	isVolatile?: boolean;
+	/** If true, breaking this item skips the generic "broke" message (its own hook reports it). */
+	silentBreak?: boolean;
+	/** Which itemState field holds this item's charge, shown as a pip on the client. 'dulled' means itemState.charge > 0 is the uncharged state; 'counter' counts itemState.count up to chargeMax. */
+	chargeState?: 'chargeditem' | 'charged' | 'dulled' | 'counter';
+	chargeMax?: number;
 	onFragileBreak?: (this: Battle, pokemon: Pokemon, source?: Pokemon, effect?: Effect) => void;
-	onMildlyFragileBreak?: (this: Battle, pokemon: Pokemon, source?: Pokemon, effect?: Effect) => void;
+	onVolatileBreak?: (this: Battle, pokemon: Pokemon, source?: Pokemon, effect?: Effect) => void;
 	onWeaponBreak?: (this: Battle, pokemon: Pokemon) => void;
 	forcedGuardAction?: string;
 	blocksGuardAction?: boolean;
@@ -37,11 +43,14 @@ export class Item extends BasicEffect implements Readonly<BasicEffect> {
 	/** If true, this item is considered fragile and may break/disappear under certain conditions. */
 	readonly isFragile: boolean;
 	/** If true, this item is considered mildly fragile and will trigger its effect when disturbed, but will not break. */
-	readonly isMildlyFragile: boolean;
+	readonly isVolatile: boolean;
+	readonly silentBreak: boolean;
+	readonly chargeState?: 'chargeditem' | 'charged' | 'dulled' | 'counter';
+	readonly chargeMax?: number;
 	// Function called when this item breaks due to fragility (not from being eaten or knocked off).
 	readonly onFragileBreak?: (this: Battle, pokemon: Pokemon, source?: Pokemon, effect?: Effect) => void;
 	// Function called when volatile item is disturbed by poltergeist
-	readonly onMildlyFragileBreak?: (this: Battle, pokemon: Pokemon, source?: Pokemon, effect?: Effect) => void;
+	readonly onVolatileBreak?: (this: Battle, pokemon: Pokemon, source?: Pokemon, effect?: Effect) => void;
 	// only applies to specific pokemon that hold weapons canonically. Weapon moves are disabled until the weapon is recovered
 	readonly onWeaponBreak?: (this: Battle, pokemon: Pokemon) => void;
 	// for item dex sorting
@@ -96,9 +105,12 @@ export class Item extends BasicEffect implements Readonly<BasicEffect> {
 		this.isPokeball = !!data.isPokeball;
 		this.isPrimalOrb = !!data.isPrimalOrb;
 		this.isFragile = !!data.isFragile;
-		this.isMildlyFragile = !!data.isMildlyFragile;
+		this.isVolatile = !!data.isVolatile;
+		this.silentBreak = !!data.silentBreak;
+		this.chargeState = data.chargeState;
+		this.chargeMax = data.chargeMax;
 		this.onFragileBreak = data.onFragileBreak;
-		this.onMildlyFragileBreak = data.onMildlyFragileBreak;
+		this.onVolatileBreak = data.onVolatileBreak;
 		this.onWeaponBreak = data.onWeaponBreak;
 		this.itemClass = data.itemClass || undefined;
 		if (!this.gen) {

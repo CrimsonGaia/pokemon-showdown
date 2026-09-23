@@ -461,6 +461,33 @@ export const Dex = new class implements ModdedDex {
 		for (const i in species.abilities) { if (ability === species.abilities[i as '0']) return true; }
 		return false;
 	}
+	// Every natural type is barred from Terastallizing into one specific other type - mirrors
+	// NATURAL_TYPE_TERA_BANS in sim/dex-data.ts. Keep these two in sync.
+	readonly naturalTypeTeraBans: { [typeid: string]: string } = {
+		bug: 'Dragon', dark: 'Fighting', dragon: 'Fairy', electric: 'Ice', fairy: 'Dark',
+		fighting: 'Poison', fire: 'Water', flying: 'Ground', ghost: 'Normal', grass: 'Ghost',
+		ground: 'Flying', ice: 'Rock', normal: 'Psychic', poison: 'Steel', psychic: 'Bug',
+		rock: 'Electric', steel: 'Grass', water: 'Fire',
+	};
+	/**
+	 * Legal default Tera type for a species: its first type (Banal substitutes to Normal), unless
+	 * that's barred by one of its own types' Tera bans, then its second type, and if that's barred
+	 * too (e.g. Ground/Flying, where each type bars the other), a random legal, non-Banal type.
+	 */
+	getDefaultTeraType(species: Species): Dex.TypeName {
+		const types = species.types;
+		const bannedTypes = new Set<string>();
+		for (const t of types) {
+			const banned = this.naturalTypeTeraBans[toID(t)];
+			if (banned) bannedTypes.add(banned);
+		}
+		for (const t of types) {
+			const candidate = toID(t) === 'banal' ? 'Normal' : t;
+			if (!bannedTypes.has(candidate)) return candidate as Dex.TypeName;
+		}
+		const legalPool = this.types.all().map(type => type.name).filter(t => t !== 'Banal' && !bannedTypes.has(t));
+		return legalPool[Math.floor(Math.random() * legalPool.length)] as Dex.TypeName;
+	}
 	loadSpriteData(gen: 'xy' | 'bw') {
 		if (this.loadedSpriteData[gen]) return;
 		this.loadedSpriteData[gen] = 1;
@@ -787,7 +814,6 @@ export const Dex = new class implements ModdedDex {
 		case 'throw': sanitizedFlag = 'Throw'; break;
 		case 'weapon': sanitizedFlag = 'Weapon'; break;
 		case 'wing': sanitizedFlag = 'Wing'; break;
-		case 'bypassprotect': sanitizedFlag = 'Bypass Protect'; break;
 		case 'nonreflectable': sanitizedFlag = 'Non-Reflectable'; break;
 		case 'nonmirror': sanitizedFlag = 'Non-Mirror'; break;
 		case 'nonsnatchable': sanitizedFlag = 'Non-Snatchable'; break;
@@ -860,6 +886,16 @@ export const Dex = new class implements ModdedDex {
 	}
 	getCategoryIcon(category: string | null) {
 		const categoryID = toID(category);
+		// Overdrive's Fusion Bolt/Fusion Flare draw from both Def and SpD - shown as the two
+		// category icons overlapped and diagonally split, instead of picking just one.
+		if (categoryID === 'physicalspecial') {
+			const half = (cat: string, clipPath: string) => `<img src="${Dex.resourcePrefix}sprites/categories/${cat}.png" alt="${cat}" height="14" width="32" ` +
+				`class="pixelated" style="position:absolute;top:0;left:0;clip-path:${clipPath};" onerror="this.style.display='none';" />`;
+			return `<span style="position:relative;display:inline-block;width:32px;height:14px;vertical-align:middle;">` +
+				half('Physical', 'polygon(0 0, 100% 0, 0 100%)') +
+				half('Special', 'polygon(100% 0, 100% 100%, 0 100%)') +
+				`</span>`;
+		}
 		let sanitizedCategory = '';
 		switch (categoryID) {
 		case 'physical':

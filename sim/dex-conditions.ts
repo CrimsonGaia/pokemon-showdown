@@ -40,6 +40,7 @@ export interface EventMethods {
 	onTryBoost?: (this: Battle, boost: SparseBoostsTable, target: Pokemon, source: Pokemon, effect: Effect) => void;
 	onChargeMove?: CommonHandlers['VoidSourceMove'];
 	onCriticalHit?: ((this: Battle, pokemon: Pokemon, source: null, move: ActiveMove) => boolean | void) | boolean;
+	onProtectionBreak?: ((this: Battle, target: Pokemon, source: Pokemon, move: ActiveMove) => boolean | void) | boolean;
 	onDamage?: (this: Battle, damage: number, target: Pokemon, source: Pokemon, effect: Effect) => number | boolean | null | void;
 	onDeductPP?: (this: Battle, target: Pokemon, source: Pokemon) => number | void;
 	onDisableMove?: (this: Battle, pokemon: Pokemon) => void;
@@ -56,6 +57,11 @@ export interface EventMethods {
 	 * Return a move ID string to override, or nothing to leave it as-is.
 	 */
 	onModifyGuardAction?: (this: Battle, guardActionId: ID, pokemon: Pokemon) => ID | string | void;
+	/**
+	 * Lets an ability/item add to (or subtract from) the priority used to sort the holder's Guard
+	 * Action in the turn order - separate from onModifyPriority, which is for real move choices only.
+	 */
+	onModifyGuardActionPriority?: CommonHandlers['ModifierSourceMove'];
 	/**
 	 * Lets an ability/item conditionally grant or revoke Guard Action access.
 	 * Return `false` to block Guard Action use even if the Pokemon otherwise has one.
@@ -100,10 +106,12 @@ export interface EventMethods {
 	onTakeItem?: ((this: Battle, item: Item, pokemon: Pokemon, source: Pokemon, move?: ActiveMove) => boolean | void) | boolean;
 	onWeatherChange?: (this: Battle, target: Pokemon, source: Pokemon, sourceEffect: Effect) => void;
 	onTerrainChange?: (this: Battle, target: Pokemon, source: Pokemon, sourceEffect: Effect) => void;
+	onTryTerrain?: (this: Battle, target: Pokemon) => boolean | void;
 	onTrapPokemon?: (this: Battle, pokemon: Pokemon) => void;
 	onTryAddVolatile?: (this: Battle, status: Condition, target: Pokemon, source: Pokemon, sourceEffect: Effect) => boolean | null | void;
 	onTryEatItem?: boolean | ((this: Battle, item: Item, pokemon: Pokemon) => boolean | void);
 	onTryHeal?: (((this: Battle, relayVar: number, target: Pokemon, source: Pokemon, effect: Effect) => number | boolean | null | void));
+	onHeal?: (this: Battle, damage: number, target: Pokemon, source: Pokemon, effect: Effect) => void;
 	onTryHit?: MoveEventMethods['onTryHit'];
 	onTryHitField?: MoveEventMethods['onTryHitField'];
 	onTryHitSide?: CommonHandlers['ResultMove'];
@@ -345,6 +353,7 @@ export interface EventMethods {
 	onAnyRedirectTarget?: (this: Battle, target: Pokemon, source: Pokemon, source2: Effect, move: ActiveMove) => Pokemon | void;
 	onAnyResidual?: (this: Battle, target: Pokemon & Side, source: Pokemon, effect: Effect) => void;
 	onAnySetAbility?: (this: Battle, ability: string, target: Pokemon, source: Pokemon, effect: Effect) => boolean | void;
+	onAnySetRoom?: (this: Battle, target: Pokemon, source: Pokemon, room: Condition) => boolean | void;
 	onAnySetStatus?: (this: Battle, status: Condition, target: Pokemon, source: Pokemon, effect: Effect) => boolean | null | void;
 	onAnySetWeather?: (this: Battle, target: Pokemon, source: Pokemon, weather: Condition) => boolean | void;
 	onAnyStallMove?: (this: Battle, pokemon: Pokemon) => boolean | void;
@@ -378,6 +387,7 @@ export interface EventMethods {
 	onAfterMoveSelfPriority?: number;
 	onAfterSetStatusPriority?: number;
 	onAnyBasePowerPriority?: number;
+	onAnyBeforeMovePriority?: number;
 	onAnyInvulnerabilityPriority?: number;
 	onAnyModifyAccuracyPriority?: number;
 	onAnyFaintPriority?: number;
@@ -385,6 +395,7 @@ export interface EventMethods {
 	onAnySwitchInPriority?: number;
 	onAnySwitchInSubOrder?: number;
 	onAllyBasePowerPriority?: number;
+	onAllyModifyAccuracyPriority?: number;
 	onAllyModifyAtkPriority?: number;
 	onAllyModifySpAPriority?: number;
 	onAllyModifySpDPriority?: number;
@@ -456,6 +467,7 @@ export interface PokemonEventMethods extends EventMethods {
 	onAllyAfterMoveSelf?: CommonHandlers['VoidSourceMove'];
 	onAllyAttract?: (this: Battle, target: Pokemon, source: Pokemon) => void;
 	onAllyAccuracy?: (this: Battle, accuracy: number, target: Pokemon, source: Pokemon, move: ActiveMove) => number | boolean | null | void;
+	onAllyMiss?: (this: Battle, target: Pokemon, source: Pokemon, move: ActiveMove) => boolean | void;
 	onAllyBasePower?: CommonHandlers['ModifierSourceMove'];
 	onAllyBeforeFaint?: (this: Battle, pokemon: Pokemon, effect: Effect) => void;
 	onAllyBeforeMove?: CommonHandlers['VoidSourceMove'];

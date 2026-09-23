@@ -55,14 +55,6 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 		name: "Anticipation",
 		desc: "On switch-in, this Pokemon is alerted if any opposing Pokemon has an attacking move with a type that is super effective against this Pokemon, or any OHKO move. This effect considers Hidden Power to be its determined type, and every other move to be its original type.",
 		shortDesc: "On switch-in, this Pokemon shudders if any foe has a supereffective or OHKO move.",
-		gen5: {
-			desc: "On switch-in, this Pokemon is alerted if any opposing Pokemon has an attacking move with a type that is super effective against this Pokemon, or any OHKO move. This effect considers moves to be their original type.",
-		},
-		gen4: {
-			desc: "On switch-in, this Pokemon is alerted if any opposing Pokemon has an attacking move with a type that is super effective against this Pokemon, or any OHKO move if this Pokemon is not immune to the type and the Pokemon with the move is not a lower level than this Pokemon. This effect considers moves to be their original type. This effect is not activated by Counter, Dragon Rage, Metal Burst, Mirror Coat, Night Shade, Psywave, or Seismic Toss. This effect checks if this Pokemon is holding an Iron Ball, if it is under the effects of Foresight (Odor Sleuth), Gravity, Ingrain, Miracle Eye, or Roost, and whether each opposing Pokemon has the Normalize or Scrappy Abilities before determining if their attacks fit the conditions.",
-		},
-
-		activate: "  [POKEMON] shuddered!",
 	},
 	arenatrap: {
 		name: "Arena Trap",
@@ -136,6 +128,7 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 		shortDesc: "No competitive use.",
 	},
 	balloonphysics: {
+		name: "Balloon Physics",
 		start: "  [POKEMON] floated into the air!",
 		end: "  [POKEMON] drifted back down.",
 	},
@@ -779,7 +772,7 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 	},
 	insomnia: {
 		name: "Insomnia",
-		shortDesc: "This Pokemon cannot fall asleep. Gaining this Ability while asleep cures it.",
+		shortDesc: "This Pokemon cannot fall asleep or become Drowsy. Gaining this Ability while asleep or Drowsy cures it.",
 	},
 	intimidate: {
 		name: "Intimidate",
@@ -1688,14 +1681,9 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 	slowstart: {
 		name: "Slow Start",
 		shortDesc: "On switch-in, this Pokemon's Attack and Speed are halved for 5 turns.",
-		gen7: {
-			desc: "On switch-in, this Pokemon's Attack and Speed are halved for 5 turns. During the effect, if this Pokemon uses a generic Z-Move based on a special move, its Special Attack is halved during damage calculation.",
-		},
-		gen6: {
-			desc: "On switch-in, this Pokemon's Attack and Speed are halved for 5 turns.",
-		},
 
 		start: "  [POKEMON] can't get it going!",
+		activate: "  [POKEMON]'s Slow Start counter fell to [NUMBER].",
 		end: "  [POKEMON] finally got its act together!",
 	},
 	slushrush: {
@@ -1868,6 +1856,7 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 		block: "  [POKEMON] is anchored in place with its suction cups!",
 	},
 	superconductor: {
+		name: "Superconductor",
 		start: "  [POKEMON] became airborne!",
 		end: "  [POKEMON] settled back to the ground.",
 	},
@@ -1903,8 +1892,8 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 	},
 	sweetveil: {
 		name: "Sweet Veil",
-		desc: "This Pokemon and its allies cannot fall asleep, but those already asleep do not wake up immediately. This Pokemon and its allies cannot use Rest successfully or become affected by Yawn, and those previously affected will not fall asleep.",
-		shortDesc: "This Pokemon and its allies cannot fall asleep; those already asleep do not wake up.",
+		desc: "This Pokemon and its allies cannot fall asleep or become Drowsy, but those already asleep do not wake up immediately. This Pokemon and its allies cannot use Rest successfully.",
+		shortDesc: "This Pokemon and its allies cannot fall asleep or become Drowsy; those already asleep do not wake up.",
 		start: "  [POKEMON]'s Sweet Veil weakened the Attack of all surrounding Pokémon!",
 		block: "  [POKEMON] can't fall asleep due to a veil of sweetness!",
 	},
@@ -2281,12 +2270,5 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 		shortDesc: "On switch-in, blocks certain status moves and bounces them back to the user.",
 
 		move: "#magiccoat",
-	},
-	persistent: {
-		name: "Persistent",
-		desc: "The duration of Gravity, Heal Block, Magic Room, Safeguard, Tailwind, Trick Room, and Wonder Room is increased by 2 turns if the effect is started by this Pokemon.",
-		shortDesc: "When used, Gravity/Heal Block/Safeguard/Tailwind/Room effects last 2 more turns.",
-
-		activate: "  [POKEMON] extends [MOVE] by 2 turns!",
 	},
 };

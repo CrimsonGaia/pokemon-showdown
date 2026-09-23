@@ -18,10 +18,13 @@ interface AbilityFlags {
 	notrace?: 1; // Trace cannot copy this Ability
 	notransform?: 1; // Disables the Ability if the user is Transformed
 }
-export interface AbilityData extends Partial<Ability>, AbilityEventMethods, PokemonEventMethods { 
+export interface AbilityData extends Partial<Ability>, AbilityEventMethods, PokemonEventMethods {
 	name: string;
 	forcedGuardAction?: string; // If set, this ability locks the holder's Guard Action to this move ID, overriding the set's choice.
 	blocksGuardAction?: boolean; // If true, this ability removes Guard Action access entirely while held.
+	/** Which abilityState field holds this ability's charge, shown as a pip on the client. 'counter' counts abilityState.counter up to chargeMax. */
+	chargeState?: 'counter';
+	chargeMax?: number;
  }
 export type ModdedAbilityData = AbilityData | Partial<AbilityData> & { inherit: true };
 export interface AbilityDataTable { [abilityid: IDEntry]: AbilityData }
@@ -35,6 +38,8 @@ export class Ability extends BasicEffect implements Readonly<BasicEffect> {
 	declare readonly condition?: ConditionData;
 	declare readonly forcedGuardAction?: string;
 	declare readonly blocksGuardAction?: boolean;
+	readonly chargeState?: 'counter';
+	readonly chargeMax?: number;
 	constructor(data: AnyObject) {
 		super(data);
 		this.fullname = `ability: ${this.name}`;
@@ -42,6 +47,8 @@ export class Ability extends BasicEffect implements Readonly<BasicEffect> {
 		this.suppressWeather = !!data.suppressWeather;
 		this.flags = data.flags || {};
 		this.rating = data.rating || 0;
+		this.chargeState = data.chargeState;
+		this.chargeMax = data.chargeMax;
 		if (!this.gen) {
 			if (this.num >= 268) { this.gen = 9; } 
 			else if (this.num >= 234) { this.gen = 8; } 

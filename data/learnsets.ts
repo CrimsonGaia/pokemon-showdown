@@ -1946,6 +1946,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			swallow: ["9L12"],
 			round: ["9L16"],
 			rest: ["9M", "9L20"],
+			pixiepuff: ["9M", "9L24"],
 			triattack: ["9L24"],
 			mimic: ["9L28"],
 			healbell: ["9L30"],
@@ -2028,6 +2029,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			hypervoice: ["9M", "9L1"],
 			gyroball: ["9M", "9L1"],
 			mimic: ["9L1"],
+			pixiepuff: ["9M", "9L1"],
 			pound: ["9L1"],
 			rest: ["9M", "9L1"],
 			round: ["9L1"],
@@ -6701,9 +6703,6 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			rockslide: ["9M"],
 			rocktomb: ["9M"],
 			thief: ["9M"],
-			mudshot: ["9M"],
-			mudslap: ["9M"],
-			scorchingsands: ["9M"],
 			uproar: ["9M"],
 			curse: ["9M", "9E"],
 			endure: ["9M"],
@@ -6721,6 +6720,10 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			reversal: ["9M"],
 			stompingtantrum: ["9M"],
 			terablast: ["9M"],
+// Prevo-exclusive moves
+			mudshot: ["9X"],
+			mudslap: ["9X"],
+			scorchingsands: ["9X"],
 // Egg moves
 			dragonrush: ["9E"],
 			guardsplit: ["9E"],
@@ -6871,6 +6874,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	horsea: {
@@ -8171,6 +8175,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			chillingwater: ["9M"],
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	articunogalar: {
@@ -8237,6 +8242,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			storedpower: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -10209,6 +10215,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			mistyexplosion: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			covet: ["9E"],
 			lastresort: ["9E"],
@@ -10813,6 +10820,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -10871,6 +10879,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -11754,6 +11763,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			shadowsneak: ["9E"],
 			suckerpunch: ["9E"],
@@ -13815,6 +13825,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	raikou: {
@@ -14420,6 +14431,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			aircutter: ["9M"],
 			bubbletrap: ["9M"],
 			chillingwater: ["9M"],
+			pixiepuff: ["9M"],
 			scaryface: ["9M"],
 			snowscape: ["9M"],
 			turbulentwinds: ["9M"],
@@ -14494,6 +14506,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			aircutter: ["9M"],
 			bubbletrap: ["9M"],
 			chillingwater: ["9M"],
+			pixiepuff: ["9M"],
 			scaryface: ["9M"],
 			snowscape: ["9M"],
 			turbulentwinds: ["9M"],
@@ -16013,6 +16026,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			bubbletrap: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	shroomish: {
@@ -17418,6 +17432,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			alluringvoice: ["9M"],
 			knockoff: ["9M"],
 			leafblade: ["9M"],
+			pixiepuff: ["9M"],
 			toxicterrain: ["9M"],
 	// Egg moves
 			cottonspore: ["9E"],
@@ -17505,6 +17520,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			earthpower: ["9M"],
 			knockoff: ["9M"],
 			leafblade: ["9M"],
+			pixiepuff: ["9M"],
 			toxicterrain: ["9M"],
 		},
 	},
@@ -18366,6 +18382,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			perishsong: ["9L44"],
 			drainingkiss: ["9L48"],
 			healbell: ["9L50"],
+			pixiepuff: ["9M", "9L60"],
 			pixiewing: ["9L55"],
 			pursuit: ["9M", "9L60"],
 // TM/TR moves
@@ -18420,6 +18437,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			drainingkiss: ["9L36"],
 			healbell: ["9L40"],
 			moonblast: ["9L44"],
+			pixiepuff: ["9M", "9L44"],
 			pixiewing: ["9L44"],
 			defog: ["9L48"],
 			perishsong: ["9L52"],
@@ -20051,6 +20069,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			aquajet: ["9E"],
 			entrainment: ["9E"],
@@ -21036,6 +21055,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			dracometeor: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	deoxys: {
@@ -22833,6 +22853,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			storedpower: ["9M"],
 			temperflare: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M", "9E"],
 // Egg moves
 			clearsmog: ["9E"],
 			defog: ["9E"],
@@ -22905,6 +22927,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			storedpower: ["9M"],
 			temperflare: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M", "9E"],
 		},
 	},
 	mismagius: {
@@ -22979,6 +23003,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			hex: ["9M"],
 			storedpower: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 		},
 	},
 	honchkrow: {
@@ -24256,6 +24282,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			aquatail: ["9E"],
 			aurorabeam: ["9E"],
@@ -24314,6 +24341,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 			silverwind: ["9M"],
 		},
 	},
@@ -25278,6 +25306,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			tripleaxel: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 			toxic: ["9M"],
 		},
 	},
@@ -25992,6 +26021,10 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			storedpower: ["9M"],
 			terablast: ["9M"],
+
+			aurasphere: ["9M"],
+			pixiepuff: ["9M"],
+			recover: ["9M"],
 		},
 	},
 	mesprit: {
@@ -26072,6 +26105,9 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			storedpower: ["9M"],
 			terablast: ["9M"],
+
+			aurasphere: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	azelf: {
@@ -26154,6 +26190,9 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			storedpower: ["9M"],
 			terablast: ["9M"],
+
+			aurasphere: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	dialga: {
@@ -27313,6 +27352,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			bellow: ["9M"],
+			lowsweep: ["9M"],
 		},
 	},
 	oshawott: {
@@ -27599,6 +27639,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			trickroom: ["9M"],
 
 			bubbletrap: ["9M"],
+			pixiepuff: ["9M"],
 			shadowclone: ["9M"],
 // Egg Moves
 			afteryou: ["9E"],
@@ -27673,6 +27714,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			bellow: ["9M"],
 			bubbletrap: ["9M"],
 			mistyexplosion: ["9M"],
+			pixiepuff: ["9M"],
 			shadowclone: ["9M"],	
 		},
 	},
@@ -27942,6 +27984,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			thunderwave: ["9M"],
 			trickroom: ["9M"],
 
+			pixiepuff: ["9M"],
 			swift: ["9M"],
 	// Egg moves
 			belch: ["9E"],
@@ -28485,6 +28528,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			endeavor: ["9M", "9L42"],
 			cottonguard: ["9L45"],
 			solarbeam: ["9M", "9L48"],
+			pixiepuff: ["9M", "9L51"],
 // TM/TR moves
 			dazzlinggleam: ["9M"],
 			swift: ["9M"],
@@ -28536,6 +28580,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			tailwind: ["9M", "9L1"],
 			endeavor: ["9M", "9L1"],
 			defog: ["9L1"],
+			pixiepuff: ["9M", "9L1"],
 // TM/TR moves
 			fling: ["9M"],
 			playrough: ["9M"],
@@ -28649,6 +28694,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			swordsdance: ["9M"],
 			grassknot: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 		},
 	},
 	lilliganthisui: {
@@ -29649,6 +29696,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			hex: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 // Egg moves
 			suckerpunch: ["9E"],
 			extrasensory: ["9E"],
@@ -29713,6 +29762,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			extrasensory: ["9E"],
 			detect: ["9E"],
@@ -29799,6 +29849,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			aurasphere: ["9M"],
 			bellow: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	zoroarkhisui: {
@@ -29880,7 +29931,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			aurasphere: ["9M"],
 			hail: ["9M"],
-
+			pixiepuff: ["9M"],
 		},
 	},
 	minccino: {
@@ -30435,6 +30486,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -31011,6 +31063,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			willowisp: ["9M"],
 
 			bubbletrap: ["9M"],
+			pixiepuff: ["9M"],
 			snowscape: ["9M"],
 			toxic: ["9M"],
 			toxicterraiin: ["9M"],
@@ -31082,6 +31135,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			bubbletrap: ["9M"],
 			hypervoice: ["9M"],
+			pixiepuff: ["9M"],
 			snowscape: ["9M"],
 			toxic: ["9M"],
 			toxicterraiin: ["9M"],
@@ -33545,6 +33599,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -35187,6 +35242,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			hail: ["9M"],
 			heatwave: ["9M"],
 			icywind: ["9M"],
+			pixiepuff: ["9M"],
 			sandstorm: ["9M"],
 			snowscape: ["9M"],
 			turbulentwinds: ["9M"],
@@ -35355,6 +35411,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			icywind: ["9M"],
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 // Egg moves
 			copycat: ["9E"],
@@ -35419,6 +35476,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			icywind: ["9M"],
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -35480,6 +35538,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			icywind: ["9M"],
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -35789,6 +35848,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			icebeam: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	honedge: {
@@ -36681,6 +36741,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			storedpower: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			toxic: ["9M"],
 		},
 	},
@@ -36880,6 +36941,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			hail: ["9M"],
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 			snowscape: ["9M"],
 		},
 	},
@@ -37583,6 +37645,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			whirlwind: ["9L28"],
 			superfang: ["9M", "9L32"],
 			airslash: ["9M", "9L36"],
+			swoop: ["9L36"],
 			screech: ["9M", "9L40"],
 			roost: ["9L44"],
 			tailwind: ["9M", "9L51"],
@@ -37706,6 +37769,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			hail: ["9M"],
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	hoopa: {
@@ -38384,6 +38448,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			hail: ["9M"],
 			lowsweep: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	primarina: {
@@ -38458,6 +38523,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 
 			hail: ["9M"],
 			lowsweep: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	pikipek: {
@@ -39050,6 +39116,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 // Egg moves
 			aromaticmist: ["9E"],
@@ -39120,6 +39187,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			storedpower: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -39931,6 +39999,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			endeavor: ["9M", "9E"],
 			grassknot: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 // Egg moves
 			acupressure: ["9E"],
 		},
@@ -39985,6 +40055,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			terablast: ["9M"],
 			tripleaxel: ["9M"],
+
+			pixiepuff: ["9M"],
 		},
 	},
 	tsareena: {
@@ -40050,6 +40122,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			lowkick: ["9M"],
 			terablast: ["9M"],
 			tripleaxel: ["9M"],
+
+			pixiepuff: ["9M"],
 		},
 	},
 	comfey: {
@@ -40114,6 +40188,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			acrobatics: ["9M"],
 			storedpower: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 // Egg moves
 			afteryou: ["9E"],
 			worryseed: ["9E"],
@@ -40244,7 +40320,6 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			endure: ["9M"],
 			painsplit: ["9M"],
 			protect: ["9M"],
-			rageroom: ["9M"],
 			raindance: ["9M"],
 			rest: ["9M"],
 			sleeptalk: ["9M"],
@@ -40258,6 +40333,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			foulplay: ["9M"],
+			rageroom: ["9M"],
+			retaliate: ["9M"],
 // Egg moves
 			feint: ["9E"],
 			quickattack: ["9E"],
@@ -40712,6 +40789,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			turbulentwinds: ["9M"],
 			twister: ["9M", "9L"],
 			weatherball: ["9M"],
+
+			pixiepuff: ["9M"],
 		},
 	},
 	komala: {
@@ -40914,6 +40993,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			whirlpool: ["9M"],
 
 			dazzlinggleam: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			poisonfang: ["9E"],
 		},
@@ -41193,6 +41273,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 // TM/TR moves
 			escaperoom: ["9M"],
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 			terablast: ["9M"],
 		},
 	},
@@ -41220,6 +41301,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 // TM/TR moves
 			escaperoom: ["9M"],
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 			terablast: ["9M"],
 		},
 	},
@@ -41296,6 +41378,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	lunala: {
@@ -41366,6 +41449,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	necrozma: {
@@ -42989,6 +43073,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			embargo: ["9L65"],
 			snatch: ["9L70"],
 			smackdown: ["9L75"],
+			vacuumwave: ["9L80"],
 // TM/TR moves
 			bodypress: ["9M"],
 			bodyslam: ["9M"],
@@ -43021,6 +43106,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			dragoncheer: ["9M"],
+			twister: ["9M"],
 		},
 	},
 	cramorant: {
@@ -43851,6 +43937,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	hatterene: {
@@ -43913,6 +44000,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			mirrorshield: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	impidimp: {
@@ -44189,6 +44277,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			disarmingvoice: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			lastresort: ["9E"],
 			babydolleyes: ["9E"],
@@ -44248,6 +44337,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			endeavor: ["9M"],
 			storedpower: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 		},
 	},
 	falinks: {
@@ -44448,6 +44539,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			tripleaxel: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	stonjourner: {
@@ -46460,6 +46552,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			turbulentwinds: ["9M"],
 		},
 	},
@@ -47564,6 +47657,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			lastresort: ["9L45"],
 // TM/TR moves
 			dig: ["9M"],
+			firefang: ["9M"],
 			icefang: ["9M"],
 			takedown: ["9M"],
 			thunderfang: ["9M"],
@@ -47583,7 +47677,10 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			endeavor: ["9M"],
 			stompingtantrum: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 // Egg moves
+			belch: ["9E"],
 			copycat: ["9E"],
 			howl: ["9E"],
 			sweetscent: ["9E"],
@@ -47610,6 +47707,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 // TM/TR moves
 			bodypress: ["9M"],
 			dig: ["9M"],
+			firefang: ["9M"],
 			icefang: ["9M"],
 			takedown: ["9M"],
 			thunderfang: ["9M"],
@@ -47631,6 +47729,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			endeavor: ["9M"],
 			stompingtantrum: ["9M"],
 			terablast: ["9M"],
+
+			pixiepuff: ["9M"],
 		},
 	},
 	smoliv: {
@@ -50772,6 +50872,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			acrobatics: ["9M"],
 			bounce: ["9M"],
 			bubblebeam: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	brutebonnet: {
@@ -50885,6 +50986,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			terablast: ["9M"],
 
 			hail: ["9M"],
+			pixiepuff: ["9M"],
 		},
 	},
 	slitherwing: {
@@ -52267,6 +52369,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			grassknot: ["9M"],
 			reversal: ["9M"],
 			terablast: ["9M"],
+
+			skillswap: ["9M"],
 		},
 	},
 	dipplin: {
@@ -52676,6 +52780,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			hex: ["9M"],
 			terablast: ["9M"],
 
+			pixiepuff: ["9M"],
 			toxicterrain: ["9M"],
 			twister: ["9M", "9L"],
 		},
@@ -53068,6 +53173,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			substitute: ["9M"],
 			taunt: ["9M"],
 			terablast: ["9M"],
+
+			skillswap: ["9M"],
 		},
 	},
 	ironcrown: {
@@ -53125,6 +53232,8 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			heavyslam: ["9M"],
 			storedpower: ["9M"],
 			terablast: ["9M"],
+
+			skillswap: ["9M"],
 		},
 	},
 	terapagos: {
@@ -53303,6 +53412,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			uproar: ["9M"],
 			wonderroom: ["9M"],
 
+			pixiepuff: ["9M"],
 			snowscape: ["9M"],
 	// Egg moves
 			fakeout: ["9E"],
@@ -53391,6 +53501,7 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			uproar: ["9M"],
 			wonderroom: ["9M"],
 
+			pixiepuff: ["9M"],
 			snowscape: ["9M"],
 		},
 	},
@@ -53729,6 +53840,74 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			trailblaze: ["9M"],
 		},
 	},
+	bouffalantpaldea: {
+		learnset: {
+			furyattack: ["9L10"],
+			gigaimpact: ["9M", "9L55"],
+			headcharge: ["9L40"],
+			hornattack: ["9L25"],
+			megahorn: ["9L50"],
+			tackle: [],
+			thrash: ["7L50"],
+			throatchop: ["9L35"],
+			focusenergy: ["9L5"],
+			leer: [],
+			scaryface: ["9M", "9L20"],
+			swordsdance: ["9M", "9L45"],
+			pursuit: [],
+			reversal: ["9L30"],
+			aerialace: [],
+			bodyslam: [],
+			bulldoze: [],
+			closecombat: [],
+			cut: [],
+			earthquake: ["6S0"],
+			highhorsepower: [],
+			ironhead: [],
+			outrage: [],
+			poisonjab: [],
+			retaliate: [],
+			rockslide: ["6S0"],
+			rocksmash: [],
+			rocktomb: [],
+			smartstrike: [],
+			stoneedge: [],
+			strength: [],
+			superpower: [],
+			wildcharge: [],
+			zenheadbutt: [],
+			mudshot: [],
+			snore: [],
+			surf: [],
+			uproar: [],
+			amnesia: [],
+			attract: [],
+			doubleteam: [],
+			endure: [],
+			protect: [],
+			raindance: [],
+			rest: [],
+			sleeptalk: [],
+			substitute: [],
+			sunnyday: [],
+			swagger: [],
+			taunt: [],
+			toxic: [],
+			workup: [],
+			assurance: [],
+			payback: [],
+			round: [],
+			stompingtantrum: [],
+			headbutt: [],
+			rockclimb: [],
+			stomp: [],
+			belch: [],
+			mudslap: [],
+			cottonguard: ["7E"],
+			endeavor: [],
+			lashout: [],
+		},
+	},
 	fabstract: {
 		learnset: {
 // Level-up moves
@@ -53798,8 +53977,191 @@ export const Learnsets: import('../sim/dex-species').LearnsetDataTable = {
 			whirlpool: ["9M"],
 
 			dazzlinggleam: ["9M"],
+			pixiepuff: ["9M"],
 // Egg moves
 			poisonfang: ["9E"],
+		},
+	},
+	rhydonpallasanto: {
+		learnset: {
+// Level-up moves
+			hammerarm: ["9L0",],
+			bulldoze: ["9M", "9L1"],
+			crunch: ["9L1"],
+			headbutt: ["9L1"],
+			smackdown: ["9M", "9L1"],
+			tailwhip: ["9L1"],
+			thrash: ["9L5"],
+			playrough: ["9L7"],
+			rocksmash: ["9M", "9L10"],
+			furyattack: [ "9L12"],
+			hornattack: ["9L15"],
+			strength: ["9L17"],
+			scaryface: ["9M", "9L20"],
+			stomp: ["9L25"],
+			rockblast: ["9M", "9L30"],
+			drillrun: ["9M", "9L35"],
+			takedown: ["9M", "9L40"],
+			chomp: ["9M", "9L47"],
+			stoneedge: ["9M", "9L54"],
+			superpower: ["9L58"],
+			megahorn: ["9L61"],
+			dragontail: ["9L64"],
+			steamroller: ["9L70"],
+			pursuit: ["9M", "9L75"],
+			dragoncleaver: ["9L80"],
+			boomburst: ["9L85"],
+// TM/TR moves
+			bodypress: ["9M"],
+			bodyslam: ["9M"],
+			breakingswipe: ["9M"],
+			brickbreak: ["9M"],
+			doubleedge: ["9M"],
+			firefang: ["9M"],
+			firepunch: ["9M"],
+			fling: ["9M"],
+			focuspunch: ["9M"],
+			gigaimpact: ["9M"],
+			highhorsepower: ["9M"],
+			icefang: ["9M"],
+			icepunch: ["9M"],
+			outrage: ["9M"],
+			rockslide: ["9M"],
+			rocktomb: ["9M"],
+			shadowclaw: ["9M"],
+			thief: ["9M"],
+			bellow: ["9M"],
+			dragonpulse: ["9M"],
+			hydropump: ["9M"],
+			meteorbeam: ["9M"],
+			surf: ["9M"],
+			uproar: ["9M"],
+			curse: ["9M"],
+			endure: ["9M"],
+			helpinghand: ["9M"],
+			irondefense: ["9M"],
+			raindance: ["9M"],
+			rest: ["9M"],
+			roar: ["9M"],
+			sandstorm: ["9M"],
+			sleeptalk: ["9M"],
+			stealthrock: ["9M"],
+			substitute: ["9M"],
+			sunnyday: ["9M"],
+			swordsdance: ["9M"],
+			avalanche: ["9M"],
+			endeavor: ["9M"],
+			heatcrash: ["9M"],
+			heavyslam: ["9M"],
+			reversal: ["9M"],
+			stompingtantrum: ["9M"],
+			terablast: ["9M"],
+
+			dracometeor: ["9M"],
+			dragoncheer: ["9M"],
+			dragonclaw: ["9M"],
+			round: ["9M"],
+			screech: ["9M"],
+			snarl: ["9M"],
+			snore: ["9M"],
+			turbulentwinds: ["9M"],
+		},
+	},
+	rhyvern: {
+		learnset: {
+// Level-up moves
+			dragonrush: ["9L0"],
+			rakestrike: ["9L0"],
+			hammerarm: ["9L1",],
+			bulldoze: ["9M", "9L1"],
+			crunch: ["9L1"],
+			headbutt: ["9L1"],
+			smackdown: ["9M", "9L1"],
+			tailwhip: ["9L1"],
+			thrash: ["9L5"],
+			playrough: ["9L7"],
+			rocksmash: ["9M", "9L10"],
+			furyattack: [ "9L12"],
+			hornattack: ["9L15"],
+			strength: ["9L17"],
+			scaryface: ["9M", "9L20"],
+			stomp: ["9L25"],
+			rockblast: ["9M", "9L30"],
+			drillrun: ["9M", "9L35"],
+			takedown: ["9M", "9L40"],
+			chomp: ["9M", "9L47"],
+			dragonraze: ["9L50"],
+			stoneedge: ["9M", "9L54"],
+			superpower: ["9L58"],
+			megahorn: ["9L61"],
+			dragontail: ["9L64"],
+			swoop: ["9L68"],
+			steamroller: ["9L70"],
+			pursuit: ["9M", "9L75"],
+			dragoncleaver: ["9L80"],
+			boomburst: ["9L85"],
+// TM/TR moves
+			bodypress: ["9M"],
+			bodyslam: ["9M"],
+			breakingswipe: ["9M"],
+			brickbreak: ["9M"],
+			doubleedge: ["9M"],
+			firefang: ["9M"],
+			firepunch: ["9M"],
+			fling: ["9M"],
+			focuspunch: ["9M"],
+			gigaimpact: ["9M"],
+			highhorsepower: ["9M"],
+			icefang: ["9M"],
+			icepunch: ["9M"],
+			outrage: ["9M"],
+			rockslide: ["9M"],
+			rocktomb: ["9M"],
+			shadowclaw: ["9M"],
+			thief: ["9M"],
+			bellow: ["9M"],
+			dragonpulse: ["9M"],
+			hydropump: ["9M"],
+			meteorbeam: ["9M"],
+			surf: ["9M"],
+			uproar: ["9M"],
+			curse: ["9M"],
+			endure: ["9M"],
+			helpinghand: ["9M"],
+			irondefense: ["9M"],
+			raindance: ["9M"],
+			rest: ["9M"],
+			roar: ["9M"],
+			sandstorm: ["9M"],
+			sleeptalk: ["9M"],
+			stealthrock: ["9M"],
+			substitute: ["9M"],
+			sunnyday: ["9M"],
+			swordsdance: ["9M"],
+			avalanche: ["9M"],
+			endeavor: ["9M"],
+			heatcrash: ["9M"],
+			heavyslam: ["9M"],
+			reversal: ["9M"],
+			stompingtantrum: ["9M"],
+			terablast: ["9M"],
+
+			aircutter: ["9M"],
+			airslash: ["9M"],
+			defog: ["9M"],
+			dracometeor: ["9M"],
+			dragoncheer: ["9M"],
+			dragonclaw: ["9M"],
+			earthpower: ["9M"],
+			flamethrower: ["9M"],
+			round: ["9M"],
+			screech: ["9M"],
+			snarl: ["9M"],
+			snore: ["9M"],
+			turbulentwinds: ["9M"],
+			twister: ["9M"],
+			vacuumwave: ["9M"],
+			whirlwind: ["9M"],
 		},
 	},
 	hydranero: {

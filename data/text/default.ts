@@ -27,8 +27,8 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 
 		zEffect: "  [POKEMON] unleashes its full-force Z-Move!",
 		move: "[POKEMON] used **[MOVE]**!",
-		abilityActivation: "[[POKEMON]'s [ABILITY]]",
-		abilitySwapActivation: "[[POKEMON]'s ~~[OLDABILITY]~~ -> [ABILITY]]",
+		abilityActivation: "[[POKEMON]'s **[ABILITY]**]",
+		abilitySwapActivation: "%%[[POKEMON]'s ~~[OLDABILITY]~~ -> **[ABILITY]**]%%",
 
 		mega: "  [POKEMON]'s [ITEM] is reacting to the Key Stone!",
 		megaNoItem: "  [POKEMON] is reacting to [TRAINER]'s Key Stone!",
@@ -70,6 +70,7 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 		removeItem: "  [POKEMON] lost its [ITEM]!",
 		activateItem: "  ([POKEMON] used its [ITEM]!)",
 		activateWeaken: "  The [ITEM] weakened the damage to [POKEMON]!",
+		activateBroken: "  [POKEMON]'s [ITEM] broke!",
 
 		damage: "  ([POKEMON] was hurt!)",
 		damagePercentage: "  ([POKEMON] lost [PERCENTAGE] of its health!)",
@@ -132,13 +133,7 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 		hitCount: "  The Pok\u00E9mon was hit [NUMBER] times!",
 		hitCountSingular: "  The Pok\u00E9mon was hit 1 time!",
 	},
-
-	// A Mega Evolution reshaping further into its Mega+Stellar-Tera combo forme when Terastallized
-	// (e.g. Baxcalibur-Mega-Q -> Baxcalibur-Mega-Q-Stellar) - matched letter/species-agnostically in
-	// the client's battle-text-parser.ts, so this single entry covers every current and future combo.
 	megastellarcombo: {
-		// Leading two spaces (matching "terastallize" above) render this as a <small> sub-line
-		// in the battle log instead of a full-size message.
 		transform: "  [POKEMON]'s Mega Evolution resonates with the power of the Stellar type!",
 	},
 
@@ -236,7 +231,6 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 	// misc effects
 	aura: {
 		start: "  [POKEMON] became surrounded by an aura!",
-		end: "  [POKEMON]'s aura faded away!",
 	},
 	confusion: {
 		start: "  [POKEMON] became confused!",
@@ -381,8 +375,8 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 
 	// region field effects
 	escaperoom: {
-		start: "  The battlefield opened up - nothing here can be held in place!",
-		end: "  The battlefield's open space closed back up.",
+		start: "  [POKEMON] created a bizzarre area where nothing can be contained!",
+		end: "  The battlefield's wall became solid once again.",
 	},
 	gravity: {
 		start: "  Gravity intensified!",
@@ -407,8 +401,8 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 		end: "  The effects of Mud Sport have faded.",
 	},
 	rageroom: {
-		start: "  The battlefield turned hostile - there's no room here for anything but a fight!",
-		end: "  The battlefield's hostility faded.",
+		start: "  [POKEMON] created a hostile area where Status moves cannont be used!",
+		end: "  The hostility faded.",
 		cant: "[POKEMON] can't focus on anything but the fight!",
 	},
 	psychicterrainparticlesboosted: {
@@ -428,25 +422,13 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 	silverdust: {
 		start: "  Silver Dust was spread over [TEAM]!",
 		end: "  The Silver Dust dissipated!",
-		// Used when Silver Dust blocks Magic Dust from taking hold on the same side (Magic
-		// Powder failing, or Silver Powder itself re-cast while already up) - 'silverdust' is in
-		// battle-text-parser's -activate -> -block whitelist (same list mistyterrain/
-		// psychicterrain are in for their own protection messages), so this renders through the
-		// same "block" template path, not a raw unstyled string.
 		block: "  Silver Dust already coats [POKEMON]'s side of the field!",
 		activate: "  Silver Dust already coats [POKEMON]'s side of the field!",
 	},
-	// The powder igniting on contact with a Fire move - either the afflicted side's own Pokemon
-	// using one, or getting hit by one. Distinct from silverdust's own block/activate text above
-	// (a different event with a different meaning), and in the same -activate->-block whitelist
-	// for the same "reads like a real reaction, not a raw log line" treatment.
 	silverpowderexplosion: {
 		block: "  The Silver Dust on [POKEMON]'s side exploded!",
 		activate: "  The Silver Dust on [POKEMON]'s side exploded!",
 	},
-	// Custom volatiles/statuses/pseudo-weathers whose id has no real move/ability name behind it
-	// (so they'd otherwise fall back to the generic "([EFFECT] started on [POKEMON]!)" template
-	// with the raw lowercase id leaking through).
 	allured: {
 		start: "  [POKEMON] was allured!",
 		// end: silent - rest-of-turn effect (duration: 1), see conditions.ts
@@ -470,6 +452,17 @@ export const DefaultText: { [id: IDEntry]: DefaultText } = {
 	frostbite: {
 		start: "  [POKEMON] got frostbite!",
 		end: "  [POKEMON] recovered from its frostbite.",
+	},
+	airborne: {
+		start: "  [POKEMON] was lifted into the air by its Utility Umbrella!",
+		end: "  [POKEMON] drifted back down to the ground.",
+	},
+	grasstype: {
+		heal: "  [POKEMON] absorbed the light and recovered some HP!",
+	},
+	revealed: {
+		start: "  [POKEMON] was revealed! Its immunities were stripped and its resistance to contact moves became a weakness!",
+		end: "  [POKEMON] is no longer revealed.",
 	},
 	drowsy: {
 		start: "  [POKEMON] became drowsy!",
