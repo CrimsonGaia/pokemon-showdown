@@ -580,9 +580,11 @@ Storage.unpackLine = function (line) {
 	if (slashIndex < 0) slashIndex = bracketIndex; // line.slice(slashIndex + 1, pipeIndex) will be ''
 	var format = bracketIndex > 0 ? line.slice((leftBracketIndex ? leftBracketIndex + 1 : 0), isBox ? bracketIndex - 4 : bracketIndex) : 'gen9';
 	if (format && format.slice(0, 3) !== 'gen') format = 'gen6' + format;
+	var nameAndTrainer = line.slice(slashIndex + 1, pipeIndex).split('\\'); // team names can't contain backslashes, so one marks the trainer
 	return {
 		teamid: leftBracketIndex > 0 ? Number(line.slice(0, leftBracketIndex)) : undefined,
-		name: line.slice(slashIndex + 1, pipeIndex),
+		name: nameAndTrainer[0],
+		trainer: nameAndTrainer[1] || '',
 		format: format,
 		gen: parseInt(format[3], 10) || 6,
 		team: line.slice(pipeIndex + 1),
@@ -596,7 +598,7 @@ Storage.packAllTeams = function (teams) {
 		return (
 			(team.teamid ? '' + team.teamid + '[' : '') +
 			(team.format ? '' + team.format + (team.capacity > 10 ? '-box]' : ']') : '') +
-			(team.folder ? '' + team.folder + '/' : '') + team.name + '|' +
+			(team.folder ? '' + team.folder + '/' : '') + team.name + (team.trainer && !(team.capacity > 10) ? '\\' + team.trainer : '') + '|' +
 			Storage.getPackedTeam(team)
 		);
 	}).join('\n');
@@ -661,8 +663,9 @@ Storage.packTeam = function (team) {
 			if (srcJVs && srcJVs['hp'] === 0) buf += '0';
 		} 
 		else { buf += jvs; }
-		// shiny
-		if (set.shiny) { buf += '|S'; } 
+		// appearance
+		if (set.appearance === 'dull') { buf += '|D'; }
+		else if (set.appearance === 'shiny' || set.shiny) { buf += '|S'; }
 		else { buf += '|'; }
 		// level
 		if (set.level && set.level !== 100) { buf += '|' + set.level; } 
@@ -764,9 +767,17 @@ Storage.fastUnpackTeam = function (buf) {
 			else if (jvstring === '0') { set.jvs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }; }
 		}
 		i = j + 1;
-		// shiny
+		// appearance
 		j = buf.indexOf('|', i);
-		if (i !== j) set.shiny = true;
+		var appearance = buf.substring(i, j);
+		if (appearance === 'D') {
+			set.appearance = 'dull';
+		} else if (appearance === 'S' || appearance) {
+			set.appearance = 'shiny';
+			set.shiny = true;
+		} else {
+			set.appearance = 'regular';
+		}
 		i = j + 1;
 		// level 
 		var setEnd = buf.indexOf(']', i);
@@ -1012,8 +1023,13 @@ Storage.importTeam = function (buffer, teams) {
 				team: team,
 				capacity: capacity,
 				folder: folder,
+				trainer: '',
 				iconCache: ''
 			});
+		} else if (!curSet && line.substr(0, 9) === 'Trainer: ') { // team-level line, under the === header (or first, in a single-team export)
+			var trainerId = $.trim(line.substr(9));
+			if (teams) { if (teams.length) teams[teams.length - 1].trainer = trainerId; } 
+			else { team.trainer = trainerId; }
 		} else if (line.includes('|')) { // packed format
 			curSet = null;
 			teams.push(Storage.unpackLine(line));
@@ -1065,7 +1081,10 @@ Storage.importTeam = function (buffer, teams) {
 			line = line.substr(9);
 			// Only accept if Abilities: wasn't already used, or if ability is still empty
 			if (!sawAbilitiesLine || !curSet.ability) curSet.ability = line;
-		} else if (line === 'Shiny: Yes') { curSet.shiny = true; } 
+		} else if (line === 'Colors: Dull' || line === 'Appearance: Dull') { curSet.appearance = 'dull'; delete curSet.shiny; }
+		else if (line === 'Colors: Regular' || line === 'Appearance: Regular') { curSet.appearance = 'regular'; delete curSet.shiny; }
+		else if (line === 'Colors: Shiny' || line === 'Appearance: Shiny' || line === 'Shiny: Yes' || line === 'Shiny') { curSet.appearance = 'shiny'; curSet.shiny = true; }
+		else if (line === 'Shiny: No') { curSet.appearance = 'regular'; delete curSet.shiny; }
 		else if (line.substr(0, 7) === 'Level: ') {
 			line = line.substr(7);
 			curSet.level = +line;
@@ -1116,7 +1135,7 @@ Storage.exportAllTeams = function () {
 	var buf = '';
 	for (var i = 0, len = Storage.teams.length; i < len; i++) {
 		var team = Storage.teams[i];
-		buf += '=== ' + (team.format ? '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
+		buf += '=== ' + (team.format ? '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n' + Storage.exportTrainerLine(team) + '\n';
 		buf += Storage.exportTeam(team.team, team.gen);
 		buf += '\n';
 	}
@@ -1127,12 +1146,18 @@ Storage.exportFolder = function (folder) {
 	for (var i = 0, len = Storage.teams.length; i < len; i++) {
 		var team = Storage.teams[i];
 		if (team.folder + "/" === folder || team.format === folder) {
-			buf += '=== ' + (team.format ? '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
+			buf += '=== ' + (team.format ? '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n' + Storage.exportTrainerLine(team) + '\n';
 			buf += Storage.exportTeam(team.team, team.gen);
 			buf += '\n';
 		}
 	}
 	return buf;
+};
+Storage.exportTrainerLine = function (team) { return team && team.trainer && !(team.capacity > 10) ? 'Trainer: ' + team.trainer + '\n' : ''; };
+// A single team's text, with its Trainer line (if any) in front
+Storage.exportTeamWithTrainer = function (team, hidestats) {
+	var text = Storage.exportTeam(team.team, team.gen, hidestats);
+	return text && Storage.exportTrainerLine(team) ? Storage.exportTrainerLine(team) + '\n' + text : text;
 };
 Storage.exportTeam = function (team, gen, hidestats) {
 	if (!team) return "";
@@ -1155,7 +1180,8 @@ Storage.exportTeam = function (team, gen, hidestats) {
 		if (curSet.abilitySet === 2) text += 'Ability Set: 2  \n';
 		text += 'Size: ' + String(curSet.size || 'M').toUpperCase() + "  \n";
 		if (curSet.level && curSet.level !== 100) { text += 'Level: ' + curSet.level + "  \n"; }
-		if (curSet.shiny) { text += 'Shiny: Yes  \n'; }
+		var appearance = curSet.appearance || (curSet.shiny ? 'shiny' : 'regular');
+		text += 'Colors: ' + (appearance === 'dull' ? 'Dull' : appearance === 'shiny' ? 'Shiny' : 'Regular') + "  \n";
 		if (curSet.pokeball) { text += 'Pokeball: ' + curSet.pokeball + "  \n"; }
 		if (curSet.guardAction) { text += 'Guard Action: ' + curSet.guardAction + "  \n"; }
 		if (gen === 9) {
@@ -1319,11 +1345,13 @@ Storage.nwLoadTeamFile = function (filename, localApp) {
 	}
 	fs.readFile(this.dir + 'Teams/' + filename, function (err, data) {
 		if (!err) {
+			var importedSets = Storage.importTeam('' + data);
 			self.teams.push({
 				name: line,
 				format: format,
 				gen: parseInt(format[3], 10) || 6,
-				team: Storage.packTeam(Storage.importTeam('' + data)),
+				team: Storage.packTeam(importedSets),
+				trainer: importedSets.trainer || '',
 				capacity: capacity,
 				folder: folder,
 				iconCache: '',
@@ -1394,7 +1422,7 @@ Storage.nwSaveTeam = function (team) {
 	catch (e) {}
 	if (team.filename && filename !== team.filename) { this.nwDeleteTeam(team); }
 	team.filename = filename;
-	fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeam(team.team, team.gen).replace(/\n/g, '\r\n'), function () {});
+	fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeamWithTrainer(team).replace(/\n/g, '\r\n'), function () {});
 };
 Storage.nwSaveTeams = function () { // should never happen
 	try { console.log("nwSaveTeams called: " + new Error().stack); } 
@@ -1419,7 +1447,7 @@ Storage.nwDoSaveAllTeams = function () {
 		if (team.format) filename = '[' + team.format + (team.capacity > 10 ? '-box] ' : '] ') + filename;
 		filename = $.trim(filename).replace(/[\\\/]+/g, '');
 		team.filename = filename;
-		fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeam(team.team, team.gen).replace(/\n/g, '\r\n'), function () {});
+		fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeamWithTrainer(team).replace(/\n/g, '\r\n'), function () {});
 	}
 };
 //region logs

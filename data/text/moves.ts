@@ -5788,6 +5788,7 @@ export const MovesText: { [id: IDEntry]: MoveText } = {
 
 		fail: "  [POKEMON] couldn't make a Shadow Clone!",
 		activate: "  The Shadow Clone took the hit!",
+		end: "  [POKEMON]'s Shadow Clone faded!",
 	},
 	shadowforce: {
 		name: "Shadow Force",

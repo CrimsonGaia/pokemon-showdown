@@ -1,7 +1,9 @@
 (function ($) {
+	//region Main Menu Setup
 	this.MainMenuRoom = this.Room.extend({
 		type: 'mainmenu',
 		tinyWidth: 870,
+		menuWidth: 360,
 		bestWidth: 870,
 		events: {
 			'keydown textarea': 'keyDown',
@@ -20,7 +22,30 @@
 			'click .datasearch': 'clickDatasearchResults',
 			'click button.formatselect': 'selectFormat',
 			'click button.teamselect': 'selectTeam',
-			'click button[name=partnersubmit]': 'selectTeammate'
+			'click button[name=partnersubmit]': 'selectTeammate',
+			'click .resource-split-zone': 'openOnSide',
+			'click .news-embed a': 'clickNewsLink'
+		},
+		splitZones: function (room) {
+			return '<span class="resource-split-zone resource-split-left" data-room="' + room + '" data-side="left">Open Left</span>' +
+				'<span class="resource-split-zone resource-split-right" data-room="' + room + '" data-side="right">Open Right</span>';
+		},
+		openOnSide: function (e) {
+			// Stops the parent button's own joinRoom/send dispatch from also firing.
+			e.preventDefault();
+			e.stopPropagation();
+			if ($(e.currentTarget).closest('.button').hasClass('disabled')) return;
+			app.openRoomOnSide(e.currentTarget.dataset.room, e.currentTarget.dataset.side);
+		},
+		// A news link like <a href="/patchnote-betav2"> (a bare room id after the slash) opens that page in a tab here instead of a new browser tab;
+		// every other link (https://..., #...) keeps the default new-tab behaviour.
+		clickNewsLink: function (e) {
+			if (e.cmdKey || e.metaKey || e.ctrlKey) return;
+			var href = $(e.currentTarget).attr('href') || '';
+			if (href.charAt(0) !== '/' || !/^\/[A-Za-z0-9-]+$/.test(href)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			app.tryJoinRoom(href.slice(1));
 		},
 		initialize: function () {
 			this.$el.addClass('scrollable');
@@ -46,17 +71,17 @@
 				buf += '<p><button class="button mainmenu1 big" name="search"><strong>Battle!</strong><br /><small>Find a random opponent</small></button></p></form></div>';
 			}
 			buf += '<div class="menugroup">';
-			buf += '<p><button class="button mainmenu2" name="joinRoom" value="teambuilder">Teambuilder</button></p>';
-			buf += '<p><button class="button mainmenu3" name="joinRoom" value="ladder">Ladder</button></p>';
-			buf += '<p><button class="button mainmenu4" name="send" value="/smogtours">Tournaments</button></p>';
-			buf += '<p><button class="button mainmenu5 onlineonly disabled" name="send" value="/friends">Friends</button></p>';
-			buf += '<p><button class="button mainmenu6" name="joinRoom" value="resources">Info & Resources</button></p>';
-			buf += '<p><button class="button mainmenu7" name="joinRoom" value="testbattle">Test Battle</button></p>';
+			buf += '<p><button class="button mainmenu2" name="joinRoom" value="teambuilder">Teambuilder' + this.splitZones('teambuilder') + '</button></p>';
+			buf += '<p><button class="button mainmenu6" name="joinRoom" value="resources">Dex & Resources' + this.splitZones('resources') + '</button></p>';
+			buf += '<p><button class="button mainmenu7" name="joinRoom" value="testbattle">Test Battle' + this.splitZones('testbattle') + '</button></p>';
+			buf += '</div>';
+			buf += '<div class="menugroup">';
+			buf += '<p><button class="button mainmenu5 onlineonly disabled" name="send" value="/friends">Friends' + this.splitZones('view-friends-all') + '</button></p>';
+			buf += '<p><button class="button mainmenu4" name="send" value="/smogtours">Tournaments' + this.splitZones('view-tournaments-all') + '</button></p>';
+			buf += '<p><button class="button mainmenu3" name="joinRoom" value="ladder">Ladder' + this.splitZones('ladder') + '</button></p>';
 			buf += '</div>';
 			this.$('.mainmenu').html(buf);
-			// right menu
-			if (document.location.hostname === Config.routes.client) { this.$('.rightmenu').html('<div class="menugroup"><p><button class="button mainmenu1 onlineonly disabled" name="joinRoom" value="rooms">Join chat</button></p></div>'); } 
-			else { this.$('.rightmenu').html('<div class="menugroup"><p><button class="button mainmenu1 onlineonly disabled" name="joinRoom" value="lobby">Join lobby chat</button></p></div>'); }
+			this.$('.resource-split-zone').parent().addClass('resource-splittable');
 			// footer
 			// (created during page load)
 			this.$activityMenu = this.$('.activitymenu');
@@ -64,26 +89,8 @@
 			app.on('init:formats', this.updateFormats, this);
 			this.updateFormats();
 			app.user.on('saveteams', this.updateTeams, this);
-			// news
-			// (created during page load)
-			var self = this;
-			Storage.whenPrefsLoaded(function () {
-				var newsid = Number(Storage.prefs('newsid'));
-				var $news = this.$('.news-embed');	
-				if (!newsid) {
-					if ($(window).width() < 628) { self.minimizePM($news); } // News starts minimized in phone layout
-					return;
-				}
-				var $newsEntries = $news.find('.newsentry');
-				var hasUnread = false;
-				for (var i = 0; i < $newsEntries.length; i++) {
-					if (Number($newsEntries.eq(i).data('newsid')) > newsid) {
-						hasUnread = true;
-						$newsEntries.eq(i).addClass('unread');
-					}
-				}
-				if (!hasUnread) self.minimizePM($news);
-			});
+			// news (news.json at the site root; see addNews)
+			this.addNews();
 			if (!app.roomsFirstOpen && window.location.host !== 'demo.psim.us' && window.innerWidth < 630) {
 				if (Config.roomsFirstOpenScript) { Config.roomsFirstOpenScript(true); }
 				app.roomsFirstOpen = 2;
@@ -113,36 +120,48 @@
 				+ (typeof options.maxHeight === 'number' ? options.maxHeight + 'px' : options.maxHeight) : '')) + '">' +
 				BattleLog.sanitizeHTML(options.html) + '</div></div>');
 		},
-		// region News
+		//region News
+		// The news box reads news.json from the site root (no build step; edit the file and reload): an array, newest first, of
+		// {id (a number that goes up with each post), title, author, date (unix seconds), summaryHTML}. Posts newer than the last one
+		// the viewer clicked as read (pref newsid) are marked unread; with none unread the box starts minimized.
 		addNews: function () {
 			var self = this;
 			$.ajax({
-				url: "https://" + Config.routes.root + "/news.json",
-				dataType: "json",
+				url: app.root + 'news.json?' + Math.floor(Date.now() / 60000),
+				dataType: 'json',
 				success: function (data) {
-					var html = '';
-					for (var i = 0; i < 2; i++) {
-						var post = data[i];
-						var hasRead = data[i].id && Dex.prefs('readnews') === '' + data[i].id;
-						html += '<div class="newsentry' + (hasRead ? '' : ' unread') + '">';
-						if (post.title) html += '<h4>' + post.title + '</h4>';
-						if (post.summaryHTML) html += '<p>' + post.summaryHTML + '</p>';
-						html += '<p>';
-						if (post.author) html += '—<strong>' + post.author + '</strong>';
-						if (post.date) { html += '<small class="date"> on ' + new Date(post.date * 1000).toDateString() + '</small>'; }
-						html += '</p></div>';
-					}
-					self.addPseudoPM({
-						title: 'Latest News',
-						html: html,
-						attributes: 'data-newsid="' + (data[0].id ? data[0].id : '1990') + '"',
-						cssClass: 'news-embed',
-						maxHeight: 'none'
+					if (!$.isArray(data) || !data.length) return;
+					Storage.whenPrefsLoaded(function () {
+						var readId = Number(Storage.prefs('newsid')) || 0;
+						var latest = 0;
+						var html = '';
+						for (var i = 0; i < data.length && i < 3; i++) {
+							var post = data[i];
+							var id = Number(post.id) || 0;
+							if (id > latest) latest = id;
+							html += '<div class="newsentry' + (id > readId ? ' unread' : '') + '">';
+							if (post.title) html += '<h4>' + post.title + '</h4>';
+							if (post.summaryHTML) html += '<p>' + post.summaryHTML + '</p>';
+							html += '<p>';
+							if (post.author) html += '—<strong>' + post.author + '</strong>';
+							if (post.date) html += '<small class="date"> on ' + new Date(post.date * 1000).toDateString() + '</small>';
+							html += '</p></div>';
+						}
+						self.$pmBox.find('.news-embed').remove();
+						self.addPseudoPM({
+							title: 'News',
+							html: html,
+							attributes: 'data-newsid="' + latest + '"',
+							cssClass: 'news-embed',
+							maxHeight: 'none'
+						});
+						var $news = self.$pmBox.find('.news-embed');
+						if (latest <= readId || (!readId && $(window).width() < 628)) self.minimizePM($news); // read already, or the phone layout's first visit
 					});
 				}
 			});
 		},
-		// region PMs
+		//region PMs
 		addPM: function (name, message, target) {
 			var userid = toUserid(name);
 			if (app.ignore[userid] && " +\u2606\u203D\u2716!".includes(name.charAt(0))) {
@@ -219,7 +238,7 @@
 				buf += '<p><label class="label">Team:</label>' + this.renderTeams(teamFormat) + '</p>';
 				buf += '<p><label class="checkbox"><input type="checkbox" name="private" ' + (Storage.prefs('disallowspectators') ? 'checked' : '') + ' /> <abbr title="You can still invite spectators by giving them the URL or using the /invite command">Don\'t allow spectators</abbr></label></p>';
 			}
-			buf += '<p class="buttonbar"><button name="acceptChallenge" class="button"><strong>' + BattleLog.escapeHTML(acceptButtonLabel) + '</strong></button> <button type="button" name="rejectChallenge" class="button">' + BattleLog.escapeHTML(rejectButtonLabel) + '</button></p></form>';
+			buf += '<p class="buttonbar challenge-actions"><button name="acceptChallenge" class="button"><strong>' + BattleLog.escapeHTML(acceptButtonLabel) + '</strong></button> <button type="button" name="rejectChallenge" class="button">' + BattleLog.escapeHTML(rejectButtonLabel) + '</button></p></form>';
 			$challenge.html(buf);
 		},
 		selectTeammate: function (e) {
@@ -573,6 +592,7 @@
 			this.$('button[name=acceptChallenge]').each(function (i, el) { el.disabled = false; });
 		},
 		searching: false,
+		//region Search
 		updateSearch: function (data) {
 			if (data) {
 				this.searching = data.searching;
@@ -636,7 +656,7 @@
 			$searchGroup.show();
 			$(el).closest('p').hide();
 		},
-		// region  Challenge Players
+		//region Challenge Players
 		updateChallenges: function (data) {
 			this.challengesFrom = data.challengesFrom;
 			this.challengeTo = data.challengeTo;
@@ -676,7 +696,7 @@
 						buf += '<p><label class="label">Format:</label>' + self.renderFormats(format, true) + '</p>';
 						buf += '<p><label class="label">Team:</label>' + self.renderTeams(format) + '</p>';
 						buf += '<p><label class="checkbox"><input type="checkbox" name="private" ' + (Storage.prefs('disallowspectators') ? 'checked' : '') + ' /> <abbr title="You can still invite spectators by giving them the URL or using the /invite command">Don\'t allow spectators</abbr></label></p>';
-						buf += '<p class="buttonbar"><button name="acceptChallenge" class="button"><strong>Accept</strong></button> <button type="button" name="rejectChallenge" class="button">Reject</button></p></form>';
+						buf += '<p class="buttonbar challenge-actions"><button name="acceptChallenge" class="button"><strong>Accept</strong></button> <button type="button" name="rejectChallenge" class="button">Reject</button></p></form>';
 						$challenge.html(buf);
 						if (format.substr(0, 4) === 'gen5') atLeastOneGen5 = true;
 					}
@@ -709,7 +729,7 @@
 				{ n: 3, color: '60,180,90' },   // green
 				{ n: 5, color: '165,70,200' },  // purple
 			];
-			var buf = '<span class="bestof-picker" style="display: inline-flex; align-items: end; gap: 4px;">';
+			var buf = '<span class="bestof-picker" style="display: inline-flex; align-items: end;">';
 			buf += '<input type="hidden" name="bestof" value="' + cur + '" />';
 			for (var i = 0; i < options.length; i++) {
 				var opt = options[i];
@@ -722,7 +742,9 @@
 				var style = 'font-weight: bold; font-size: 10.5px; cursor: pointer; padding: 1.5px 6px; height: 18px; ' +
 					'background: rgba(' + bgColor + ', ' + alpha + '); text-align: center; ' +
 					'color: ' + (isCur ? 'white' : 'inherit') + ';' +
-					(isCur ? ' box-shadow: inset 0 0 0 1px rgba(' + opt.color + ', 0.9);' : '');
+					(isCur ? ' box-shadow: inset 0 0 0 1px rgba(' + opt.color + ', 0.9);' : '') +
+					' margin-left: ' + (i ? '-1px' : '0') + '; position: relative; z-index: ' + (isCur ? 1 : 0) + ';' +
+					' border-radius: ' + (i === 0 ? '4px 0 0 4px' : i === options.length - 1 ? '0 4px 4px 0' : '0') + ';';
 				buf += '<button type="button" class="textbox" name="selectChallengeBestOf" value="' + opt.n + '" style="' + style + '">Best of ' + opt.n + '</button>';
 			}
 			buf += '</span>';
@@ -769,10 +791,6 @@
 				$(el).replaceWith(self.renderTeams(format));
 			});
 		},
-		updateRightMenu: function () {
-			if (app.curSideRoom) { this.$('.rightmenu').hide(); } 
-			else { this.$('.rightmenu').show(); }
-		},
 		// challenge buttons
 		challenge: function (name, format, team) {
 			var userid = toID(name);
@@ -789,11 +807,11 @@
 			buf += '<p><label class="label">Format:</label>' + this.renderFormats(format) + '</p>';
 			buf += '<p><label class="label">Team:</label>' + this.renderTeams(format) + '</p>';
 			buf += '<p><label class="checkbox"><input type="checkbox" name="private" ' + (Storage.prefs('disallowspectators') ? 'checked' : '') + ' /> <abbr title="You can still invite spectators by giving them the URL or using the /invite command">Don\'t allow spectators</abbr></label></p>';
-			buf += '<p><label class="label">Set Length:</label> ' + this.renderChallengeBestOfButtons(3) + '</p>';
+			buf += '<p><label class="label">Set Length:</label><span style="display: block; text-align: center;">' + this.renderChallengeBestOfButtons(3) + '</span></p>';
 			var teraPreviewDefault = format && BattleFormats[format] ? BattleFormats[format].teraPreviewDefault : false;
 			buf += '<p' + (!teraPreviewDefault ? ' class="hidden">' : '>');
 			buf += '<label class="checkbox"><input type="checkbox" name="terapreview" /> <abbr title="Start a battle with Tera Type Preview">Tera Type Preview</abbr></label></p>';
-			buf += '<p class="buttonbar"><button name="makeChallenge" class="button"><strong>Challenge</strong></button> <button type="button" name="dismissChallenge" class="button">Cancel</button></p></form>';
+			buf += '<p class="buttonbar challenge-actions"><button name="makeChallenge" class="button"><strong>Challenge</strong></button> <button type="button" name="dismissChallenge" class="button">Cancel</button></p></form>';
 			$challenge.html(buf);
 		},
 		acceptChallenge: function (i, target) {
@@ -889,7 +907,7 @@
 		},
 		team: function (team, button) {
 			var format = $(button).closest('form').find('button[name=format]').val();
-			app.addPopup(TeamPopup, { team: team, format: format, sourceEl: button, folderToggleOn: true, folderNotExpanded: [] });
+			app.addPopup(TeamPopup, { team: team, format: format, sourceEl: button });
 		},
 		// format/team selection
 		curFormat: '',
@@ -929,13 +947,20 @@
 				if (this.curTeamIndex >= 0) { teamIndex = this.curTeamIndex; }
 				if (this.curTeamFormat !== teamFormat) {
 					for (var i = 0; i < teams.length; i++) {
-						if (teams[i].format === teamFormat && teams[i].capacity === 6) {
+						if (teams[i].format === teamFormat && !(teams[i].capacity > 10)) {
 							teamIndex = i;
 							break;
 						}
 					}
 				}
 			} else { teamIndex = +teamIndex; }
+			// Boxes aren't battle teams: never default to one
+			if (teams[teamIndex] && teams[teamIndex].capacity > 10) {
+				teamIndex = -1;
+				for (var j = 0; j < teams.length; j++) {
+					if (teams[j].format === teamFormat && !(teams[j].capacity > 10)) { teamIndex = j; break; }
+				}
+			}
 			return '<button class="select teamselect" name="team" value="' + (teamIndex < 0 ? '' : teamIndex) + '">' + TeamPopup.renderTeam(teamIndex) + '</button>';
 		},
 		// buttons
@@ -955,6 +980,10 @@
 			var teamIndex = $teamButton.val();
 			var team = null;
 			if (Storage.teams[teamIndex]) team = Storage.teams[teamIndex];
+			if (team && team.capacity > 10) {
+				app.addPopupMessage("Boxes can't be used in battle. Please select a team.");
+				return;
+			}
 			if (!window.BattleFormats[format].team && (teamIndex === '' || !team)) {
 				if (Storage.teams) { app.addPopupMessage("Please select a team."); } 
 				else { app.addPopupMessage("You need to go into the Teambuilder and build a team for this format."); }
@@ -1070,11 +1099,30 @@
 			}
 		}
 	});
+	//region Format Popup
+	var ISL_FORMAT_SUBTITLES = {
+		alpha: '1st stage Pokémon only',
+		delta: 'Not Fully Evolved Pokémon only',
+		iota: 'Single-stage Pokémon only',
+		beta: '2nd stage Pokémon and below',
+		zeta: '2nd stage + 3 Paradox',
+		gamma: '3rd stage Pokémon and below',
+		theta: '3rd stage + Legends, Mythicals, and Paradox',
+		epsilon: '2 Restricted Paradox',
+		lambda: '1 Restricted Legend/Paradox',
+		psi: '2 Restricted Legend/Paradox',
+		nu: '1 Restricted Legend/Paradox/Mythical',
+		phi: '2 Restricted Legend/Paradox/Mythical',
+	};
+	// These sections get the same cards as the ISL formats, without a regulation colour.
+	var FORMAT_CARD_SECTIONS = { 'Indigo Starstorm Custom Game': true, 'Other Metagames': true };
 	var FormatPopup = this.FormatPopup = this.Popup.extend({
+		className: 'ps-popup format-popup',
 		events: {
 			'keyup input[name=search]': 'updateSearch',
 			'click details': 'updateOpen',
-			'click i.fa': 'updateStar'
+			'click i.fa': 'updateStar',
+			'click button[name=formatMode]': 'toggleFormatMode'
 		},
 		initialize: function (data) {
 			this.data = data;
@@ -1091,23 +1139,59 @@
 			}
 			if (!this.starred) this.starred = Storage.prefs('starredformats') || {};
 			if (!this.search) this.search = "";
+			// Singles/Doubles toggle filters every format; opens on the current format's mode, else the last one used
+			var curFormatData = BattleFormats[toID(data.format || '')];
+			this.formatMode = curFormatData ? (this.isDoublesFormat(curFormatData) ? 'doubles' : 'singles') : (Storage.prefs('formatmode') === 'singles' ? 'singles' : 'doubles');
 			this.onselect = data.onselect;
 			this.selectType = data.selectType;
 			if (!this.selectType) this.selectType = (this.sourceEl.closest('form').data('search') ? 'search' : 'challenge');
-			var html = '<p><ul class="popupmenu"><li><input name="search" placeholder="Search formats" value="' + this.search + '" class="textbox autofocus" autocomplete="off" />';
-			html += '</li></ul></p><span name="formats">';
+			var html = '<div class="format-toprow">' + this.renderFormatModeButton();
+			html += '<div class="format-search"><input name="search" placeholder="Search formats" value="' + this.search + '" class="textbox autofocus" autocomplete="off" /></div></div>';
+			html += '<div name="formats" class="format-popup-results">';
 			html += this.renderFormats();
-			html += '</span><div style="clear:left"></div><p></p>';
+			html += '</div>';
 			this.$el.html(html);
+		},
+		domInitialize: function () {
+			if (!this.sourceEl || this.type !== 'normal') return;
+			var source = this.sourceEl[0].getBoundingClientRect();
+			var gap = 4;
+			var edge = 8;
+			var below = Math.max(window.innerHeight - source.bottom - gap - edge, 0);
+			var above = Math.max(source.top - gap - edge, 0);
+			var popupHeight = this.$el.outerHeight();
+			var placeBelow = below >= popupHeight || below >= above;
+			var availableHeight = placeBelow ? below : above;
+			var height = Math.min(popupHeight, availableHeight);
+			var top = placeBelow ? source.bottom + gap : source.top - gap - height;
+			var width = this.$el.outerWidth();
+			var left = Math.max(edge, Math.min(source.left, window.innerWidth - width - edge));
+			this.$el.css({
+				position: 'fixed', top: top, bottom: 'auto', left: left, right: 'auto', maxHeight: availableHeight,
+			});
+		},
+		isDoublesFormat: function (format) { return /doubles|vgc/i.test(format.id + ' ' + format.name + ' ' + (format.section || '')); },
+		renderFormatModeButton: function () {
+			var singles = this.formatMode === 'singles';
+			return '<button type="button" name="formatMode" class="textbox format-mode-toggle ' + (singles ? 'singles' : 'doubles') + '"><span>Singles</span><span>Doubles</span></button>';
+		},
+		toggleFormatMode: function (ev) {
+			ev.preventDefault();
+			this.formatMode = this.formatMode === 'singles' ? 'doubles' : 'singles';
+			Storage.prefs('formatmode', this.formatMode);
+			$(ev.currentTarget).toggleClass('singles doubles');
+			this.update();
 		},
 		renderFormats: function () {
 			var data = this.data;
 			var curFormat = data.format;
-			var bufs = [];
-			var curBuf = 0;
-			if (this.selectType === 'watch' && !this.search) { bufs[1] = '<li><button name="selectFormat" value="" class="option' + (curFormat === '' ? ' cur' : '') + '">(All formats)</button></li>'; }
+			var starred = [];
+			var sections = [];
+			var unsectioned = [];
+			var curSection = '';
+			var sectionFormats = [];
+			if (this.selectType === 'watch' && !this.search) { starred.push('<button name="selectFormat" value="" class="option format-option' + (curFormat === '' ? ' cur' : '') + '">(All formats)</button>'); }
 			for (var i in this.starred) {
-				if (!bufs[1]) bufs[1] = '';
 				var format = BattleFormats[i];
 				if (!format) {
 					delete this.starred[i];
@@ -1115,56 +1199,62 @@
 				}
 				if (!this.shouldDisplayFormat(format)) continue;
 				if (this.search && !i.includes(toID(this.search))) { continue; }
-				// <i class="fa fa-star"></i>
-				var formatName = BattleLog.escapeFormat(BattleFormats[i].id);
-				bufs[1] += (
-					'<li><button name="selectFormat" value="' + i +
-					'" class="option' + (curFormat === i ? ' cur' : '') + '">' + formatName +
-					'<i class="fa fa-star" style="float: right; color: #FFD700; text-shadow: 0 0 1px #000;"></i></button></li>'
-				);
+				if (this.isDoublesFormat(format) !== (this.formatMode === 'doubles')) continue;
+				starred.push(this.formatButton(i, format, curFormat, true));
 			}
-			var curSection = '';
 			for (var i in BattleFormats) {
 				var format = BattleFormats[i];
 				if (!this.shouldDisplayFormat(format)) continue;
 				if (this.search && !format.id.includes(toID(this.search))) continue;
 				if (this.starred[i]) continue; // only show it in the starred section
+				if (this.isDoublesFormat(format) !== (this.formatMode === 'doubles')) continue;
 				if (format.section && format.section !== curSection) {
-					if (curSection) bufs[curBuf] += '</details></p>';
+					if (curSection) sections.push(this.renderFormatSection(curSection, sectionFormats));
 					curSection = format.section;
-					if (!app.supports['formatColumns']) { curBuf = (curSection === 'Doubles' || curSection === 'Past Generations') ? 2 : 1; } 
-					else { curBuf = format.column || 1; }
-					if (!bufs[curBuf]) { bufs[curBuf] = ''; }
-					var open = (this.open[curSection] || toID(this.search)) ? ' open' : '';
-					bufs[curBuf] += '<p><details' + open + ' section="' + curSection + '">';
-					bufs[curBuf] += '<summary><strong style="color: #579">';
-					bufs[curBuf] += BattleLog.escapeHTML(curSection) + '</strong></summary>';
+					sectionFormats = [];
 				}
-				var formatName = BattleLog.escapeFormat(format.id);
-				bufs[curBuf] += (
-					'<li><button name="selectFormat" value="' + i +
-					'" class="option' + (curFormat === i ? ' cur' : '') + '">' + formatName +
-					'<i class="fa fa-star subtle" style="float: right;"></i></button></li>'
-				);
+				var button = this.formatButton(i, format, curFormat, false);
+				if (curSection) sectionFormats.push(button);
+				else unsectioned.push(button);
 			}
+			if (curSection) sections.push(this.renderFormatSection(curSection, sectionFormats));
+			if (!starred.length && !sections.length && !unsectioned.length) return '<em>No formats found</em>';
 			var html = '';
-			if (bufs.every(function (buf) { return !buf; })) { html = '<ul class="popupmenu"><em>No formats found</em></ul>'; } 
-			else {
-				for (var i = 1, l = bufs.length; i < l; i++) {
-					if (!bufs[i]) continue;
-					html += '<ul class="popupmenu"';
-					if (l > 1) {
-						html += ' style="float:left';
-						if (i > 0) { html += ';padding-left:5px'; }
-						html += '"';
-					}
-					html += '>' + bufs[i] + '</ul>';
-				}
-			}
-			return html;
+			if (starred.length) html += '<div class="format-grid">' + starred.join('') + '</div>';
+			if (unsectioned.length) html += '<div class="format-grid">' + unsectioned.join('') + '</div>';
+			return html + sections.join('');
+		},
+		formatButton: function (id, format, curFormat, starred) {
+			// Singles variants (islsingles...) share their regulation set's colour and text with the Doubles one.
+				var regulationId = format.id.replace(/^islsingles/, 'isl');
+				var regulation = Dex.islRegulations.find(function (reg) {
+				return reg.formatid === regulationId || reg.formatid.slice(4) === regulationId;
+			});
+			var plainCard = !regulation && !!FORMAT_CARD_SECTIONS[format.section];
+			var className = 'option format-option' + (curFormat === id ? ' cur' : '') + (regulation ? ' isl-format' : plainCard ? ' isl-format format-card-plain' : '');
+			var colorStyle = regulation ? ' style="--format-color:' + regulation.color + '"' : '';
+			var subtitle = regulation ? '<span class="format-option-subtitle">' + ISL_FORMAT_SUBTITLES[regulation.id] + '</span>' : '';
+			var bestOf = regulation ? '<span class="format-option-bestof">Best of ' + (/^islsingles/.test(format.id) ? 1 : 3) + '</span>' : plainCard ? '<span class="format-option-bestof">Best of 1</span>' : '';
+				var gameType = regulation ? '<span class="format-option-gametype">' + (/^islsingles/.test(format.id) ? 'Singles' : 'Doubles') + '</span>' : plainCard ? '<span class="format-option-gametype">' + (format.id.indexOf('doubles') >= 0 ? 'Doubles' : 'Singles') + '</span>' : '';
+			var star = starred ?
+				'<i class="fa fa-star" style="float: right; color: #FFD700; text-shadow: 0 0 1px #000;"></i>' :
+				'<i class="fa fa-star subtle" style="float: right;"></i>';
+			var formatName = BattleLog.escapeFormat(format.id);
+			// The card already shows Singles/Doubles, so drop it from the name to keep both card heights equal
+			if (regulation) formatName = formatName.replace('ISL Singles ', 'ISL ');
+			if (regulation) formatName = formatName.replace(/ ([^\s]+) (\[[^\]]+\])$/, '<span class="format-option-bracket"><span class="format-option-greek">$1</span> $2</span>');
+			return '<button name="selectFormat" value="' + id + '" class="' + className + '"' + colorStyle + '>' +
+				'<span class="format-option-name">' + formatName + '</span>' + star + subtitle + bestOf + gameType + '</button>';
+		},
+		renderFormatSection: function (section, formats) {
+			if (/^Indigo Starstorm League \((Singles|Doubles)\)$/.test(section)) return '<div class="format-grid">' + formats.join('') + '</div>';
+			var open = (this.open[section] || toID(this.search)) ? ' open' : '';
+			return '<details class="format-section"' + open + ' section="' + BattleLog.escapeHTML(section) + '">' +
+				'<summary><strong>' + BattleLog.escapeHTML(section) + '</strong></summary>' +
+				'<div class="format-grid">' + formats.join('') + '</div></details>';
 		},
 		update: function () {
-			var $formatEl = this.$el.find('span[name=formats]');
+			var $formatEl = this.$el.find('[name=formats]');
 			$formatEl.empty();
 			$formatEl.html(this.renderFormats());
 		},
@@ -1231,7 +1321,7 @@
 			this.close();
 		}
 	});
-	// region Team Popup
+	//region Team Popup
 	var TeamPopup = this.TeamPopup = this.Popup.extend({
 		initialize: function (data) {
 			var bufs = ['', '', '', '', ''];
@@ -1242,149 +1332,48 @@
 			else if (teams.length > 81) { bufBoundary = Math.ceil(teams.length / 4); } 
 			else if (teams.length > 54) { bufBoundary = Math.ceil(teams.length / 3); } 
 			else if (teams.length > 27) { bufBoundary = Math.ceil(teams.length / 2); }
-			this.folderNotExpanded = data.folderNotExpanded || [];
-			this.folderToggleOn = data.folderToggleOn;
-			var folders = {};
+			this.$el.addClass('teampick-popup');
 			this.team = data.team;
 			this.format = data.format;
 			this.room = data.room;
 			this.onselect = data.onselect;
-			this.isMoreTeams = data.isMoreTeams || false;
 			var format = BattleFormats[data.format];
 			if (data.format.includes('@@@')) { format = BattleFormats[toID(data.format.split('@@@')[0])]; }
 			var teamFormat = (format.teambuilderFormat || (format.isTeambuilderFormat ? format.id : false));
 			this.teamFormat = teamFormat;
+			var card = function (i, selected) { return '<li>' + TeamPopup.renderCard(i, selected) + '</li>'; };
 			if (!teams.length) {
 				bufs[curBuf] = '<li><p><em>You have no teams</em></p></li>';
-				bufs[curBuf] += '<li><button name="teambuilder" class="button"><strong>Teambuilder</strong><br />' + BattleLog.escapeFormat(teamFormat) + ' teams</button></li>';
 			} else {
 				var curTeam = (data.team === '' ? -1 : +data.team);
 				var count = 0;
 				if (teamFormat) {
 					bufs[curBuf] = '<li><h3 style="margin-bottom: 5px;">' + BattleLog.escapeFormat(teamFormat) + ' teams</h3></li>';
-					bufs[curBuf] += '<li style="padding-bottom: 5px;"><label class="checkbox"><input type="checkbox"' + (this.folderToggleOn ? ' checked' : '') + '> Group by folders</label></li>';
 					for (var i = 0; i < teams.length; i++) {
-						if ((!teams[i].format && !teamFormat) || teams[i].format === teamFormat) {
-							var selected = (i === curTeam);
-							if (!this.folderToggleOn) {
-								bufs[curBuf] += '<li><button name="selectTeam" value="' + i + '" class="option' + (selected ? ' cur' : '') + '">' + BattleLog.escapeHTML(teams[i].name) + '</button></li>';
-								count++;
-								if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
-							} else {
-								var folderName = teams[i].folder || "";
-								if (folderName) {
-									if (folders[folderName] === undefined) folders[folderName] = [];
-									var thisTeam = teams[i];
-									thisTeam.id = i;
-									folders[folderName].push(thisTeam);
-								}
-							}
-						}
-					}
-					if (this.folderToggleOn) {
-						for (var key in folders) {
-							var folderData = folders[key];
-							var exists = false;
-							for (var j = 0; j < this.folderNotExpanded.length; j++) {
-								if (this.folderNotExpanded[j] === key) {
-									exists = true;
-									break;
-								}
-							}
-							if (!exists) {
-								bufs[curBuf] += '<li><button name="selectFolder" class="button" value="' + key + '"><i class="fa fa-folder-open" style="margin-right: 7px; margin-left: 4px;"></i>' + BattleLog.escapeHTML(key) + '</button></li>';
-								count++;
-								if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
-								for (var j = 0; j < folderData.length; j++) {
-									var selected = (folderData[j].id === curTeam);
-									bufs[curBuf] += '<li><button name="selectTeam" value="' + folders[key][j].id + '" class="option' + (selected ? ' cur' : '') + '">' + BattleLog.escapeHTML(folderData[j].name) + '</button></li>';
-									count++;
-									if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
-								}
-							} else {
-								bufs[curBuf] += '<li><button name="selectFolder" class="button" value="' + key + '"><i class="fa fa-folder" style="margin-right: 7px; margin-left: 4px;"></i>' + BattleLog.escapeHTML(key) + '</button></li>';
-								count++;
-								if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
-							}
-						}
-						var isNoFolder = false;
-						for (var i = 0; i < this.folderNotExpanded.length; i++) {
-							if (this.folderNotExpanded[i] === "(No Folder)") {
-								isNoFolder = true;
-								break;
-							}
-						}
-						if (!isNoFolder) { bufs[curBuf] += '<li><button name="selectFolder" class="button" value="(No Folder)"><i class="fa fa-folder-open" style="margin-right: 7px; margin-left: 4px;"></i>(No Folder)</button></li>'; } 
-						else {
-							bufs[curBuf] += '<li><button name="selectFolder" class="button" value="(No Folder)"><i class="fa fa-folder" style="margin-right: 7px; margin-left: 4px;"></i>(No Folder)</button></li>';
+						if (((!teams[i].format && !teamFormat) || teams[i].format === teamFormat) && !(teams[i].capacity > 10)) {
+							bufs[curBuf] += card(i, i === curTeam);
 							count++;
-							if (count % bufBoundary === 0 && count !== 0 && curBuf < 4) curBuf++;
-						}
-						if (!isNoFolder) {
-							for (var i = 0; i < teams.length; i++) {
-								if ((!teams[i].format && !teamFormat) || teams[i].format === teamFormat) {
-									var selected = (i === curTeam);
-									if (teams[i].folder === "") {
-										bufs[curBuf] += '<li><button name="selectTeam" value="' + i + '" class="option' + (selected ? ' cur' : '') + '">' + BattleLog.escapeHTML(teams[i].name) + '</button></li>';
-										count++;
-										if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
-									}
-								}
-							}
+							if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
 						}
 					}
 					if (!count) bufs[curBuf] += '<li><p><em>You have no ' + BattleLog.escapeFormat(teamFormat) + ' teams</em></p></li>';
-					bufs[curBuf] += '<li><button name="teambuilder" class="button"><strong>Teambuilder</strong><br />' + BattleLog.escapeFormat(teamFormat) + ' teams</button></li>';
-					bufs[curBuf] += '<li><h3>Other teams</h3></li>';
+					bufs[curBuf] += '<li><h3 style="margin-top: 10px;">Other teams</h3></li>';
 				} else {
-					bufs[curBuf] = '<li><button name="teambuilder" class="button"><strong>Teambuilder</strong></button></li>';
-					bufs[curBuf] += '<li><h3>All teams</h3></li>';
-					this.isMoreTeams = true;
+					bufs[curBuf] = '<li><h3>All teams</h3></li>';
 				}
-				if (this.isMoreTeams) {
-					for (var i = 0; i < teams.length; i++) {
-						if (teamFormat && teams[i].format === teamFormat) continue;
-						var selected = (i === curTeam);
-						bufs[curBuf] += '<li><button name="selectTeam" value="' + i + '" class="option' + (selected ? ' cur' : '') + '">' + BattleLog.escapeHTML(teams[i].name) + '</button></li>';
-						count++;
-						if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
-					}
-				} else { bufs[curBuf] += '<li><button name="moreTeams" class="button">Show all teams</button></li>'; }
+				for (var i = 0; i < teams.length; i++) {
+					if (teamFormat && teams[i].format === teamFormat) continue;
+					if (teams[i].capacity > 10) continue;
+					bufs[curBuf] += card(i, i === curTeam);
+					count++;
+					if (count % bufBoundary === 0 && curBuf < 4) curBuf++;
+				}
 			}
 			if (format.canUseRandomTeam) { bufs[curBuf] += '<li><button value="-1">Random Team</button></li>'; }
 			if (bufs[1]) {
 				while (!bufs[bufs.length - 1]) bufs.pop();
 				this.$el.html('<ul class="popupmenu" style="float:left">' + bufs.join('</ul><ul class="popupmenu" style="float:left;padding-left:5px">') + '</ul><div style="clear:left"></div>');
 			} else { this.$el.html('<ul class="popupmenu">' + bufs[0] + '</ul>'); }
-		},
-		events: { 'click input[type=checkbox]': 'foldersToggle' },
-		moreTeams: function () {
-			this.close();
-			app.addPopup(TeamPopup, { team: this.team, format: this.format, sourceEl: this.sourceEl, room: this.room, isMoreTeams: true, folderToggleOn: this.folderToggleOn, folderNotExpanded: this.folderNotExpanded });
-		},
-		teambuilder: function () {
-			var teamFormat = this.teamFormat;
-			this.close();
-			app.joinRoom('teambuilder');
-			var teambuilder = app.rooms['teambuilder'];
-			if (!teambuilder.exportMode && !teambuilder.curTeam && teamFormat) { teambuilder.selectFolder(teamFormat); }
-		},
-		selectFolder: function (key) {
-			var keyExists = false;
-			var folderNotExpanded = this.folderNotExpanded.filter(function (folder) {
-				if (folder === key) {
-					keyExists = true;
-					return false;
-				}
-				return true;
-			});
-			if (!keyExists) { folderNotExpanded.push(key); }
-			this.close();
-			app.addPopup(TeamPopup, { team: this.team, format: this.format, sourceEl: this.sourceEl, room: this.room, isMoreTeams: this.isMoreTeams, folderToggleOn: this.folderToggleOn, folderNotExpanded: folderNotExpanded });
-		},
-		foldersToggle: function () {
-			this.close();
-			app.addPopup(TeamPopup, { team: this.team, format: this.format, sourceEl: this.sourceEl, room: this.room, isMoreTeams: this.isMoreTeams, folderToggleOn: !this.folderToggleOn, folderNotExpanded: this.folderNotExpanded });
 		},
 		selectTeam: function (i) {
 			i = +i;
@@ -1403,6 +1392,40 @@
 			this.close();
 		}
 	}, {
+		// Picker card: regulation-tinted header, then one row of small sprites
+		renderCard: function (i, selected) {
+			var team = Storage.teams[i];
+			var reg = null, fid = toID(team.format || '');
+			if (fid.indexOf('isl') >= 0 && Dex.islRegulations) {
+				for (var r = 0; r < Dex.islRegulations.length; r++) {
+					var suffix = 'regulationset' + Dex.islRegulations[r].id;
+					if (fid.slice(-suffix.length) === suffix) { reg = Dex.islRegulations[r]; break; }
+				}
+			}
+			var buf = '<button name="selectTeam" value="' + i + '" class="option teampick-card' + (selected ? ' cur' : '') + '"' + (reg ? ' style="--reg-color:' + reg.color + '"' : '') + '>';
+			buf += '<span class="team-card-header"><strong class="team-card-name">' + BattleLog.escapeHTML(team.name) + '</strong></span><span class="teampick-main">';
+			if (reg) buf += '<span class="teampick-reg" style="background:' + reg.color + '">' + reg.letter + '</span>';
+			buf += TeamPopup.renderCardSprites(team) + '</span></button>';
+			return buf;
+		},
+		renderCardSprites: function (team) {
+			if (!window.BattlePokedex) return '<span class="teampick-grid">' + Storage.getTeamIcons(team) + '</span>';
+			var packed = Storage.getPackedTeam(team);
+			var key = 'pick~' + packed;
+			if (team.pickIconsKey === key && team.pickIcons) return team.pickIcons;
+			var sets = packed ? Storage.unpackTeam(packed) : [];
+			var buf = '<span class="teampick-grid">';
+			for (var si = 0; si < sets.length; si++) {
+				var species = Dex.species.get(sets[si].species || sets[si].name);
+				var urls = Dex.getDex2dUrls(species, { shiny: !!sets[si].shiny, small: true });
+				buf += '<span class="team-card-box-cell" title="' + BattleLog.escapeHTML(species.name) + '"><img class="team-card-box-sprite" src="' + urls[0] + '" alt="" data-fallbacks="' + urls.slice(1).join('|') + '" data-icon="' + BattleLog.escapeHTML(Dex.getPokemonIcon(species.name)) + '" onerror="teamBoxSpriteNext(this)" /></span>';
+			}
+			if (!sets.length) buf += '<em>(empty team)</em>';
+			buf += '</span>';
+			team.pickIconsKey = key;
+			team.pickIcons = buf;
+			return buf;
+		},
 		renderTeam: function (i) {
 			if (i === 'random') {
 				var buf = '<strong>Random team</strong><small>';

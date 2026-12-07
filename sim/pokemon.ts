@@ -50,7 +50,7 @@ export interface DreamSnapshot {
 	ability2: ID;
 	types: string[];
 	weighthg: number;
-	heightmm: number;
+	heightcm: number;
 	shiny: boolean;
 	gender: GenderName;
 	level: number;
@@ -71,6 +71,22 @@ export interface EffectState {
 }
 // Berries which restore PP/HP and thus inflict external staleness when given to an opponent as there are very few non-malicious competitive reasons to do so
 export const RESTORATIVE_BERRIES = new Set(['leppaberry', 'aguavberry', 'enigmaberry', 'figyberry', 'iapapaberry', 'magoberry', 'sitrusberry', 'wikiberry', 'oranberry',] as ID[]);
+// Volatiles that mean a Pokemon is protecting itself this turn.
+export const PROTECT_EFFECTS = [
+	'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'guard', 'guardlv2', 'kingsshield', 'mirrorshield', 'obstruct', 'protect', 'silktrap', 'spikyshield',
+] as ID[];
+// Side conditions that protect a whole side this turn.
+export const PROTECT_SIDE_CONDITIONS = ['craftyshield', 'matblock', 'quickguard', 'wideguard'] as ID[];
+// One step of a move's effectiveness calculation, sent to the client for the effectiveness tooltip.
+export interface EffectivenessChainEntry {
+	kind: 'type' | 'flag' | 'special';
+	label: string;
+	defendingType: string;
+	mod: number;
+	effectLabel?: string;
+	immune?: boolean;
+	rawMod?: number;
+}
 export class Pokemon {
 	readonly side: Side;
 	readonly battle: Battle;
@@ -233,11 +249,15 @@ export class Pokemon {
 	weaponRecovery: number;
 	weaponRecoveryLeft: number;
 	weighthg: number;
-	heightmm: number;
+	heightcm: number;
 	shapeMemoryHeightScale?: number;
 	shapeMemoryWeightScale?: number;
 	/** Seed Gift's remaining-charges counter (starts at 6, counts down) - stored here instead of abilityState since Mega Evolving resets that. */
 	seedGiftCharges?: number;
+	/** Toxic Terrain poison buildup; persists through switches and drains 1 per 2 turns spent off the terrain. */
+	toxicTerrainCounter?: number;
+	/** Turns spent off Toxic Terrain since buildup last drained a point. */
+	toxicTerrainDrain?: number;
 	mossArmorBroken?: boolean;
 	mudArmorBroken?: boolean;
 	webArmorBroken?: boolean;
@@ -426,7 +446,7 @@ export class Pokemon {
 		this.weaponRecovery = this.species.weaponrecovery || 0;
 		this.weaponRecoveryLeft = 0;
 		this.weighthg = 1;
-		this.heightmm = 10;
+		this.heightcm = 1;
 		this.speed = 0;
 		this.canMegaEvoX = this.battle.actions.canMegaEvoX?.(this);
 		this.canMegaEvoY = this.battle.actions.canMegaEvoY?.(this);
@@ -463,7 +483,9 @@ export class Pokemon {
 		let name = this.species.name;
 		if (['Greninja-Bond', 'Rockruff-Dusk'].includes(name)) name = this.species.baseSpecies;
 		if (!level) level = this.level;
-		return name + (level === 100 ? '' : `, L${level}`) + (this.gender === '' ? '' : `, ${this.gender}`) + (this.set.shiny ? ', shiny' : '');
+		const appearance = this.set.appearance || (this.set.shiny ? 'shiny' : 'regular');
+		const appearanceToken = appearance === 'dull' ? ', dull' : appearance === 'shiny' ? ', shiny' : '';
+		return name + (level === 100 ? '' : `, L${level}`) + (this.gender === '' ? '' : `, ${this.gender}`) + appearanceToken;
 	}
 	getFullDetails = () => {
 		const health = this.getHealth();
@@ -558,12 +580,12 @@ export class Pokemon {
 		if (hg < 1) hg = 1; // 0.1kg minimum (1 hg = 0.1 kg)
 		return hg / 10;
 	}
-	getHeightm(): number { // canonical current height is stored in mm
-		let mm = this.heightmm;
-		if (mm < 10) mm = 10; // 0.01m minimum
-		return mm / 1000;
+	getHeightm(): number { // canonical current height is stored in cm
+		let cm = this.heightcm;
+		if (cm < 1) cm = 1; // 0.01m minimum
+		return cm / 100;
 	}
-
+	//region Weapons
 	hasWeapon() { return this.weaponDurability > 0; }
 	sendWeaponState() {
 		if (this.maxWeaponDurability <= 0) return;
@@ -571,7 +593,7 @@ export class Pokemon {
 		if (this.weaponDurability === 0 && this.weaponRecoveryLeft > 0) { message += `|[recover]${this.weaponRecoveryLeft}`; }
 		this.battle.add('-weapon', this, message);
 	}
-		tickWeaponRecovery() {
+	tickWeaponRecovery() {
 		if (this.maxWeaponDurability <= 0) return false;
 		if (this.weaponDurability > 0) return false;
 		if (this.weaponRecoveryLeft <= 0) return false;
@@ -624,9 +646,7 @@ export class Pokemon {
 	getMoveData(move: string | Move) {
 		move = this.battle.dex.moves.get(move);
 		for (const moveSlot of this.moveSlots) { if (moveSlot.id === move.id) { return moveSlot; } }
-		// A move the Pokemon already committed to this turn (e.g. Glaive Rush) can get renamed out
-		// from under it mid-turn by a Mega+Stellar-Tera combo forme change (see formeChange) -
-		// resolve that one already-in-flight case against whatever it was renamed to.
+		// When Bax/Glimm Mega-Stellar, it renames certain moves. This hack is to make sure that the move data is still accessible after the rename.
 		const renamed = (this as any).justRenamedMove;
 		if (renamed && renamed.from === move.id) {
 			for (const moveSlot of this.moveSlots) { if (moveSlot.id === renamed.to) { return moveSlot; } }
@@ -643,23 +663,16 @@ export class Pokemon {
 	}
 	alliesAndSelf(): Pokemon[] { return this.side.allies(); }
 	allies(): Pokemon[] { return this.side.allies().filter(ally => ally !== this); }
-	adjacentAllies(): Pokemon[] { return this.side.allies().filter(ally => this.isAdjacent(ally)); }
 	foes(all?: boolean): Pokemon[] { return this.side.foes(all); }
-	adjacentFoes(): Pokemon[] {
-		if (this.battle.activePerHalf <= 2) return this.side.foes();
-		return this.side.foes().filter(foe => this.isAdjacent(foe));
-	}
 	isAlly(pokemon: Pokemon | null) { return !!pokemon && (this.side === pokemon.side || this.side.allySide === pokemon.side); }
 	isAdjacent(pokemon2: Pokemon) {
 		if (this.fainted || pokemon2.fainted) return false;
-		if (this.battle.activePerHalf <= 2) return this !== pokemon2;
-		if (this.side === pokemon2.side) return Math.abs(this.position - pokemon2.position) === 1;
-		return Math.abs(this.position + pokemon2.position + 1 - this.side.active.length) <= 1;
+		return this !== pokemon2;
 	}
 	getUndynamaxedHP(amount?: number) { return amount || this.hp; }
 	/** Get targets for Dragon Darts */
 	getSmartTargets(target: Pokemon, move: ActiveMove) {
-		const target2 = target.adjacentAllies()[0];
+		const target2 = target.allies()[0];
 		if (!target2 || target2 === this || !target2.hp) {
 			move.smartTarget = false;
 			return [target];
@@ -698,10 +711,10 @@ export class Pokemon {
 			if (targets.length && !targets.includes(target)) { this.battle.retargetLastMove(targets[targets.length - 1]); }
 			break;
 		case 'allAdjacent':
-			targets.push(...this.adjacentAllies());
+			targets.push(...this.allies());
 			// falls through
 		case 'allAdjacentFoes':
-			targets.push(...this.adjacentFoes());
+			targets.push(...this.foes());
 			if (targets.length && !targets.includes(target)) { this.battle.retargetLastMove(targets[targets.length - 1]); }
 			break;
 		case 'allies':
@@ -743,16 +756,23 @@ export class Pokemon {
 			if (abilitySlots.some((slot: any) => slot.effect.id === effect.id && slot.effect.flags['cantsuppress'])) { return false; }
 		} else if (abilitySlots.some((slot: any) => slot.effect.flags['cantsuppress'])) { return false; }
 		if (this.volatiles['gastroacid']) return true;
-		if (this.hasItem('Ability Shield') || this.ability1 === 'neutralizinggas' || this.ability2 === 'neutralizinggas') { return false; }
-		for (const pokemon of this.battle.getAllActive()) { if ((pokemon.ability1 === 'neutralizinggas' || pokemon.ability2 === 'neutralizinggas') && !pokemon.volatiles['gastroacid'] && !pokemon.transformed && pokemon !== this) { return true; } }
+		if (this.hasItem('Ability Shield')) { return false; }
 		// Teravolt/Turboblaze Overdrive: whenever both are active anywhere on the field (either side),
-		// everyone else's ability is suppressed, same as Neutralizing Gas.
-		if (this.ability1 !== 'teravolt' && this.ability2 !== 'teravolt' && this.ability1 !== 'turboblaze' && this.ability2 !== 'turboblaze') {
+		// every other ability is suppressed, same as Neutralizing Gas - including a Neutralizing Gas
+		// holder's own Gas. Teravolt/Turboblaze themselves are fully exempt while Overdrive is up,
+		// including from an active Neutralizing Gas (which would otherwise suppress them too, same as
+		// any other ability) - so this is checked, and returns, before the Neutralizing Gas logic below.
+		{
 			const activeMons = this.battle.getAllActive();
 			const hasTeravolt = activeMons.some(p => (p.ability1 === 'teravolt' || p.ability2 === 'teravolt') && !p.volatiles['gastroacid'] && !p.transformed);
 			const hasTurboblaze = activeMons.some(p => (p.ability1 === 'turboblaze' || p.ability2 === 'turboblaze') && !p.volatiles['gastroacid'] && !p.transformed);
-			if (hasTeravolt && hasTurboblaze) return true;
+			if (hasTeravolt && hasTurboblaze) {
+				if (this.ability1 === 'teravolt' || this.ability2 === 'teravolt' || this.ability1 === 'turboblaze' || this.ability2 === 'turboblaze') return false;
+				return true;
+			}
 		}
+		if (this.ability1 === 'neutralizinggas' || this.ability2 === 'neutralizinggas') { return false; }
+		for (const pokemon of this.battle.getAllActive()) { if ((pokemon.ability1 === 'neutralizinggas' || pokemon.ability2 === 'neutralizinggas') && !pokemon.volatiles['gastroacid'] && !pokemon.transformed && pokemon !== this) { return true; } }
 		if (effect && SPELL_TAG_NULLIFIED_ABILITIES.includes(effect.id) && this.hasItem('spelltag')) return true;
 		// Stench completely shuts off these specific foe abilities, the same way Neutralizing Gas shuts off everyone's.
 		if (effect && STENCH_NULLIFIED_ABILITIES.includes(effect.id) &&
@@ -859,11 +879,7 @@ export class Pokemon {
 			let disabled = moveSlot.disabled;
 			if (moveSlot.pp <= 0 && !this.volatiles['partialtrappinglock']) { disabled = true; }
 			const move = this.battle.dex.moves.get(moveSlot.id);
-			if (move.weaponmove) {
-				if (move.weaponmoveCallback) {
-					if (!move.weaponmoveCallback(this)) { disabled = true; }
-				} else if (this.maxWeaponDurability > 0 && this.weaponDurability <= 0) { disabled = true; }
-			}
+			if (move.weaponmove) { if (this.maxWeaponDurability > 0 && this.weaponDurability <= 0) { disabled = true; } }
 			if (disabled === 'hidden') { disabled = !restrictData; }
 			if (!disabled) { hasValidMove = true; }
 			moves.push({ move: moveName, id: moveSlot.id, pp: moveSlot.pp, maxpp: moveSlot.maxpp, target, disabled, });
@@ -938,22 +954,27 @@ export class Pokemon {
 		entry.reviving = activeSlot >= 0 && !!this.side.slotConditions[activeSlot]?.['revivalblessing'];
 		entry.teraType = this.teraType;
 		entry.terastallized = this.terastallized || '';
-		entry.heightmm = this.heightmm;
+		entry.heightcm = this.heightcm;
 		entry.weighthg = this.weighthg;
 		entry.size = this.set.size || 'M';
+		entry.guardAction = this.getGuardActionMove()?.name || '';
 		return entry;
 	}
-	getGuardActionMove(): Move | null {
+	/** The item/ability that blocks or forces this Pokemon's Guard Action, if any. */
+	getGuardActionOpinionSource(): AnyObject | null {
 		// 5-tier source priority: Item -> Debuffs -> Buffs -> Ability1 -> Ability2.
 		// Debuff/buff volatile tagging isn't implemented yet
 		const item = this.ignoringItem() ? null : this.getItem();
 		const ability1 = this.getAbility(1);
 		const ability2 = this.getAbility(2);
 		const hasOpinion = (source: AnyObject | null) => !!source && ((source as any).blocksGuardAction || (source as any).forcedGuardAction);
-		let source: AnyObject | null = null;
-		if (hasOpinion(item)) source = item;
-		else if (hasOpinion(ability1)) source = ability1;
-		else if (hasOpinion(ability2)) source = ability2;
+		if (hasOpinion(item)) return item;
+		if (hasOpinion(ability1)) return ability1;
+		if (hasOpinion(ability2)) return ability2;
+		return null;
+	}
+	getGuardActionMove(): Move | null {
+		const source = this.getGuardActionOpinionSource();
 		if (source && (source as any).blocksGuardAction) return null;
 		let guardActionId: ID = source && (source as any).forcedGuardAction ? toID((source as any).forcedGuardAction) : this.guardAction;
 		if (!guardActionId) return null;
@@ -1029,7 +1050,8 @@ export class Pokemon {
 		}
 	}
 	transformInto(pokemon: Pokemon, effect?: Effect) {
-		const species = pokemon.species;
+		// Bellibolt-Charged / Tadbulb-Charged are cosmetic forms that should not be copied by Transform, so we use the base species instead.
+		const species = pokemon.species.forme === 'Charged' && ['Bellibolt', 'Tadbulb'].includes(pokemon.species.baseSpecies) ? this.battle.dex.species.get(pokemon.species.baseSpecies) : pokemon.species.forme.endsWith('Overdrive') && pokemon.species.battleOnly ? this.battle.dex.species.get(pokemon.species.battleOnly as string) : pokemon.species;
 		if (pokemon.fainted || this.illusion || pokemon.illusion || pokemon.volatiles['substitute'] || (pokemon.transformed) || (this.transformed) || species.name === 'Eternatus-Eternamax' || (['Ogerpon', 'Terapagos'].includes(species.baseSpecies) && (this.terastallized || pokemon.terastallized)) || this.terastallized === 'Stellar') { return false; }
 		// Shape Memory: preserve relative height/weight scaling across Transform
 		let heightScale = 1;
@@ -1044,8 +1066,8 @@ export class Pokemon {
 			const wMod = (sp as any).sizeWeightModifier ?? 0.1;
 			const hMod = (sp as any).sizeHeightModifier ?? 0.1;
 			const baseWeighthg = Math.max(1, Math.round(sp.weighthg * (1 + (tiers * wMod))));
-			const baseHeightmm = Math.max(10, Math.round((((sp as any).heightm || 0) * 1000) * (1 + (tiers * hMod))));
-			return {baseWeighthg, baseHeightmm};
+			const baseHeightcm = Math.max(1, Math.round((((sp as any).heightm || 0) * 100) * (1 + (tiers * hMod))));
+			return {baseWeighthg, baseHeightcm};
 		};
 		if (this.volatiles['shapememory']) {
   			// Prefer persisted memory (survives switching)
@@ -1053,27 +1075,27 @@ export class Pokemon {
   			heightScale = this.shapeMemoryHeightScale ?? 1;
   			// But if we currently have non-baseline size (e.g. boosted while active),
   			// update the memory from CURRENT form before transforming again.
-  			const {baseWeighthg, baseHeightmm} = getBaselinesFor(this.species);
+  			const {baseWeighthg, baseHeightcm} = getBaselinesFor(this.species);
   			if (baseWeighthg) weightScale = this.weighthg / baseWeighthg;
-  			if (baseHeightmm) heightScale = this.heightmm / baseHeightmm;
+  			if (baseHeightcm) heightScale = this.heightcm / baseHeightcm;
   			// Fold in whatever boost the TARGET itself currently carries too, so copying an
   			// already-grown foe (e.g. via Imposter) isn't silently discarded.
   			const targetBaseWeighthg = Math.max(1, Math.round(species.weighthg));
-  			const targetBaseHeightmm = Math.max(10, Math.round((species.heightm || 0) * 1000));
+  			const targetBaseHeightcm = Math.max(1, Math.round((species.heightm || 0) * 100));
   			weightScale *= pokemon.weighthg / targetBaseWeighthg;
-  			heightScale *= pokemon.heightmm / targetBaseHeightmm;
+  			heightScale *= pokemon.heightcm / targetBaseHeightcm;
   			this.shapeMemoryWeightScale = weightScale;
   			this.shapeMemoryHeightScale = heightScale;
 		}
 		if (!this.setSpecies(species, effect, true)) return false;
 		this.transformed = true;
 		if (this.volatiles['shapememory']) { // apply scaling to the new form's baseline
-			const {baseWeighthg, baseHeightmm} = getBaselinesFor(this.species);
+			const {baseWeighthg, baseHeightcm} = getBaselinesFor(this.species);
 			this.weighthg = Math.max(1, Math.round(baseWeighthg * weightScale));
-			this.heightmm = Math.max(10, Math.round(baseHeightmm * heightScale));
+			this.heightcm = Math.max(1, Math.round(baseHeightcm * heightScale));
 		} else {
 			this.weighthg = pokemon.weighthg;
-			this.heightmm = pokemon.heightmm;
+			this.heightcm = pokemon.heightcm;
 		}
 		const types = pokemon.getTypes(true, true);
 		this.setType(pokemon.volatiles['roost'] ? pokemon.volatiles['roost'].typeWas : types, true);
@@ -1114,14 +1136,14 @@ export class Pokemon {
 		return true;
 	}
 	/** Captures this Pokemon's current kit for Dreamer's later memory-based Shadow Clone. */
-	snapshotForDream(): DreamSnapshot { return { species: this.species, storedStats: { ...this.storedStats }, moveSlots: this.moveSlots.map(slot => ({ ...slot })), boosts: { ...this.boosts }, ability1: this.ability1, ability2: this.ability2, types: this.getTypes(true, true), weighthg: this.weighthg, heightmm: this.heightmm, shiny: !!this.set.shiny, gender: this.gender, level: this.level, }; }
+	snapshotForDream(): DreamSnapshot { return { species: this.species, storedStats: { ...this.storedStats }, moveSlots: this.moveSlots.map(slot => ({ ...slot })), boosts: { ...this.boosts }, ability1: this.ability1, ability2: this.ability2, types: this.getTypes(true, true), weighthg: this.weighthg, heightcm: this.heightcm, shiny: !!this.set.shiny, gender: this.gender, level: this.level, }; }
 	// Transform into the most commonly appearing dream, or a random one if tied. Returns true if a clone actually formed.
 	becomeShadowClone(snapshot: DreamSnapshot, effect?: Effect) {
 		if (this.illusion || this.volatiles['substitute'] || this.transformed) return false;
 		if (!this.setSpecies(snapshot.species, effect, true)) return false;
 		this.transformed = true;
 		this.weighthg = snapshot.weighthg;
-		this.heightmm = snapshot.heightmm;
+		this.heightcm = snapshot.heightcm;
 		this.setType(snapshot.types, true);
 		this.knownType = true;
 		this.apparentType = snapshot.types.join('/');
@@ -1206,7 +1228,7 @@ export class Pokemon {
 		else if (sizeH === 'L') sizeTiersHeight = 1;
 		else if (sizeH === 'XL') sizeTiersHeight = 2;
 		const baseHeightm = (species as any).heightm || 0;
-		this.heightmm = Math.max(10, Math.round((baseHeightm * 1000) * (1 + (sizeTiersHeight * sizeHeightModifier))));
+		this.heightcm = Math.max(1, Math.round((baseHeightm * 100) * (1 + (sizeTiersHeight * sizeHeightModifier))));
 		const stats = this.battle.spreadModify(this.species.baseStats, this.set);
 		if (this.species.maxHP) stats.hp = this.species.maxHP;
 		if (!this.maxhp) {
@@ -1223,13 +1245,13 @@ export class Pokemon {
 		this.speed = this.storedStats.spe;
 		return species;
 	}
-	announceSize() { this.battle.add('-heightweight', this, this.heightmm, this.weighthg, this.set.size || 'M', '[silent]'); }
+	announceSize() { this.battle.add('-heightweight', this, this.heightcm, this.weighthg, this.set.size || 'M', '[silent]'); }
 	/**
 	 * Changes this Pokemon's forme to match the given speciesId (or species).
 	 * This function handles all changes to stats, ability, type, species, etc.
 	 * as well as sending all relevant messages sent to the client.
 	 */
-	formeChange(speciesId: string | Species, source: Effect | null = this.battle.effect, isPermanent?: boolean, abilitySlot = '0', message?: string) {
+	formeChange(speciesId: string | Species, source: Effect | null = this.battle.effect, isPermanent?: boolean, abilitySlot = '0', message?: string, keepAbilities = false) {
 		const rawSpecies = this.battle.dex.species.get(speciesId);
 		const species = this.setSpecies(rawSpecies, source);
 		if (!species) return false;
@@ -1308,7 +1330,9 @@ export class Pokemon {
 			if (source?.effectType === 'Ability') { this.battle.add('-formechange', this, species.name, message, `[from] ability: ${source.name}`); } 
 			else { this.battle.add('-formechange', this, this.illusion ? this.illusion.species.name : species.name, message); }
 		}
-		if (isPermanent && (!source || !['disguise', 'iceface'].includes(source.id))) {
+		// keepAbilities: the new forme shares the old one's abilities (Koraidon <-> Koraidon-Ride), so a permanent shift must not reset the
+		// chosen / swapped abilities or re-run their switch-in effects.
+		if (isPermanent && !keepAbilities && (!source || !['disguise', 'iceface'].includes(source.id))) {
 			if (this.illusion && source) { // Tera forme breaks the Illusion
 				this.ability1 = '' as ID; // Don't allow Illusion to wear off
 				this.ability2 = '' as ID;
@@ -1352,9 +1376,9 @@ export class Pokemon {
 			const wMod = (sp as any).sizeWeightModifier ?? 0.1;
 			const hMod = (sp as any).sizeHeightModifier ?? 0.1;
 			const baseWeighthg = Math.max(1, Math.round(sp.weighthg * (1 + (tiers * wMod))));
-			const baseHeightmm = Math.max(10, Math.round((((sp as any).heightm || 0) * 1000) * (1 + (tiers * hMod))));
+			const baseHeightcm = Math.max(1, Math.round((((sp as any).heightm || 0) * 100) * (1 + (tiers * hMod))));
 			this.shapeMemoryWeightScale = baseWeighthg ? (this.weighthg / baseWeighthg) : 1;
-			this.shapeMemoryHeightScale = baseHeightmm ? (this.heightmm / baseHeightmm) : 1;
+			this.shapeMemoryHeightScale = baseHeightcm ? (this.heightcm / baseHeightcm) : 1;
 		}
 		this.moveSlots = this.baseMoveSlots.slice();
 		this.transformed = false;
@@ -1425,7 +1449,7 @@ export class Pokemon {
 	isTrappedByOtherThan(excludedAbility: ID) {
 		if (this.volatiles['trapped'] || this.volatiles['partiallytrapped']) return true;
 		if (this.side.getSideCondition('fairylock') && !this.volatiles['fairylockfree']) return true;
-		for (const foe of this.adjacentFoes()) {
+		for (const foe of this.foes()) {
 			if (excludedAbility !== 'shadowtag' as ID && foe.hasAbility('shadowtag') && !this.hasAbility('shadowtag')) return true;
 			if (foe.hasAbility('arenatrap') && this.isGrounded()) return true;
 			if (excludedAbility !== 'magnetpull' as ID && foe.hasAbility('magnetpull') && this.hasType('Steel')) return true;
@@ -2054,7 +2078,7 @@ export class Pokemon {
 		return '';
 	}
 	//region Effectiveness
-	runEffectiveness(move: ActiveMove, chain?: { kind: 'type' | 'flag' | 'special', label: string, defendingType: string, mod: number, effectLabel?: string, immune?: boolean, rawMod?: number }[], assumeGrounded?: boolean) {
+	runEffectiveness(move: ActiveMove, chain?: EffectivenessChainEntry[], assumeGrounded?: boolean) {
 		let totalTypeMod = 0;
 		// "Ignores Tera" (Teraform Blade's Slicing moves, or the existing Magic flag) means this whole
 		// computation should see the target as if it weren't Terastallized at all - both the Stellar
@@ -2417,7 +2441,7 @@ export class Pokemon {
 		) { return true; }
 		return grounded;
 	}
-	isChargeProtected() { return !!this.volatiles['focusenergy']; }
+	isChargeProtected() { return !!this.volatiles['focusenergy'] || this.hasAbility('indomitablespirit'); }
 	isSemiInvulnerable() { return (this.volatiles['fly'] || this.volatiles['bounce'] || this.volatiles['dive'] || this.volatiles['dig'] || this.volatiles['phantomforce'] || this.volatiles['shadowforce'] || this.isSkyDropped()); }
 	isSkyDropped() {
 		if (this.volatiles['skydrop']) return true;
@@ -2451,7 +2475,7 @@ export class Pokemon {
 		return false;
 	}
 	// Specifically: is protected against a single-target damaging move 
-	isProtected() { return !!(this.volatiles['protect'] || this.volatiles['detect'] || this.volatiles['maxguard'] || this.volatiles['kingsshield'] || this.volatiles['spikyshield'] || this.volatiles['banefulbunker'] || this.volatiles['obstruct'] || this.volatiles['silktrap'] || this.volatiles['burningbulwark']); }
+	isProtected() { return !!this.volatiles['maxguard'] || PROTECT_EFFECTS.some(id => this.volatiles[id]); }
 	tryGrassLightHeal(move: ActiveMove) {
 		if (!move.flags['light'] || !this.hasType('Grass') || !this.hp) return;
 		this.battle.heal(this.baseMaxhp / 16, this, this, this.battle.dex.conditions.get('grasstype'));

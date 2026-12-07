@@ -1,5 +1,6 @@
 (function ($) {
 
+	//region Helpers
 	function arrayToPhrase(array, finalSeparator) {
 		if (array.length <= 1)
 			return array.join();
@@ -81,6 +82,7 @@
 		});
 	}
 
+	//region Tournament Box
 	this.TournamentBox = (function () {
 		function TournamentBox(room, $wrapper) {
 			this.room = room;
@@ -890,12 +892,13 @@
 		};
 
 		TournamentBox.prototype.teamSelect = function (team, button) {
-			app.addPopup(TeamPopup, { team: team, format: this.info.teambuilderFormat, sourceEl: button, room: this.room.id, isMoreTeams: false, folderToggleOn: true, folderNotExpanded: [] });
+			app.addPopup(TeamPopup, { team: team, format: this.info.teambuilderFormat, sourceEl: button, room: this.room.id });
 		};
 
 		return TournamentBox;
 	})();
 
+	//region Popups
 	var UserPopup = this.Popup.extend({
 		initialize: function (data) {
 			this.$el.html('<ul class="popupmenu">' + data.users.map(function (user) {

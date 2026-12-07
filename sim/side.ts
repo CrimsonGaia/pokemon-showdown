@@ -18,7 +18,7 @@ import { State } from './state';
 import { toID } from './dex';
 /** A single action that can be chosen. Choices will have one Action for each pokemon. */
 export interface ChosenAction {
-	choice: 'move' | 'guard' | 'switch' | 'instaswitch' | 'revivalblessing' | 'team' | 'shift' | 'pass';// action type
+	choice: 'move' | 'guard' | 'switch' | 'instaswitch' | 'revivalblessing' | 'team' | 'pass';// action type
 	pokemon?: Pokemon; // the pokemon doing the action
 	targetLoc?: number; // relative location of the target to pokemon (move action only)
 	moveid: string; // a move to use (move action only)
@@ -76,9 +76,11 @@ export interface PokemonSwitchRequestData {
 	reviving?: boolean;
 	teraType?: string;
 	terastallized?: string;
-	heightmm?: number;
+	heightcm?: number;
 	weighthg?: number;
 	size?: string;
+	/** Name of the currently resolved Guard Action move; '' if it has none. */
+	guardAction?: string;
 }
 export interface PokemonMoveRequestData {
 	moves: { move: string, id: ID, target?: string, disabled?: string | boolean, disabledSource?: string }[];
@@ -182,12 +184,11 @@ export class Side {
 		this.team = team;
 		this.pokemon = [];
 		for (const set of this.team) { this.addPokemon(set); } // console.log("NEW POKEMON: " + (this.team[i] ? this.team[i].name : '[unidentified]'));
-		console.log('SIDE CONSTRUCTED', this.id, 'team.length=', this.team.length, 'pokemon.length=', this.pokemon.length, this.pokemon.map(p => p.species.name));
 		switch (this.battle.gameType) {
 		case 'doubles':
 			this.active = [null!, null!];
 			break;
-		case 'triples': case 'rotation':
+		case 'rotation':
 			this.active = [null!, null!, null!];
 			break;
 		default:
@@ -727,19 +728,6 @@ export class Side {
 		}
 		return true;
 	}
-	chooseShift() {
-		const index = this.getChoiceIndex();
-		if (index >= this.active.length) { return this.emitChoiceError(`Can't shift: You do not have a Pokémon in slot ${index + 1}`); } 
-		else if (this.requestState !== 'move') { return this.emitChoiceError(`Can't shift: You can only shift during a move phase`); } 
-		else if (this.battle.gameType !== 'triples') { return this.emitChoiceError(`Can't shift: You can only shift to the center in triples`); } 
-		else if (index === 1) { return this.emitChoiceError(`Can't shift: You can only shift from the edge to the center`); }
-		const pokemon: Pokemon = this.active[index];
-		this.choice.actions.push({
-			choice: 'shift',
-			pokemon,
-		} as ChosenAction);
-		return true;
-	}
 	clearChoice() {
 		let forcedSwitches = 0;
 		let forcedPasses = 0;
@@ -841,10 +829,6 @@ export class Side {
 				break;
 			case 'switch':
 				this.chooseSwitch(data);
-				break;
-			case 'shift':
-				if (data) return this.emitChoiceError(`Unrecognized data after "shift": ${data}`);
-				if (!this.chooseShift()) return false;
 				break;
 			case 'guard':
 				if (data) return this.emitChoiceError(`Unrecognized data after "guard": ${data}`);

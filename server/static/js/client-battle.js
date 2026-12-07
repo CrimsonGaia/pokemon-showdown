@@ -30,11 +30,7 @@
 			this.$chatAdd = this.$el.find('.battle-log-add');
 			this.$foeHint = this.$el.find('.foehint');
 			BattleSound.setMute(Dex.prefs('mute'));
-			this.battle = new Battle({
-				id: this.id,
-				$frame: this.$battle,
-				$logFrame: this.$chatFrame
-			});
+			this.battle = new Battle({ id: this.id, $frame: this.$battle, $logFrame: this.$chatFrame });
 			this.battle.roomid = this.id;
 			this.battle.joinButtons = true;
 			this.tooltips = this.battle.scene.tooltips;
@@ -43,16 +39,14 @@
 			var self = this;
 			this.battle.subscribe(function () {
 				self.updateControls();
+				if (window.BattleCalc) BattleCalc.onBattleUpdate(self);
 				// IMPORTANT: don't rely on the callback argument being "atQueueEnd".
 				// The reliable signal is battle.atQueueEnd.
 			});
 			this.users = {};
 			this.userCount = { users: 0 };
 			this.$userList = this.$('.userlist');
-			this.userList = new UserList({
-				el: this.$userList,
-				room: this
-			});
+			this.userList = new UserList({ el: this.$userList, room: this });
 			this.userList.construct();
 			this.$chat = this.$chatFrame.find('.inner');
 			this.$options = this.battle.scene.$options.html('<div style="padding-top: 3px; padding-right: 3px; text-align: right"><button class="icon button" name="openBattleOptions" title="Options">Battle Options</button></div>');
@@ -62,6 +56,11 @@
 			'click .terachargebutton': 'toggleTeraCharge',
 			'click .megachargebutton': 'toggleMegaEvo',
 			'click .guardbutton': 'chooseGuard',
+			'click .team-preview-bench button': 'clickTeamPreviewBench',
+			'dragstart .team-preview-bench button': 'dragStartTeamPreviewBench',
+			'dragend .team-preview-bench button': 'dragEndTeamPreviewBench',
+			'dragover .team-preview-bench button': 'dragOverTeamPreviewBench',
+			'drop .team-preview-bench button': 'dropTeamPreviewBench',
 			'mouseenter .terachargebutton': 'teraChargeHoverOn',
 			'mouseleave .terachargebutton': 'teraChargeHoverOff',
 		},
@@ -85,6 +84,7 @@
 				return;
 			}
 			if (!this.expired) app.send('/noreply /leave ' + this.id);
+			if (window.BattleCalc) BattleCalc.onBattleClose(this.id);
 			if (this.battle) this.battle.destroy();
 			if (this.companionRoom) { app.removeRoom(this.companionRoom.id); this.companionRoom = null; }
 		},
@@ -128,6 +128,7 @@
 				if (Dex.prefs('noanim')) this.battle.seekTurn(Infinity);
 				this.battle.play();
 			}
+			if (window.BattleCalc) BattleCalc.onBattleFocus(this);
 			ConsoleRoom.prototype.focus.call(this, e);
 		},
 		blur: function () { this.battle.pause(); },
@@ -136,8 +137,7 @@
 			if (data.substr(0, 6) === '|init|') log.shift();
 			// If battle isn't constructed yet for some reason, do it before we touch it.
 			// (Depending on your client flow this might be unnecessary, but it's safe.)
-			if (!this.battle) {
-				// If your codebase guarantees this.battle exists here, you can remove this guard.
+			if (!this.battle) { // If your codebase guarantees this.battle exists here, you can remove this guard.
 				this.battle = this.battle || {};
 				this.battle.stepQueue = this.battle.stepQueue || [];
 			}
@@ -233,8 +233,18 @@
 				continue;
 				}
 				if (logLine.substr(0, 7) === '|title|') continue;
+				if (logLine.substr(0, 11) === '|bestofset|') {
+					var setWinner = logLine.slice(11);
+					if (this.side && !this.dualSeat && setWinner && window.DailyRecord) {
+						DailyRecord.add('set:' + this.id + ':' + (this.battle.gameNumber || 1), setWinner === this.side, true);
+					}
+					continue;
+				}
 				if (logLine.substr(0, 5) === '|win|' || logLine === '|tie') {
 					this.battleEnded = true;
+					if (this.side && !this.dualSeat && logLine !== '|tie' && window.DailyRecord) {
+						DailyRecord.add(this.id + ':' + (this.battle.gameNumber || 1), toID(logLine.slice(5)) === toID(app.user.get('name')));
+					}
 					this.battle.stepQueue.push(logLine);
 					continue;
 				}
@@ -279,9 +289,10 @@
 				this.updateControlsForPlayer();
 			}
 		},
-		//region Battle stuff
+		//region Battle Stuff
 		updateControls: function () {
 			if (this.battle.scene.customControls) return;
+			this.refreshSwitchButtonIndicators();
 			var controlsShown = this.controlsShown;
 			var switchViewpointButton = '<p><button class="button" name="switchViewpoint"><i class="fa fa-random"></i> Switch viewpoint</button></p>';
 			this.controlsShown = false;
@@ -453,12 +464,13 @@
 					this.choice = {
 						choices: null,
 						teamPreview: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].slice(0, switchables.length),
+						teamPreviewBench: [],
 						done: 0,
 						count: 1
 					};
 					if (this.battle.gameType === 'multi') this.choice.count = 1;
 					if (this.battle.gameType === 'doubles') this.choice.count = 2;
-					if (this.battle.gameType === 'triples' || this.battle.gameType === 'rotation') this.choice.count = 3;
+					if (this.battle.gameType === 'rotation') this.choice.count = 3;
 					for (var i = 0; i < switchables.length && i < 6; i++) { if (toID(switchables[i].baseAbility) === 'illusion') this.choice.count = this.battle.myPokemon.length; }
 					if (this.battle.teamPreviewCount) {
 						var requestCount = parseInt(this.battle.teamPreviewCount, 10);
@@ -599,6 +611,8 @@
 			var rawMax = st.max;
 			// Display values (always out of 100)
 			var d = this.getTeraChargeDisplay(rawCur, rawMax);
+			// Render at what is currently shown so a re-render doesn't jump to the target before animating.
+			var shown = (this._teraChargeDisplayCur != null && this._teraChargeDisplayMax === 100) ? this._teraChargeDisplayCur : d.cur;
 			var mySide = this.battle && this.battle.mySide;
 			var alreadyTera = !!(mySide && mySide.pokemon && mySide.pokemon.some(function (p) { return !!p.terastallized; }));
 			var tooltipArgs = 'teracharge|' + rawCur + '|' + rawMax + '|' + (alreadyTera ? '1' : '0') +
@@ -611,14 +625,14 @@
 				'style="position:relative;overflow:hidden;">' +
 					// FULL-BUTTON fill layer
 					'<span class="teracharge-fill" style="' +
-						'position:absolute;left:0;top:0;bottom:0;width:' + d.pct + '%;' +
+						'position:absolute;left:0;top:0;bottom:0;width:' + shown + '%;' +
 						'display:block;pointer-events:none;z-index:0;"></span>' +
 					// red spend-preview overlay (positioned by updateTeraCharge)
 					'<span class="teracharge-spend" style="' +
 						'position:absolute;top:0;bottom:0;right:0;width:0;' +
 						'background:rgba(255,0,0,0.65);display:none;pointer-events:none;z-index:1;"></span>' +
 					// Foreground content
-					'<span class="teracharge-left" style="position:relative;z-index:2;float:left;margin-right:-40px">' + d.cur + '</span>' +
+					'<span class="teracharge-left" style="position:relative;z-index:2;float:left;margin-right:-40px">' + Math.round(shown) + '</span>' +
 					'<span class="teracharge-text" style="position:relative;z-index:2;display:block;text-align:right; padding-right: 4px;">Tera</span>' +
 					'<span class="teracharge-typeicon" style="position:absolute;z-index:2;left:6px;right:auto;top:50%;transform:translateY(-50%);display:none">' +
 					'<img class="teracharge-typeicon-img" alt="" style="height:25px;width:25px;margin-top:9px;" />' +
@@ -630,19 +644,30 @@
 			if (this.request && this.request.side && this.request.side.megaCharge != null) { return { cur: Number(this.request.side.megaCharge) || 0, max: Number(this.request.side.megaChargeMax) || 100 }; }
 			return null;
 		},
+		getMegaShownPct: function () {
+			var $fill = this.$controls && this.$controls.find('.megacharge-fill');
+			if ($fill && $fill.length) {
+				var w = $fill.parent().innerWidth();
+				if (w) return $fill.width() / w * 100;
+			}
+			return this._megaChargeShownPct;
+		},
 		getMegaChargeHTML: function () {
 			var st = this.getMyMegaChargeState();
 			if (!st) return '';
 			var letter = this.canMegaEvoLetter;
 			var cur = Math.max(0, Math.min(100, Math.round(st.cur / (st.max || 100) * 100)));
 			var tooltipArgs = 'megacharge|' + st.cur + '|' + st.max + '|' + (this.curActiveTeamIndex != null ? this.curActiveTeamIndex : '');
+			// Start at the width currently on screen (mid-transition included) so a re-render slides to the new value instead of jumping.
+			var shown = this.getMegaShownPct();
+			if (shown == null) shown = cur;
 			return '' +
 				'<button class="button megachargebutton has-tooltip" type="button" name="megacharge" ' +
 				'data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '" ' +
 				'aria-label="Mega Charge: ' + st.cur + '/' + st.max + '" ' +
 				'style="position:relative;overflow:hidden;">' +
 					'<span class="megacharge-fill" style="' +
-						'position:absolute;left:0;top:0;bottom:0;width:' + cur + '%;' +
+						'position:absolute;left:0;top:0;bottom:0;width:' + shown + '%;' +
 						'background-color:rgb(247 85 197 / 30%);display:block;pointer-events:none;z-index:0;' +
 						'transition:width 0.4s ease-out;"></span>' +
 					'<span class="megacharge-left" style="' +
@@ -661,6 +686,12 @@
 			if (!st || !letter) { this.megaEvoArmedIndex = null; return; }
 			var cur = Math.max(0, Math.min(100, Math.round(st.cur / (st.max || 100) * 100)));
 			var isFull = cur >= 100;
+			var $fill = $btn.find('.megacharge-fill');
+			if (this._megaChargeShownPct !== cur) {
+				$fill[0].offsetWidth; // flush so the transition starts from the rendered width
+				$fill.css('width', cur + '%');
+			}
+			this._megaChargeShownPct = cur;
 			if (!isFull) this.megaEvoArmedIndex = null; // can't stay armed if charge dropped below full
 			$btn.toggleClass('megacharge-armed', this.megaEvoArmedIndex === this.getCurrentChoiceIndex());
 			$btn.attr('aria-label', 'Mega Charge: ' + st.cur + '/' + st.max + (isFull ? ' (click to Mega Evolve)' : ''));
@@ -714,6 +745,7 @@
 				textStyle: 'background-image:' + textGrad + ';-webkit-background-clip:text;background-clip:text;' + '-webkit-text-fill-color:transparent;color:transparent;'
 			};
 		},
+		//region Guard Action
 		getGuardActionColorStyle: function (guardType) {
 			var typeColor = {
 				Normal:'#A8A878', Fire:'#F08030', Water:'#6890F0', Electric:'#F8D030', Grass:'#78C850',
@@ -761,6 +793,7 @@
 				'</button>';
 			return btn + '<span class="guard-divider"></span>';
 		},
+		//region Tera Charge Animation
 		stopTeraChargeAnim: function () {
 			if (this._teraChargeAnimRaf) {
 				cancelAnimationFrame(this._teraChargeAnimRaf);
@@ -809,6 +842,7 @@
 			var duration = (opts && opts.duration != null) ? opts.duration : 650;
 			var startTime = Date.now();
 			var endTime = startTime + duration;
+			this._teraChargeAnimEnd = endTime;
 			this._teraChargeAnimTimer = setInterval(() => {
 				// If controls re-rendered and $btn got detached, stop.
 				if (!this.$controls || !$btn[0] || !document.documentElement.contains($btn[0])) {
@@ -912,14 +946,13 @@
 				if (this._teraChargeAnimating && this._teraChargeAnimTargetCur === cur && this._teraChargeAnimTargetMax === max) {
 					// If controls re-rendered mid-animation, restart the animation on the new button element.
 					if (this._teraChargeAnimBtnEl !== $btn[0]) {
-						var animMs = this._teraChargeNextAnimMs;
 						this._teraChargeNextAnimMs = null;
 						this.animateTeraChargeTo(
 							$btn,
 							this._teraChargeDisplayCur,
 							cur,
 							max,
-							animMs ? {duration: animMs} : null
+							{duration: Math.max(60, (this._teraChargeAnimEnd || 0) - Date.now())}
 						);
 					}
 				} else {
@@ -1006,7 +1039,6 @@
 				this.terastallizeArmedIndex = choiceIndex;
 				this.teraEmpowerArmedIndex = null;
 			}
-			this.$('input[name=terastallize]').prop('checked', this.terastallizeArmedIndex === choiceIndex);
 			this.updateTeraCharge();
 		},
 		toggleTeraEmpower: function (e) {
@@ -1048,11 +1080,7 @@
 			this.updateControlsForPlayer();
 			this.updateTeraCharge();
 		},
-		uncheckMegaEvoX: function () { this.$('input[name=megaevox]').prop('checked', false); },
-		uncheckMegaEvoY: function () { this.$('input[name=megaevoy]').prop('checked', false); },
-		uncheckMegaEvoZ: function () { this.$('input[name=megaevoz]').prop('checked', false); },
-		uncheckMegaEvoA: function () { this.$('input[name=megaevoa]').prop('checked', false); },
-		uncheckMegaEvoQ: function () { this.$('input[name=megaevoq]').prop('checked', false); },
+		//region Move & Switch Controls
 		updateTimer: function () { this.$('.timerbutton').replaceWith(this.getTimerHTML()); },
 		openTimer: function () { app.addPopup(TimerPopup, { room: this }); },
 		updateMoveControls: function (type) {
@@ -1098,7 +1126,6 @@
 			var canMegaEvoQ = curActive.canMegaEvoQ || switchables[pos].canMegaEvoQ;
 			this.canMegaEvoLetter = canMegaEvoX ? 'X' : canMegaEvoY ? 'Y' : canMegaEvoZ ? 'Z' : canMegaEvoA ? 'A' : canMegaEvoQ ? 'Q' : null;
 			var canZMove = curActive.canZMove || switchables[pos].canZMove;
-			var canUltraBurst = curActive.canUltraBurst || switchables[pos].canUltraBurst;
 			var canTerastallize = curActive.canTerastallize || switchables[pos].canTerastallize;
 			this.canTerastallize = canTerastallize;
 			var canTeraEmpower = !!curActive.canTeraEmpower;
@@ -1146,14 +1173,12 @@
 				var targetMenus = ['', ''];
 				var nearActive = this.battle.nearSide.active;
 				var farActive = this.battle.farSide.active;
-				var farSlot = farActive.length - 1 - activePos;
 				if ((moveTarget === 'adjacentAlly' || moveTarget === 'adjacentFoe') && this.battle.gameType === 'freeforall') { moveTarget = 'normal'; }
 				for (var i = farActive.length - 1; i >= 0; i--) {
 					var foe = farActive[i];
 					var tooltipArgsF = 'activepokemon|1|' + i;
 					var disabledF = false;
 					if (moveTarget === 'adjacentAlly' || moveTarget === 'adjacentAllyOrSelf') disabledF = true;
-					else if (moveTarget === 'normal' || moveTarget === 'adjacentFoe') { if (Math.abs(farSlot - i) > 1) disabledF = true; }
 					if (disabledF) { targetMenus[0] += '<button disabled></button> '; } 
 					else if (!foe || foe.fainted) { targetMenus[0] += '<button name="chooseMoveTarget" value="' + (i + 1) + '"><span class="picon" style="' + Dex.getPokemonIcon('missingno') + '"></span></button> '; } 
 					else {
@@ -1169,7 +1194,6 @@
 					var tooltipArgsA = 'activepokemon|0|' + j;
 					var disabledA = false;
 					if (moveTarget === 'adjacentFoe') disabledA = true;
-					else if (moveTarget === 'normal' || moveTarget === 'adjacentAlly' || moveTarget === 'adjacentAllyOrSelf') { if (Math.abs(activePos - j) > 1) disabledA = true; }
 					if (moveTarget !== 'adjacentAllyOrSelf' && activePos === j) disabledA = true;
 					if (disabledA) { targetMenus[1] += '<button disabled style="visibility:hidden"></button> '; } 
 					else if (!ally || ally.fainted) { targetMenus[1] += '<button name="chooseMoveTarget" value="' + (-(j + 1)) + '"><span class="picon" style="' + Dex.getPokemonIcon('missingno') + '"></span></button> '; } 
@@ -1245,9 +1269,6 @@
 			}
 			if (!hasMoves) { moveMenu += '<button class="movebutton" name="chooseMove" value="0" data-move="Struggle" data-target="randomNormal">Struggle<br /><small class="type">Normal</small> <small class="pp">&ndash;</small>&nbsp;</button> '; } 
 			else { moveMenu += movebuttons; }
-			var checkboxes = [];
-			if (canUltraBurst) checkboxes.push('<label class="megaevo"><input type="checkbox" name="ultraburst" />&nbsp;Ultra Burst</label>');
-			if (canTerastallize) checkboxes.push('<input type="checkbox" name="terastallize" style="display:none" />');
 			// if not full, ensure not armed
 			var stTC = this.getMyTeraChargeState();
 			var tcCur = stTC ? stTC.cur : 0;
@@ -1261,7 +1282,6 @@
 			var mcMax = stMC ? stMC.max : 0;
 			var canMegaEvoNow = !!(this.canMegaEvoLetter && mcMax && mcCur >= mcMax);
 			if (!canMegaEvoNow) this.megaEvoArmedIndex = null;
-			if (checkboxes.length) moveMenu += '<div class="megaevo-box">' + checkboxes.join('') + '</div>';
 			if (this.finalDecisionMove) moveMenu += '<em class="movewarning">You <strong>might</strong> have some moves disabled, so you won\'t be able to cancel an attack!</em>';
 			if (curActive.maybeLocked) moveMenu += '<em class="movewarning">You <strong>might</strong> be locked into a move. <button class="button" name="chooseFight">Try Fight button</button> (prevents switching if you\'re locked)</em>';
 			moveMenu += '<div style="clear:left"></div>';
@@ -1271,15 +1291,6 @@
 					'<div class="movemenu">' + moveMenu + '</div>' +
 				'</div>'
 			);
-			var shiftControls = '';
-			if (this.battle.gameType === 'triples' && pos !== 1) {
-				shiftControls = (
-					'<div class="shiftcontrols">' +
-						'<div class="shiftselect"><button name="chooseShift">Shift</button></div>' +
-						'<div class="switchmenu"><button name="chooseShift">Shift to Center</button><div style="clear:left"></div></div>' +
-					'</div>'
-				);
-			}
 			var switchMenu = '';
 			if (trapped) {
 				switchMenu += '<em>You are trapped and cannot switch!</em><br />';
@@ -1291,13 +1302,13 @@
 			var switchControls = (
 				'<div class="switchcontrols">' +
 					'<div class="switchselect"><button name="selectSwitch">Switch</button></div>' +
-					'<div class="switchmenu">' + switchMenu + '</div>' +
+					'<div class="switchmenu battle-switch-menu">' + switchMenu + '</div>' +
 				'</div>'
 			);
 			this.$controls.html(
 				'<div class="controls">' +
 					'<div class="whatdo">' + this.getWhatDoHTML(requestTitle, guardHTML) + '</div>' +
-					moveControls + shiftControls + switchControls +
+					moveControls + switchControls +
 				'</div>'
 			);
 		},
@@ -1307,8 +1318,15 @@
 				var pokemon = switchables[i];
 				pokemon.name = pokemon.ident.substr(4);
 				var tooltipArgs = 'switchpokemon|' + i;
-				if (pokemon.fainted || i < this.battle.pokemonControlled || this.choice.switchFlags[i] || trapped) { party += '<button class="disabled has-tooltip" name="chooseDisabled" value="' + BattleLog.escapeHTML(pokemon.name) + (pokemon.fainted ? ',fainted' : trapped ? ',trapped' : i < this.battle.nearSide.active.length ? ',active' : '') + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '"><span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' + BattleLog.escapeHTML(pokemon.name) + (pokemon.hp ? '<span class="' + pokemon.getHPColorClass() + '"><span style="width:' + (Math.round(pokemon.hp * 92 / pokemon.maxhp) || 1) + 'px"></span></span>' + (pokemon.status ? '<span class="status ' + pokemon.status + '"></span>' : '') : '') + '</button> '; } 
-				else { party += '<button name="chooseSwitch" value="' + i + '" class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '"><span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' + BattleLog.escapeHTML(pokemon.name) + '<span class="' + pokemon.getHPColorClass() + '"><span style="width:' + (Math.round(pokemon.hp * 92 / pokemon.maxhp) || 1) + 'px"></span></span>' + (pokemon.status ? '<span class="status ' + pokemon.status + '"></span>' : '') + '</button> '; }
+				if (pokemon.fainted || i < this.battle.pokemonControlled || this.choice.switchFlags[i] || trapped) {
+					var disabledReason = pokemon.fainted ? ',fainted' : trapped ? ',trapped' : i < this.battle.nearSide.active.length ? ',active' : '';
+					party += '<button class="disabled has-tooltip" name="chooseDisabled" value="' + BattleLog.escapeHTML(pokemon.name) + disabledReason +
+						'" data-switch-pokemon-index="' + i + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">';
+				} else {
+					party += '<button name="chooseSwitch" value="' + i + '" class="has-tooltip" data-switch-pokemon-index="' + i +
+						'" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">';
+				}
+				party += this.getSwitchButtonContents(pokemon) + '</button> ';
 			}
 			if (this.battle.mySide.ally) party += this.displayAllyParty();
 			return party;
@@ -1344,15 +1362,20 @@
 			if (type === 'switch2' || type === 'switchposition') { requestTitle += '<button name="clearChoice">Back</button> '; }
 			// Place selector
 			if (type === 'switchposition') {
-				// TODO? hpbar
 				requestTitle += "Which Pokémon will it switch in for?";
-				var controls = '<div class="switchmenu" style="display:block">';
+				var controls = '<div class="switchmenu battle-switch-menu" style="display:block">';
 				for (var i = 0; i < this.battle.pokemonControlled; i++) {
 					var pokemon = this.battle.myPokemon[i];
 					var tooltipArgs = 'switchpokemon|' + i;
-					if (pokemon && !pokemon.fainted || this.choice.switchOutFlags[i]) { controls += '<button disabled class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '"><span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' + BattleLog.escapeHTML(pokemon.name) + (!pokemon.fainted ? '<span class="' + pokemon.getHPColorClass() + '"><span style="width:' + (Math.round(pokemon.hp * 92 / pokemon.maxhp) || 1) + 'px"></span></span>' + (pokemon.status ? '<span class="status ' + pokemon.status + '"></span>' : '') : '') + '</button> '; } 
+					if (pokemon && (!pokemon.fainted || this.choice.switchOutFlags[i])) {
+						controls += '<button disabled class="has-tooltip" data-switch-pokemon-index="' + i + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">' +
+							this.getSwitchButtonContents(pokemon) + '</button> ';
+					}
 					else if (!pokemon) { controls += '<button disabled></button> '; } 
-					else { controls += '<button name="chooseSwitchTarget" value="' + i + '" class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '"><span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' + BattleLog.escapeHTML(pokemon.name) + '<span class="' + pokemon.getHPColorClass() + '"><span style="width:' + (Math.round(pokemon.hp * 92 / pokemon.maxhp) || 1) + 'px"></span></span>' + (pokemon.status ? '<span class="status ' + pokemon.status + '"></span>' : '') + '</button> '; }
+					else {
+						controls += '<button name="chooseSwitchTarget" value="' + i + '" class="has-tooltip" data-switch-pokemon-index="' + i + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">' +
+							this.getSwitchButtonContents(pokemon) + '</button> ';
+					}
 				}
 				controls += '</div>';
 				this.$controls.html(
@@ -1370,18 +1393,18 @@
 					var pokemon = switchables[i];
 					var tooltipArgs = 'switchpokemon|' + i;
 					if (isReviving) {
-						if (!pokemon.fainted || this.choice.switchFlags[i]) { switchMenu += '<button class="disabled has-tooltip" name="chooseDisabled" value="' + BattleLog.escapeHTML(pokemon.name) + (pokemon.reviving ? ',active' : !pokemon.fainted ? ',notfainted' : '') + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; } 
-						else { switchMenu += '<button name="chooseSwitch" value="' + i + '" class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; }
+						if (!pokemon.fainted || this.choice.switchFlags[i]) { switchMenu += '<button class="disabled has-tooltip" name="chooseDisabled" value="' + BattleLog.escapeHTML(pokemon.name) + (pokemon.reviving ? ',active' : !pokemon.fainted ? ',notfainted' : '') + '" data-switch-pokemon-index="' + i + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; }
+						else { switchMenu += '<button name="chooseSwitch" value="' + i + '" class="has-tooltip" data-switch-pokemon-index="' + i + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; }
 					} else {
-						if (pokemon.fainted || i < this.battle.pokemonControlled || this.choice.switchFlags[i]) { switchMenu += '<button class="disabled has-tooltip" name="chooseDisabled" value="' + BattleLog.escapeHTML(pokemon.name) + (pokemon.fainted ? ',fainted' : i < this.battle.pokemonControlled ? ',active' : '') + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; } 
-						else { switchMenu += '<button name="chooseSwitch" value="' + i + '" class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; }
+						if (pokemon.fainted || i < this.battle.pokemonControlled || this.choice.switchFlags[i]) { switchMenu += '<button class="disabled has-tooltip" name="chooseDisabled" value="' + BattleLog.escapeHTML(pokemon.name) + (pokemon.fainted ? ',fainted' : i < this.battle.pokemonControlled ? ',active' : '') + '" data-switch-pokemon-index="' + i + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; }
+						else { switchMenu += '<button name="chooseSwitch" value="' + i + '" class="has-tooltip" data-switch-pokemon-index="' + i + '" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">'; }
 					}
-					switchMenu += '<span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' + BattleLog.escapeHTML(pokemon.name) + (!pokemon.fainted ? '<span class="' + pokemon.getHPColorClass() + '"><span style="width:' + (Math.round(pokemon.hp * 92 / pokemon.maxhp) || 1) + 'px"></span></span>' + (pokemon.status ? '<span class="status ' + pokemon.status + '"></span>' : '') : '') + '</button> ';
+					switchMenu += this.getSwitchButtonContents(pokemon) + '</button> ';
 				}
 				var controls = (
 					'<div class="switchcontrols">' +
 					'<div class="switchselect"><button name="selectSwitch">' + (isReviving ? 'Revive' : 'Switch') + '</button></div>' +
-					'<div class="switchmenu">' + switchMenu + '</div>' +
+					'<div class="switchmenu battle-switch-menu">' + switchMenu + '</div>' +
 					'</div>'
 				);
 				this.$controls.html(
@@ -1393,36 +1416,129 @@
 				this.selectSwitch();
 			}
 		},
+		refreshSwitchButtonIndicators: function () {
+			if (!this.$controls) return;
+			var self = this;
+			this.$controls.find('.battle-switch-menu button[data-switch-pokemon-index]').each(function () {
+				var pokemonIndex = Number(this.getAttribute('data-switch-pokemon-index'));
+				var pokemon = self.battle.myPokemon[pokemonIndex];
+				if (!pokemon) return;
+				var $topRow = $(this).children('.switchmenu-top-row');
+				$topRow.children('.switchmenu-indicators').remove();
+				$topRow.append(self.getSwitchButtonIndicators(pokemon));
+			});
+		},
+		getSwitchButtonContents: function (pokemon) {
+			return '<span class="switchmenu-top-row">' +
+				'<span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' +
+				this.getSwitchButtonIndicators(pokemon) +
+				'</span><span class="switchmenu-name">' + BattleLog.escapeHTML(pokemon.name) + '</span>' +
+				(pokemon.status ? '<span class="status ' + pokemon.status + '"></span>' : '');
+		},
+		getSwitchButtonIndicators: function (pokemon, includeHP, includeGuardAction) {
+			var indicators = '';
+			var clientPokemon = this.battle.findCorrespondingPokemon(pokemon);
+			var guardActionMove = pokemon.guardAction ? this.battle.dex.moves.get(pokemon.guardAction) : null;
+			var requestGuardActionMax = guardActionMove ?
+				(guardActionMove.guardActionCD === undefined ? 2 : guardActionMove.guardActionCD) : 0;
+			var maxGuardActionCD = clientPokemon ? clientPokemon.guardActionMax || requestGuardActionMax : requestGuardActionMax;
+			if (includeGuardAction !== false && maxGuardActionCD) {
+				var currentGuardActionCD = clientPokemon && clientPokemon.guardActionMax ?
+					clientPokemon.guardActionCur || 0 : maxGuardActionCD;
+				var remainingGuardActionCD = Math.max(0, maxGuardActionCD - currentGuardActionCD);
+				var guardActionTitle = remainingGuardActionCD ?
+					'Guard Action cooldown: ' + remainingGuardActionCD + ' actions remaining' : 'Guard Action ready';
+				indicators += '<span class="switchmenu-guardaction" title="' + guardActionTitle + '">' +
+					'<img src="' + Dex.resourcePrefix + 'sprites/misc/GuardIcon.png" alt="" />' +
+					'<span>' + remainingGuardActionCD + '</span></span>';
+			}
+			if (includeHP !== false && pokemon.maxhp > 0) {
+				var hpRatio = Math.max(0, Math.min(100, pokemon.hp * 100 / pokemon.maxhp));
+				var hpPercent = Math.round(hpRatio);
+				var hpColorClass = pokemon.getHPColorClass();
+				var hpFillColor = hpColorClass.indexOf('hpbar-red') >= 0 ? 'red' : hpColorClass.indexOf('hpbar-yellow') >= 0 ? 'yellow' : 'green';
+				indicators += '<span class="switchmenu-hp" title="HP: ' + hpPercent + '%">' +
+					'<span class="switchmenu-hp-percent">' + hpPercent + '%</span>' +
+					'<span class="switchmenu-hp-bar"><span class="switchmenu-hp-fill switchmenu-hp-fill-' + hpFillColor +
+					'" style="width:' + hpRatio + '%"></span></span></span>';
+			}
+			return indicators ? '<span class="switchmenu-indicators">' + indicators + '</span>' : '';
+		},
 		updateTeamControls: function (type) {
 			var switchables = this.request && this.request.side ? this.battle.myPokemon : [];
-			var maxIndex = Math.min(switchables.length, 24);
-			var requestTitle = "";
-			if (this.choice.done) { requestTitle = '<button name="clearChoice">Back</button> ' + "What about the rest of your team?"; } 
-			else { requestTitle = "How will you start the battle?"; }
+			var requestTitle = '<span class="team-preview-whatdo-prompt">' +
+				(this.choice.done ? 'Choose a Pokémon for slot ' + (this.choice.done + 1) : 'Choose Lead') + '</span>';
+			var bench = this.choice.teamPreviewBench || [];
+			var leadSlotCount = this.battle.gameType === 'singles' ? 1 : 2;
+			var backSlotCount = Math.max(0, this.choice.count - leadSlotCount);
+			var emptyBackSlotCount = Math.max(0, backSlotCount - Math.max(0, bench.length - leadSlotCount));
 			var switchMenu = '';
-			for (var i = 0; i < maxIndex; i++) {
+			for (var i = 0; i < this.choice.teamPreview.length; i++) {
 				var oIndex = this.choice.teamPreview[i] - 1;
 				var pokemon = switchables[oIndex];
 				var tooltipArgs = 'switchpokemon|' + oIndex;
-				if (i < this.choice.done) { switchMenu += '<button disabled class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '"><span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' + BattleLog.escapeHTML(pokemon.name) + '</button> '; } 
-				else { switchMenu += '<button name="chooseTeamPreview" value="' + i + '" class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '"><span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' + BattleLog.escapeHTML(pokemon.name) + '</button> '; }
+				var pokemonButtonContents = '<span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' +
+					'<span class="switchmenu-name">' + BattleLog.escapeHTML(pokemon.name) + '</span>' +
+					this.getSwitchButtonIndicators(pokemon, false, false);
+				switchMenu += '<button name="chooseTeamPreview" value="' + i + '" data-team-preview-id="' + this.choice.teamPreview[i] + '" class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">' + pokemonButtonContents + '</button> ';
 			}
+			for (var i = 0; i < bench.length; i++) {
+				var oIndex = bench[i] - 1;
+				var pokemon = switchables[oIndex];
+				var tooltipArgs = 'switchpokemon|' + oIndex;
+				var pokemonButtonContents = '<span class="picon" style="' + Dex.getPokemonIcon(pokemon) + '"></span>' +
+					'<span class="switchmenu-name">' + BattleLog.escapeHTML(pokemon.name) + '</span>' +
+					this.getSwitchButtonIndicators(pokemon, false, false);
+				switchMenu += '<button data-team-preview-id="' + bench[i] + '" class="has-tooltip" data-tooltip="' + BattleLog.escapeHTML(tooltipArgs) + '">' + pokemonButtonContents + '</button> ';
+			}
+			var benchMenu = '';
+			var leadSlotsClass = leadSlotCount === 1 ? ' team-preview-lead-slots-single' : '';
+			benchMenu = '<div class="team-preview-bench' + (bench.length ? '' : ' team-preview-bench-placeholder') +
+				'" aria-hidden="' + (bench.length ? 'false' : 'true') + '"><div class="team-preview-lead-row">' +
+				'<div class="team-preview-lead-slots' + leadSlotsClass + '">';
+			for (var leadIndex = 0; leadIndex < leadSlotCount; leadIndex++) {
+				var leadClass = leadSlotCount === 1 ? 'team-preview-lead-single' : (leadIndex === 0 ? 'team-preview-lead-left' : 'team-preview-lead-right');
+				var leadLabel = leadSlotCount === 1 ? 'Lead' : (leadIndex === 0 ? 'Lead left' : 'Lead right');
+				benchMenu += '<div class="team-preview-lead-position ' + leadClass + '">' +
+					'<div class="team-preview-lead-label">' + leadLabel + '</div><div class="team-preview-lead-box"></div></div>';
+			}
+			benchMenu += '</div><div class="team-preview-lead-info"><div class="team-preview-lead-instructions">' +
+				'<div class="team-preview-lead-help">Drag &amp; Drop to reorder</div>' +
+				'<div class="team-preview-lead-help">Shift click to return to the bench</div></div></div></div>' +
+				'<div class="team-preview-back-section"><div class="team-preview-bench-title">In the back</div>' +
+				'<div class="team-preview-bench-list"></div></div></div>';
+			var benchTitle = bench.length ? '<div class="team-preview-unselected-title">The Bench</div>' :
+				'<div class="team-preview-unselected-title team-preview-unselected-title-placeholder" aria-hidden="true">The Bench</div>';
 			var controls = (
 				'<div class="switchcontrols">' +
-				'<div class="switchselect"><button name="selectSwitch">' + (this.choice.done ? '' + "Choose a Pokémon for slot " + (this.choice.done + 1) : "Choose Lead") + '</button></div>' +
-				'<div class="switchmenu">' + switchMenu + '</div>' +
+				'<div class="switchmenu team-preview-menu">' + benchMenu +
+				'<div class="team-preview-unselected-section">' + benchTitle +
+				'<div class="team-preview-unselected">' + switchMenu + '</div></div></div>' +
 				'</div>'
 			);
 			this.$controls.html(
-				'<div class="controls">' +
+				'<div class="controls team-preview-controls">' +
 				'<div class="whatdo">' + this.getWhatDoHTML(requestTitle) + '</div>' +
 				controls +
 				'</div>'
 			);
+			for (var i = 0; i < bench.length; i++) {
+				var $button = this.$controls.find('.team-preview-unselected button[data-team-preview-id="' + bench[i] + '"]');
+				$button.removeAttr('name').removeAttr('value').attr('draggable', 'true');
+				if (i < leadSlotCount) {
+					$button.appendTo(this.$controls.find('.team-preview-lead-position').eq(i).find('.team-preview-lead-box'));
+				} else {
+					$button.appendTo(this.$controls.find('.team-preview-bench-list'));
+				}
+			}
+			for (var i = 0; i < emptyBackSlotCount; i++) {
+				this.$controls.find('.team-preview-bench-list').append('<div class="team-preview-back-slot" aria-hidden="true"></div>');
+			}
 			this.selectSwitch();
 		},
 		updateWaitControls: function () {
-			var buf = '<div class="controls">';
+			var controlsClass = this.request && this.request.requestType === 'team' ? 'controls team-preview-controls' : 'controls';
+			var buf = '<div class="' + controlsClass + '">';
 			buf += this.getPlayerChoicesHTML();
 			if (!this.battle.nearSide.name || !this.battle.farSide.name || !this.request) {
 				if (this.battle.kickingInactive) { buf += '<p><button class="button" name="setTimer" value="off">Stop timer</button> <small>&larr; Your opponent has disconnected. This will give them more time to reconnect.</small></p>'; } 
@@ -1431,18 +1547,21 @@
 			this.$controls.html(buf + '</div>');
 		},
 		getPlayerChoicesHTML: function () {
-			var buf = '<p>' + this.getTimerHTML() + this.getTeraChargeHTML();
+			var buf = '';
 			// Only show the waiting summary when we are actually waiting.
-			if (!this.choice || !this.choice.waiting) return buf + '</p>';
+			if (!this.choice || !this.choice.waiting) {
+				return '<div class="whatdo">' + this.getWhatDoHTML('') + '</div>';
+			}
 			buf += '<small>';
 			if (this.choice.teamPreview) {
 				var myPokemon = this.battle.mySide.pokemon;
+				var selectedTeamPreview = this.choice.teamPreviewBench || [];
 				var leads = [];
 				var back = [];
-				var leadCount = this.battle.gameType === 'doubles' ? 2 : (this.battle.gameType === 'triples' ? 3 : 1);
-				for (var i = 0; i < leadCount; i++) { leads.push(myPokemon[this.choice.teamPreview[i] - 1].speciesForme); }
+				var leadCount = this.battle.gameType === 'doubles' ? 2 : 1;
+				for (var i = 0; i < leadCount; i++) { leads.push(myPokemon[selectedTeamPreview[i] - 1].speciesForme); }
 				buf += leads.join(', ') + ' will be sent out first.<br />';
-				for (var i = leadCount; i < this.choice.count; i++) { back.push(myPokemon[this.choice.teamPreview[i] - 1].speciesForme); }
+				for (var i = leadCount; i < this.choice.count; i++) { back.push(myPokemon[selectedTeamPreview[i] - 1].speciesForme); }
 				if (back.length) buf += back.join(', ') + ' are in the back.<br />';
 			} else if (this.choice.choices && this.request && this.battle.myPokemon) {
 				var myPokemon = this.battle.myPokemon;
@@ -1512,18 +1631,17 @@
 						if (myPokemon[i]) buf += ', replacing ' + myPokemon[i].speciesForme;
 						buf += '.<br />';
 						break;
-					case 'shift':
-						buf += myPokemon[i].speciesForme + ' will shift position.<br />';
-						break;
 					case 'testfight':
 						buf += myPokemon[i].speciesForme + ' is locked into a move.<br />';
 						break;
 					}
 				}
 			}
-			buf += '</small></p>';
-			if (!this.finalDecision && !this.battle.hardcoreMode) { buf += '<p><small><em>Waiting for opponent...</em></small> <button class="button" name="undoChoice">Cancel</button></p>'; }
-			return buf;
+			buf += '</small>';
+			if (!this.finalDecision && !this.battle.hardcoreMode) {
+				buf += '<br><small><em>Waiting for opponent...</em></small> <button class="button" name="undoChoice">Cancel</button>';
+			}
+			return '<div class="whatdo">' + this.getWhatDoHTML('', '', true, buf) + '</div>';
 		},
 		/**
 		 * Sends a decision; pass it an array of choices like ['move 1', 'switch 2'] and it'll send `/choose move 1,switch 2|3` (where 3 is the rqid).
@@ -1531,6 +1649,7 @@
 		 * In a dual-seat test battle, suffixes with this window's seat (`:p1`/`:p2`) so the
 		 * server knows which of the two seats the choice belongs to.
 		 */
+		//region Requests
 		sendDecision: function (message) {
 			var seatSuffix = this.dualSeat ? ':' + this.mySeat : '';
 			if (!$.isArray(message)) return this.send('/' + message + '|' + this.request.rqid + seatSuffix);
@@ -1569,6 +1688,7 @@
 			this.request = request;
 			if (request.side) { this.updateSideLocation(request.side); }
 			this.notifyRequest();
+			if (window.BattleCalc) BattleCalc.onRequest(this);
 			this.controlsShown = false;
 			this.updateControls();
 		},
@@ -1682,6 +1802,7 @@
 				pokemonData.side = this.battle.mySide.ally;
 			}
 		},
+		//region Battle Actions
 		// buttons
 		joinBattle: function () { this.send('/joinbattle'); },
 		setTimer: function (setting) { this.send('/timer ' + setting); },
@@ -1803,7 +1924,6 @@
 			var choiceIndex = this.choice.choices.length;
 			var isMegaArmed = (this.megaEvoArmedIndex === choiceIndex);
 			var megaLetter = isMegaArmed ? this.megaEvoArmedLetter : null;
-			var isUltraBurst = !!(this.$('input[name=ultraburst]')[0] || '').checked;
 			var isTerastal = (this.terastallizeArmedIndex === choiceIndex);
 			var isTeraEmpower = (this.teraEmpowerArmedIndex === choiceIndex);
 			var target = 'normal';
@@ -1817,7 +1937,7 @@
 				target = el.getAttribute('data-target') || '';
 				moveId = toID(el.getAttribute('data-move') || '');
 			}
-			var choosableTargets = { normal: 1, any: 1, adjacentAlly: 1, adjacentAllyOrSelf: 1, adjacentFoe: 1 };
+			var choosableTargets = { normal: 1, adjacentAlly: 1, adjacentAllyOrSelf: 1, adjacentFoe: 1 };
 			if (this.battle.gameType === 'freeforall') delete choosableTargets['adjacentAllyOrSelf'];
 			// safety: never send both
 			if (isTerastal) this.teraEmpowerArmedIndex = null;
@@ -1825,7 +1945,6 @@
 			var builtChoice =
 			'move ' + pos +
 			(megaLetter ? ' mega' + megaLetter.toLowerCase() : '') +
-			(isUltraBurst ? ' ultra' : '') +
 			(isTerastal ? ' terastallize' : '') +
 			(isTeraEmpower ? ' teraempower' : '');
 			console.log('CLIENT built move choice:', builtChoice, {
@@ -1859,12 +1978,6 @@
 			this.tooltips.hideTooltip();
 			// TODO?: change this action
 			this.choice.choices.push('testfight');
-			this.endChoice();
-		},
-		chooseShift: function () {
-			if (!this.choice) return;
-			this.tooltips.hideTooltip();
-			this.choice.choices.push('shift');
 			this.endChoice();
 		},
 		chooseSwitch: function (pos) {
@@ -1914,19 +2027,68 @@
 		chooseTeamPreview: function (pos) {
 			if (!this.choice) return;
 			pos = parseInt(pos, 10);
+			if (isNaN(pos) || pos < 0 || pos >= this.choice.teamPreview.length) return;
 			this.tooltips.hideTooltip();
 			if (this.choice.count) {
-				var temp = this.choice.teamPreview[pos];
-				this.choice.teamPreview[pos] = this.choice.teamPreview[this.choice.done];
-				this.choice.teamPreview[this.choice.done] = temp;
-				this.choice.done++;
-				if (this.choice.done < Math.min(this.choice.teamPreview.length, this.choice.count)) {
+				if (!this.choice.teamPreviewBench) this.choice.teamPreviewBench = [];
+				var selectedPokemon = this.choice.teamPreview.splice(pos, 1)[0];
+				this.choice.teamPreviewBench.push(selectedPokemon);
+				this.choice.done = this.choice.teamPreviewBench.length;
+				var totalTeamSize = this.choice.teamPreview.length + this.choice.teamPreviewBench.length;
+				if (this.choice.done < Math.min(totalTeamSize, this.choice.count)) {
 					this.choice.type = 'team2';
 					this.updateControlsForPlayer();
 					return false;
 				}
 			} else { this.choice.teamPreview = [pos + 1]; }
 			this.endTurn();
+		},
+		clickTeamPreviewBench: function (e) {
+			if (!e.shiftKey || e.button !== 0 || !this.choice || !this.choice.teamPreviewBench) return;
+			e.preventDefault();
+			var pokemon = parseInt($(e.currentTarget).attr('data-team-preview-id'), 10);
+			var benchIndex = this.choice.teamPreviewBench.indexOf(pokemon);
+			if (benchIndex < 0) return;
+			this.choice.teamPreviewBench.splice(benchIndex, 1);
+			var unselectedIndex = 0;
+			while (unselectedIndex < this.choice.teamPreview.length && this.choice.teamPreview[unselectedIndex] < pokemon) {
+				unselectedIndex++;
+			}
+			this.choice.teamPreview.splice(unselectedIndex, 0, pokemon);
+			this.choice.done = this.choice.teamPreviewBench.length;
+			this.tooltips.hideTooltip();
+			this.updateTeamControls();
+		},
+		dragStartTeamPreviewBench: function (e) {
+			var dataTransfer = e.originalEvent.dataTransfer;
+			if (!dataTransfer) return;
+			dataTransfer.effectAllowed = 'move';
+			dataTransfer.setData('text/plain', $(e.currentTarget).attr('data-team-preview-id'));
+			$(e.currentTarget).addClass('dragging');
+		},
+		dragEndTeamPreviewBench: function () {
+			this.$controls.find('.team-preview-bench button').removeClass('dragging drag-over');
+		},
+		dragOverTeamPreviewBench: function (e) {
+			e.preventDefault();
+			e.originalEvent.dataTransfer.dropEffect = 'move';
+			this.$controls.find('.team-preview-bench button').removeClass('drag-over');
+			$(e.currentTarget).addClass('drag-over');
+		},
+		dropTeamPreviewBench: function (e) {
+			e.preventDefault();
+			var dataTransfer = e.originalEvent.dataTransfer;
+			var draggedPokemon = parseInt(dataTransfer.getData('text/plain'), 10);
+			var targetPokemon = parseInt($(e.currentTarget).attr('data-team-preview-id'), 10);
+			var bench = this.choice && this.choice.teamPreviewBench;
+			if (!bench || isNaN(draggedPokemon) || isNaN(targetPokemon) || draggedPokemon === targetPokemon) return;
+			var from = bench.indexOf(draggedPokemon);
+			var to = bench.indexOf(targetPokemon);
+			if (from < 0 || to < 0) return;
+			bench.splice(from, 1);
+			if (from < to) to--;
+			bench.splice(to, 0, draggedPokemon);
+			this.updateTeamControls();
 		},
 		chooseDisabled: function (data) {
 			this.tooltips.hideTooltip();
@@ -1970,8 +2132,9 @@
 		endTurn: function () {
 			var act = this.request && this.request.requestType;
 			if (act === 'team') {
-				if (this.choice.teamPreview.length >= 10) { this.sendDecision('team ' + this.choice.teamPreview.join(',')); } 
-				else { this.sendDecision('team ' + this.choice.teamPreview.join('')); }
+				var teamPreview = (this.choice.teamPreviewBench || []).concat(this.choice.teamPreview);
+				if (teamPreview.length >= 10) { this.sendDecision('team ' + teamPreview.join(',')); }
+				else { this.sendDecision('team ' + teamPreview.join('')); }
 			} else {
 				if (act === 'switch') { // Assert that the remaining Pokémon won't switch, even though the player could have decided otherwise.
 					for (var i = 0; i < this.battle.pokemonControlled; i++) { if (!this.choice.choices[i]) this.choice.choices[i] = 'pass'; }
@@ -2007,7 +2170,10 @@
 		},
 		selectSwitch: function () {
 			this.tooltips.hideTooltip();
-			this.$controls.find('.controls').attr('class', 'controls switch-controls');
+			var $controls = this.$controls.find('.controls');
+			var controlsClass = 'controls switch-controls';
+			if ($controls.hasClass('team-preview-controls')) controlsClass += ' team-preview-controls';
+			$controls.attr('class', controlsClass);
 		},
 		selectMove: function () {
 			this.tooltips.hideTooltip();
@@ -2043,6 +2209,7 @@
 			reader.readAsText(file);
 		}
 	});
+	//region Popups
 	var ForfeitPopup = this.ForfeitPopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -2102,7 +2269,8 @@
 			buf += '<p><label class="checkbox"><input type="checkbox" name="allignoreopp"' + (Dex.prefs('ignoreopp') ? ' checked' : '') + '/> Ignore opponent</label></p>';
 			buf += '<p><label class="checkbox"><input type="checkbox" name="autotimer"' + (Dex.prefs('autotimer') ? ' checked' : '') + '/> Automatically start timer</label></p>';
 			if (rightPanelBattlesPossible) buf += '<p><label class="checkbox"><input type="checkbox" name="rightpanelbattles"' + (Dex.prefs('rightpanelbattles') ? ' checked' : '') + ' /> Open new battles on the right side</label></p>';
-			buf += '<p><button name="close" class="button">Done</button></p>';
+			buf += '<p><label class="checkbox"><input type="checkbox" name="battlecalcauto"' + (Dex.prefs('battlecalcauto') !== false ? ' checked' : '') + ' /> Open the Battle Calculator automatically</label></p>';
+			buf += '<p><button name="openBattleCalc" class="button">Open Battle Calculator for this battle</button> <button name="close" class="button">Done</button></p>';
 			this.$el.html(buf);
 		},
 		events: {
@@ -2113,7 +2281,13 @@
 			'change input[name=allignorespects]': 'toggleAllIgnoreSpects',
 			'change input[name=allignoreopp]': 'toggleAllIgnoreOpponent',
 			'change input[name=autotimer]': 'toggleAutoTimer',
-			'change input[name=rightpanelbattles]': 'toggleRightPanelBattles'
+			'change input[name=rightpanelbattles]': 'toggleRightPanelBattles',
+			'change input[name=battlecalcauto]': 'toggleBattleCalcAuto'
+		},
+		toggleBattleCalcAuto: function (e) { Storage.prefs('battlecalcauto', !!e.currentTarget.checked); },
+		openBattleCalc: function () {
+			this.close();
+			if (window.BattleCalc) BattleCalc.openFor(this.room);
 		},
 		toggleHardcoreMode: function (e) {
 			this.room.setHardcoreMode(!!e.currentTarget.checked);

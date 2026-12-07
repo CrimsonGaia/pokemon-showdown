@@ -74,3 +74,14 @@ pip-log.txt
 /PostgreSQL
 /server/static
 /server/static/data/mods/gen9indigostarstorm
+
+# secrets and local infrastructure
+/Cloudflare-Server/
+/mariadb/
+/loginserver/config/*
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*

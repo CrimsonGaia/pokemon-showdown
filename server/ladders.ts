@@ -459,6 +459,7 @@ class Ladder extends LadderStore {
 				rating: ready.rating,
 				hidden: ready.settings.hidden,
 				inviteOnly: ready.settings.inviteOnly,
+				trainer: ready.settings.trainer,
 			});
 			if (ready.rating < minRating) minRating = ready.rating;
 		}

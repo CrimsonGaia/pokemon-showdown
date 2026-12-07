@@ -1,4 +1,18 @@
 (function (exports, $) {
+	// Box card sprites: try the next sprite url, and when none are left show the icon-sheet icon instead of a broken image
+	window.teamBoxSpriteNext = function (img) {
+		var next = (img.dataset.fallbacks || '').split('|').filter(Boolean);
+		if (next.length) {
+			img.dataset.fallbacks = next.slice(1).join('|');
+			img.src = next[0];
+			return;
+		}
+		img.onerror = null;
+		var icon = document.createElement('span');
+		icon.className = 'picon';
+		icon.style.cssText = img.dataset.icon || '';
+		img.replaceWith(icon);
+	};
 	// this is a useful global
 	var teams;
 	// Box-type teams (created via "New Box" or imported as "-box") use a capacity well above any
@@ -48,11 +62,8 @@
 				 aversion: { breath: 6, crash: 6, drain: 6, explosive: 6, pierce: 6, slice: 6, weapon: 6 } }	
 	};
 	var TypeAffinityAversion = exports.TypeAffinityAversion;
-	//region Natural-type Tera bans
-	// Every natural type is barred from Terastallizing into one specific other type (independent
-	// of the Banal -> Stellar ban above, which is handled separately since Banal is a move-flag
-	// pseudo-type rather than a real one). A dual-type Pokemon is barred from each of its two
-	// types' banned Tera types.
+	//region Natural-type Tera Bans
+	// Every type is banned from terastallizing into a specific other type.
 	var NATURAL_TYPE_TERA_BANS = {
 		bug: 'Dragon',
 		dark: 'Fighting',
@@ -73,20 +84,10 @@
 		steel: 'Grass',
 		water: 'Fire',
 	};
-	// getEffectiveTeraType's resolved default is cached per set object (WeakMap, so it never leaks) -
-	// otherwise the Ground/Flying, Fire/Water random-fallback branch would re-roll a new type on
-	// every render (switching Pokemon, revisiting the team page), making the shown default flicker.
 	var randomDefaultTeraTypeCache = new WeakMap();
-	//region Self-inflicted Aura triggers
-	// The Aura status replaces a Pokemon's 2nd ability slot while active. These are every move and
-	// ability in the dex that grants an Aura to its OWN user (not to an opponent) with a fixed,
-	// known Aura type - used to build the "After successfully using X" / "After X activates"
-	// conditional ability sections, the same way Mega/Tera formes get one. Deliberately excludes:
-	// - Soothing Feelers (ability), Extrasensory and Shattered Psyche (moves): all three inflict
-	//   their Aura on an opponent, not the holder.
-	// - Aura Master (ability): reactively copies whichever Aura another Pokemon just self-inflicted,
-	//   so the resulting Aura type is battle-state-dependent rather than a fixed value - there's
-	//   nothing static to preview here.
+	//region Self-inflicted Aura Triggers
+	// The Aura status replaces a Pokemon's 2nd ability slot while active. These are every move and ability that grants an Aura to its OWN user
+	// used to build the "After successfully using X" / "After X activates" conditional ability sections, the same way Mega/Tera formes get one.
 	var MOVE_AURA_TRIGGERS = {
 		bonerush: {
 			auraAbility: 'weaponconjuration',
@@ -112,12 +113,14 @@
 		type: 'teambuilder',
 		title: 'Teambuilder',
 		bestWidth: 870,
-		minWidth: 870,
+		minWidth: 450,
+		minMainWidth: 870,
 		maxWidth: 870,
+		preferredSideWidth: 870,
 		initialize: function () {
 			teams = Storage.teams;
 			// left menu
-			this.$el.addClass('ps-room-light').addClass('scrollable');
+			this.$el.addClass('ps-room-light').addClass('scrollable').addClass('fluid-room');
 			if (!Storage.whenTeamsLoaded.isLoaded) { Storage.whenTeamsLoaded(this.update, this); }
 			this.update();
 			if (typeof Storage.prefs('uploadprivacy') !== 'undefined') { this.$('input[name=teamprivacy]').is('checked', Storage.prefs('uploadprivacy')); }
@@ -155,9 +158,11 @@
 			'change input[name=level]': 'detailsChange',
 			'blur input[name=level]': 'detailsChange',
 			'change input[name=happiness]': 'detailsChange',
+			'change input[name=shiny]': 'detailsChange',
 			'blur input[name=happiness]': 'detailsChange',
 			'change select[name=size]': 'sizeChange',
 			'change input.shiny-checkbox': 'shinyChange',
+			'click button[name=appearance]': 'appearanceSelect',
 			'click button[name=altform]': 'altForm',
 			'click .altform': 'altForm',
 			'click button.teratype': 'teraTypeSelect',
@@ -180,6 +185,12 @@
 			'input .evslider': 'statSlide',
 			// ability set
 			'click button[name=abilitySetToggle]': 'abilitySetChange',
+			'change select[name=teamsortmode]': 'teamSortChange',
+			'click .team-card-status.clickable': 'teamStatusClick',
+			'keydown input.team-card-nameedit': 'renameTeamKey',
+			'focusout input.team-card-nameedit': 'renameTeamCommit',
+			'click input.team-card-nameedit': function (e) { e.stopPropagation(); },
+			'change input[name=teamsortreverse]': 'teamSortReverseChange',
 			// guard action
 			'click button[name=guardActionButton]': 'guardActionOpen',
 			// affinity/aversion
@@ -197,9 +208,9 @@
 			'click .selectFolder': 'selectFolder',
 			'mouseover .team': 'mouseOverTeam',
 			'mouseout .team': 'mouseOutTeam',
-			'dragstart .team': 'dragStartTeam',
-			'dragend .team': 'dragEndTeam',
+			'mousedown .team': 'teamMouseDown',
 			'dragenter .team': 'dragEnterTeam',
+				'dragover .teampane': 'dragScrollTeamPane',
 			'dragenter .folder .selectFolder': 'dragEnterFolder',
 			'dragleave .folder .selectFolder': 'dragLeaveFolder',
 			'dragexit .folder .selectFolder': 'dragExitFolder',
@@ -329,6 +340,8 @@
 		curFolder: '',
 		curFolderKeep: '',
 		curSearchVal: '',
+		teamSort: '',
+		teamSortReverse: false,
 		// Debounce value for searching in the teambuilder
 		searchTimeout: null,
 		exportMode: false,
@@ -390,7 +403,7 @@
 				teambuilder.update();
 			});
 		},
-		//region Team list view
+		//region Team List View
 		deletedTeam: null,
 		deletedTeamLoc: -1,
 		updateTeamInterface: function () {
@@ -541,6 +554,7 @@
 				if (formatName === '~') formatName = '';
 				format = 'gen' + newGen + formatName;
 				if (format.length === 4) formatName = '(uncategorized)';
+				formatName = this.getIslFolderName(format) || formatName;
 				// folders are <div>s rather than <button>s because in theory it has less weird interactions with HTML5 drag-and-drop
 				buf += '<div class="folder' + (this.curFolder === format ? ' cur"><div class="folderhack3"><div class="folderhack1"></div><div class="folderhack2"></div>' : '">') + '<div class="selectFolder" data-value="' + format + '"><i class="fa ' + (this.curFolder === format ? 'fa-folder-open-o' : 'fa-folder-o') + '"></i>' + formatName + '</div></div>' + (this.curFolder === format ? '</div>' : '');
 			}
@@ -559,41 +573,41 @@
 			// filterFolder === undefined: show teams in any folder
 			// filterFolder === '': show only teams that don't have a folder
 			var filterFolder;
+			var title = '';
 			if (!this.curFolder) {
-				buf += '<h2>Hi</h2>';
-				buf += '<p>Did you have a good day?</p>';
-				buf += '<p><button class="button" name="greeting" value="Y"><i class="fa fa-smile-o"></i> Yes, my day was pretty good</button> <button class="button" name="greeting" value="N"><i class="fa fa-frown-o"></i> No, it wasn\'t great</button></p>';
-				buf += '<h2>All teams <small style="font-weight: normal">(' + teams.length + ')</small></h2>';
+				title += '<h2>All teams <small style="font-weight: normal">(' + teams.length + ')</small></h2>';
 			} else {
 				if (this.curFolder.slice(-1) === '/') {
 					filterFolder = this.curFolder.slice(0, -1);
-					if (filterFolder) { buf += '<h2><i class="fa fa-folder-open"></i> ' + filterFolder + ' <button class="button small" style="margin-left:5px" name="renameFolder"><i class="fa fa-pencil"></i> Rename</button> <button class="button small" style="margin-left:5px" name="promptDeleteFolder"><i class="fa fa-times"></i> Remove</button></h2>'; } 
-					else { buf += '<h2><i class="fa fa-folder-open-o"></i> Teams not in any folders</h2>'; }
+					if (filterFolder) { title += '<h2><i class="fa fa-folder-open"></i> ' + filterFolder + ' <button class="button small" style="margin-left:5px" name="renameFolder"><i class="fa fa-pencil"></i> Rename</button> <button class="button small" style="margin-left:5px" name="promptDeleteFolder"><i class="fa fa-times"></i> Remove</button></h2>'; } 
+					else { title += '<h2><i class="fa fa-folder-open-o"></i> Teams not in any folders</h2>'; }
 				} else {
 					filterFormat = this.curFolder;
 					var func = function (team) { return team.format === filterFormat; };
-					buf += '<h2><i class="fa fa-folder-open-o"></i> ' + filterFormat + ' <small style="font-weight: normal">(' + teams.filter(func).length + ')</small></h2>';
+					title += '<h2><i class="fa fa-folder-open-o"></i> ' + (this.getIslFolderName(filterFormat) || filterFormat) + ' <small style="font-weight: normal">(' + teams.filter(func).length + ')</small></h2>';
 				}
 			}
 			var newTeamButtonText = "New Team";
 			if (filterFolder) newTeamButtonText = "New Team in folder";
-			if (filterFormat && filterFormat !== 'gen9') { newTeamButtonText = "New " + BattleLog.escapeFormat(filterFormat) + " Team"; }
-			buf += '<p><button name="newTop" value="team" class="button big"><i class="fa fa-plus-circle"></i> ' + newTeamButtonText + '</button> ' +
+			if (filterFormat && filterFormat !== 'gen9') { newTeamButtonText = "New " + (this.getIslFolderName(filterFormat) || BattleLog.escapeFormat(filterFormat)) + " Team"; }
+			var toolbar = '<p class="teampane-toolbar"><button name="openTeamViewOptions" class="button big" title="View mode" aria-label="View mode"><i class="fa fa-sliders"></i> View Mode</button> ' +
+				'<button name="newTop" value="team" class="button big"><i class="fa fa-plus-circle"></i> ' + newTeamButtonText + '</button> ' +
 				'<button name="newTop" value="box" class="button big"><i class="fa fa-archive"></i> New Box</button> ' +
 				'<input type="text" id="teamSearchBar" name="search" class="textbox searchinput" value="' + this.curSearchVal + '" placeholder="search teams"/></p>';
-			buf += '<ul class="teamlist">';
+			var clipboardBuf = buf;
+			buf = '<ul class="teamlist">';
 			var atLeastOne = false;
+			var sortedCards = [];
+			var teamSortValue = this.teamSort;
 			try { if (!window.localStorage && !window.nodewebkit) buf += '<li>== CAN\'T SAVE ==<br /><small>Your browser doesn\'t support <code>localStorage</code> and can\'t save teams! Update to a newer browser.</small></li>'; } 
 			catch (e) { buf += '<li>== CAN\'T SAVE ==<br /><small><code>Cookies</code> are disabled so you can\'t save teams! Enable them in your browser settings.</small></li>'; }
 			if (Storage.cantSave) buf += '<li>== CAN\'T SAVE ==<br /><small>You hit your browser\'s limit for team storage! Please backup them and delete some of them. Your teams won\'t be saved until you\'re under the limit again.</small></li>';
 			if (!teams.length) {
-				if (this.deletedTeamLoc >= 0) { buf += '<li><button name="undoDelete"><i class="fa fa-undo"></i> Undo Delete</button></li>'; }
 				buf += '<li><p><em>you don\'t have any teams lol</em></p></li>';
 			} else { 
 				for (var i = 0; i < teams.length + 1; i++) { 
 					if (i === this.deletedTeamLoc) {
 						if (!atLeastOne) atLeastOne = true;
-						buf += '<li><button name="undoDelete"><i class="fa fa-undo"></i> Undo Delete</button></li>';
 					}
 					if (i >= teams.length) break;
 					var team = teams[i];
@@ -619,37 +633,55 @@
 					}
 					if (!atLeastOne) atLeastOne = true;
 					var formatText = '';
-					if (team.format) { formatText = '[' + team.format + '] '; }
+					if (team.format && !/^gen\d+$/.test(team.format)) { formatText = '[' + team.format + '] '; } // a bare "[gen9]" tells you nothing
 					if (team.folder) formatText += team.folder + '/';
 					// teams and boxes are <div>s rather than <button>s because Firefox doesn't support dragging and dropping buttons.
-					buf += '<li><div name="edit" data-value="' + i + '" class="team';
-					if (isBoxCapacity(team.capacity)) buf += ' pc-box';
-					buf += '" draggable="true">' + BattleLog.escapeHTML(formatText) + '<strong>' + BattleLog.escapeHTML(team.name) + '</strong><br /><small>';
-					buf += Storage.getTeamIcons(team);
-					buf += '</small></div><button name="edit" value="' + i + '"><i class="fa fa-pencil" aria-label="Edit" title="Edit (you can also just click on the team)"></i></button><button name="duplicate" value="' + i + '" title="Duplicate" aria-label="Duplicate"><i class="fa fa-clone"></i></button><button name="delete" value="' + i + '"><i class="fa fa-trash"></i> Delete</button></li>';
+					var liStart = buf.length;
+					var isBox = isBoxCapacity(team.capacity);
+					var reg = this.getTeamRegulation(team);
+					buf += '<li' + (isBox ? ' class="team-card-box-li"' : (team.trainer ? ' class="team-card-trainer-li"' : '')) + '><div name="edit" data-value="' + i + '" class="team team-card' + (isBox ? ' team-card-box' : ((Dex.prefs('teamcardsprite') || 'large') === 'large' ? ' team-card-large' : '') + (Dex.prefs('teamcardtypes') === true ? ' team-card-with-types' : '')) + (!isBox && team.trainer ? ' team-card-hastrainer' : '') + '"' + (reg ? ' style="--reg-color:' + reg.color + '"' : '') + '>';
+					buf += '<span class="team-card-header"><strong class="team-card-name">' + BattleLog.escapeHTML((reg ? (team.folder ? team.folder + '/' : '') : formatText) + team.name) + '</strong>';
+					// Boxes are never validated, so they get no status badge
+					buf += '<span class="team-card-actions">' + (isBox ? '' : this.getTeamStatusHTML(team) + '<span class="team-card-divider"></span>') + '<button name="moveTeamUp" value="' + i + '" title="Move up" aria-label="Move up"><i class="fa fa-arrow-up"></i></button><button name="moveTeamDown" value="' + i + '" title="Move down" aria-label="Move down"><i class="fa fa-arrow-down"></i></button><button name="renameTeam" value="' + i + '" title="Rename" aria-label="Rename"><i class="fa fa-pencil"></i></button><button name="duplicate" value="' + i + '" title="Copy" aria-label="Copy"><i class="fa fa-clone"></i></button><button name="teamFolder" value="' + i + '" title="Folder" aria-label="Folder"><i class="fa fa-folder-o"></i></button><button name="delete" value="' + i + '" title="Delete" aria-label="Delete"><i class="fa fa-trash"></i></button></span></span><span class="team-card-main">';
+					if (reg) { buf += this.getTeamRegTagHTML(team, reg); }
+					buf += '<span class="team-card-body">' + (isBox ? this.getBoxCardSprites(team) : this.getTeamCardIcons(team)) + '</span>' + (!isBox && team.trainer ? this.getTeamTrainerHTML(team) : '') + '</span></div>' + (!isBox && team.trainer ? '<span class="team-card-trainer-spacer" aria-hidden="true">' + BattleLog.escapeHTML(team.trainer) + '</span>' : '');
+					buf += '</li>';
+					// Sorting only changes the display order of the teams being shown; the stored order is untouched
+					if (this.teamSort) {
+						var sortKey = this.getTeamSortKey(team, reg);
+						sortKey.html = buf.slice(liStart);
+						sortKey.index = sortedCards.length;
+						sortedCards.push(sortKey);
+						buf = buf.slice(0, liStart);
+					}
 				}
+				sortedCards.sort(this.teamSortCompare(this.teamSort));
+				if (this.teamSort && this.teamSortReverse) sortedCards.reverse();
+				for (var sc = 0; sc < sortedCards.length; sc++) buf += sortedCards[sc].html;
 				if (!atLeastOne) {
 					if (filterFolder) { buf += '<li><p><em>you don\'t have any teams in this folder lol</em></p></li>'; } 
 					else { buf += '<li><p><em>you don\'t have any ' + this.curFolder + ' teams lol</em></p></li>'; }
 				}
 			}
-			buf += '</ul><p>';
-			if (atLeastOne) { buf += '<button name="new" value="team" class="button"><i class="fa fa-plus-circle"></i> ' + newTeamButtonText + '</button> <button name="new" value="box" class="button"><i class="fa fa-archive"></i> New Box</button> '; }
-			buf += '<button class="button" name="send" value="/teams">View teams uploaded to server</button>';
-			buf += '</p>';
-			if (window.nodewebkit) { buf += '<button name="revealFolder" class="button"><i class="fa fa-folder-open"></i> Reveal teams folder</button> <button name="reloadTeamsFolder" class="button"><i class="fa fa-refresh"></i> Reload teams files</button> <button name="backup" class="button"><i class="fa fa-upload"></i> Backup/Restore all teams</button>'; } 
-			else if (this.curFolder) { buf += '<button name="backup" class="button"><i class="fa fa-upload"></i> Backup all teams from this folder</button>'; } 
+			buf += '</ul>';
+			var sendButton = '<button class="button" name="send" value="/teams">View teams uploaded to server</button>';
+			var backupButtons = '', warning = '', footer = '';
+			if (window.nodewebkit) { backupButtons = '<button name="revealFolder" class="button"><i class="fa fa-folder-open"></i> Reveal teams folder</button> <button name="reloadTeamsFolder" class="button"><i class="fa fa-refresh"></i> Reload teams files</button> <button name="backup" class="button"><i class="fa fa-upload"></i> Backup/Restore all teams</button>'; }
+			else if (this.curFolder) { backupButtons = '<button name="backup" class="button"><i class="fa fa-upload"></i> Backup all teams from this folder</button>'; }
 			else if (atLeastOne) {
-				buf += '<p><strong>Clearing your cookies (specifically, <code>localStorage</code>) will delete your teams.</strong> ';
-				buf += '<span class="storage-warning">Browsers sometimes randomly clear cookies - you should upload your teams to the Showdown database ';
-				buf += 'or make a backup yourself if you want to make sure you don\'t lose them.</span></p>';
-				buf += '<button name="backup" class="button"><i class="fa fa-upload"></i> Backup/Restore all teams</button>';
-				buf += '<p>If you want to clear your cookies or <code>localStorage</code>, you can use the Backup/Restore feature to save your teams as text first.</p>';
+				warning = '<div class="teampane-warning"><p><strong>Clearing your cookies (specifically, <code>localStorage</code>) will delete your teams.</strong> ' +
+					'<span class="storage-warning">Browsers sometimes randomly clear cookies - you should upload your teams to the Showdown database ' +
+					'or make a backup yourself if you want to make sure you don\'t lose them.</span></p></div>';
+				backupButtons = '<button name="backup" class="button"><i class="fa fa-upload"></i> Backup/Restore all teams</button>';
 				var self = this;
 				if (navigator.storage && navigator.storage.persisted) { navigator.storage.persisted().then(function (state) { self.updatePersistence(state); }); }
-			} else { buf += '<button name="backup" class="button"><i class="fa fa-upload"></i> Restore teams from backup</button>'; }
+			} else { backupButtons = '<button name="backup" class="button"><i class="fa fa-upload"></i> Restore teams from backup</button>'; }
+			// The title row, buttons and divider stay pinned to the top while the list scrolls.
+			buf = clipboardBuf + '<div class="teampane-header"><div class="teampane-titlerow">' + title + '<div class="teampane-actions">' + warning + '<div class="teampane-actionbtns">' + sendButton + ' ' + backupButtons + '</div></div></div><hr class="teampane-divider" />' + toolbar + '<div class="teampane-sortbar">' + (this.teamSort ? '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;"><input type="checkbox" name="teamsortreverse"' + (this.teamSortReverse ? ' checked' : '') + ' /> Reverse Sort</label>' : '') + '<label>Sort by: <select name="teamsortmode">' + [['', 'None'], ['alpha', 'Alphabetical'], ['format', 'Format'], ['formatalpha', 'Format → Alphabetical']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === teamSortValue ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' + (this.deletedTeamLoc >= 0 ? '<button class="button small" name="undoDelete" style="margin-left:10px;"><i class="fa fa-undo"></i> Undo Delete</button>' : '') + '</div></div>' + buf + footer;
 			var $pane = this.$('.teampane');
 			$pane.html(buf);
+			this.updateTeamMoveButtons($pane);
+			this.checkTeamStatuses();
 			if (resetScroll) { $pane.scrollTop(0); } 
 			else if (this.teamScrollPos) {
 				$pane.scrollTop(this.teamScrollPos);
@@ -662,6 +694,340 @@
 				teamSearchBar.focus();
 				teamSearchBar[0].setSelectionRange(strLength, strLength);
 			}
+		},
+		// "ISL Reg Iota" for Indigo Starstorm League formats, null for anything else
+		getIslFolderName: function (format) {
+			var reg = this.getTeamRegulation({ format: format });
+			return reg ? (/islsingles/.test(toID(format)) ? 'ISL Singles Reg ' : 'ISL Reg ') + reg.name : null;
+		},
+		getTeamRegulation: function (team) {
+			var fid = toID(team.format || '');
+			if (fid.indexOf('isl') < 0) return null;
+			for (var r = 0; r < Dex.islRegulations.length; r++) {
+				var suffix = 'regulationset' + Dex.islRegulations[r].id;
+				if (fid.slice(-suffix.length) === suffix) return Dex.islRegulations[r];
+			}
+			return null;
+		},
+		// Pixels to move a glyph so its ink, not its line box, sits at the vertical center (x-height letters like iota read low otherwise)
+		getGlyphOffset: function (letter) {
+			try {
+				this.glyphOffsets = this.glyphOffsets || {};
+				if (letter in this.glyphOffsets) return this.glyphOffsets[letter];
+				var ctx = document.createElement('canvas').getContext('2d');
+				ctx.font = 'bold 32px Verdana, sans-serif';
+				var m = ctx.measureText(letter);
+				var glyphCenter = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+				var lineCenter = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+				var offset = isFinite(glyphCenter - lineCenter) ? Math.round((glyphCenter - lineCenter) * 10) / 10 : 0;
+				return (this.glyphOffsets[letter] = offset);
+			} catch (e) { return 0; }
+		},
+		// Left tag of a team card: regulation, mode, level and any limit in even rows, then the letter
+		getTeamRegTagHTML: function (team, reg) {
+			var info = { alpha: [20], delta: [30], iota: [40], beta: [50], zeta: [60, '3 Paradox'], gamma: [70], theta: [80], epsilon: [90, '2 Restricted', 'Paradox'], lambda: [100, '1 Restricted', 'Legend/Paradox'], psi: [100, '2 Restricted', 'Legend/Paradox'], nu: [100, '1 Restricted', 'Legend/Para/Myth'], phi: [100, '2 Restricted', 'Legend/Para/Myth'] }[reg.id] || [];
+			var mode = /islsingles/.test(toID(team.format || '')) ? 'Singles' : 'Doubles';
+			var buf = '<span class="team-card-reg" style="background:' + reg.color + '">';
+			if (info[0]) buf += '<span class="team-card-reglimit">Lv. ' + info[0] + '</span>';
+			if (info[1]) buf += '<span class="team-card-reglimit"><small class="team-card-reglimit-upto">Up to</small>' + info[1] + (info[2] ? '<span class="team-card-reglimit-kinds">' + info[2].replace(/\//g, '/<wbr>') + '</span>' : '') + '</span>';
+			buf += '<span class="team-card-regtitle"><span class="team-card-regname">Reg ' + reg.name + '</span><span class="team-card-regmode">' + mode + '</span></span>';
+			buf += '<span class="team-card-letter"><span style="transform:translateY(' + this.getGlyphOffset(reg.letter) + 'px)">' + reg.letter + '</span></span></span>';
+			return buf;
+		},
+		// Faint/bright type tint for a card cell; self-contained because search.js loads after the teambuilder first renders
+		getTypeCardBackground: function (types, mode) {
+			if (mode === 'none' || !types || !types.length) return '';
+			var colors = {
+				normal: '#d9d7b3', fire: '#f6c19a', water: '#a9c9f7', electric: '#f7e08e', grass: '#b7e0a5', ice: '#bfeaf1', fighting: '#d9a08c', poison: '#c7a4d9',
+				ground: '#dec9a2', flying: '#c7d6f5', psychic: '#f3adc3', bug: '#cfdb95', rock: '#cbb99c', ghost: '#b4acd9', dragon: '#a99cf0', dark: '#b6aca4',
+				steel: '#cbd1de', fairy: '#f4c5e0'
+			};
+			var dark = document.documentElement.classList.contains('dark');
+			var amount = mode === 'bright' ? (dark ? 0.65 : 0.70) : (dark ? 0.80 : 0.82);
+			var mix = function (hex, toward) {
+				var out = '#';
+				for (var c = 0; c < 3; c++) {
+					var v = parseInt(hex.substr(1 + c * 2, 2), 16);
+					out += ('0' + Math.round(v + (toward[c] - v) * amount).toString(16)).slice(-2);
+				}
+				return out;
+			};
+			var tints = types.slice(0, 2).map(function (type) { return mix(colors[toID(type)] || '#e6e6e6', dark ? [0x28, 0x2c, 0x30] : [255, 255, 255]); });
+			if (tints.length === 1) return tints[0];
+			return 'linear-gradient(to bottom right, ' + tints[0] + ' 0%, ' + tints[0] + ' calc(50% - 15px), ' + tints[1] + ' calc(50% + 15px), ' + tints[1] + ' 100%)';
+		},
+		// Box cards: just the small dex sprites, 20 to a row
+		getBoxCardSprites: function (team) {
+			if (!window.BattlePokedex) {
+				var self = this;
+				if (!this.cardDataTimer) { this.cardDataTimer = setTimeout(function () { self.cardDataTimer = null; self.updateTeamList(); }, 250); }
+				return '<span class="team-card-box-grid"></span>';
+			}
+			var packed = Storage.getPackedTeam(team);
+			var cacheKey = 'box2~' + packed;
+			if (team.cardIconsKey === cacheKey && team.cardIcons) return team.cardIcons;
+			var sets = packed ? Storage.unpackTeam(packed) : [];
+			var buf = '<span class="team-card-box-grid">';
+			for (var si = 0; si < sets.length; si++) {
+				var species = Dex.species.get(sets[si].species || sets[si].name);
+				var urls = Dex.getDex2dUrls(species, { shiny: !!sets[si].shiny, appearance: sets[si].appearance || (sets[si].shiny ? 'shiny' : 'regular'), small: true });
+				var iconStyle = BattleLog.escapeHTML(Dex.getPokemonIcon(species.name));
+				buf += '<span class="team-card-box-cell" title="' + BattleLog.escapeHTML(species.name) + '"><img class="team-card-box-sprite" src="' + urls[0] + '" alt="" data-fallbacks="' + urls.slice(1).join('|') + '" data-icon="' + iconStyle + '" onerror="teamBoxSpriteNext(this)" /></span>';
+			}
+			buf += '</span>';
+			if (!sets.length) buf = '<span class="team-card-box-empty"><em>(empty box)</em></span>';
+			team.cardIconsKey = cacheKey;
+			team.cardIcons = buf;
+			return buf;
+		},
+		// Two rows of Pokemon with item and Tera icons, same markup as the battle topbar
+		getTeamCardIcons: function (team) {
+			if (!window.BattlePokedex) {
+				var self = this;
+				if (!this.cardDataTimer) { this.cardDataTimer = setTimeout(function () { self.cardDataTimer = null; self.updateTeamList(); }, 250); }
+				return '<span class="team-card-icons"></span>';
+			}
+			var packed = Storage.getPackedTeam(team);
+			var bgMode = Dex.prefs('teamcardbg') || 'bright';
+			var spriteMode = Dex.prefs('teamcardsprite') || 'large';
+			var showTypes = Dex.prefs('teamcardtypes') === true;
+			var cacheKey = [packed, bgMode, spriteMode, showTypes, document.documentElement.classList.contains('dark')].join('~');
+			if (team.cardIconsKey === cacheKey && team.cardIcons) return team.cardIcons;
+			var sets = packed ? Storage.unpackTeam(packed) : [];
+			var buf = '<span class="team-card-icons">';
+			for (var si = 0; si < sets.length; si++) {
+				var set = sets[si];
+				var species = Dex.species.get(set.species || set.name);
+				var itemHTML = '<span class="itemicon"' + (set.item ? ' style="' + Dex.getItemIcon(set.item, (!showTypes ? 24 : spriteMode === 'large' ? 20 : 16) / 96) + '"' : '') + '></span>';
+				// A set with no Tera type chosen shows its default one, same as the teambuilder
+				var teraType = /^gen[1-8]/.test(team.format || '') ? '' : this.getEffectiveTeraType(set, species);
+				var teraHTML = '<span class="itemicon team-card-tera"' + (teraType ? ' style="background:transparent url(' + Dex.resourcePrefix + 'sprites/types/' + encodeURIComponent('Tera' + teraType) + '.png) no-repeat center center;background-size:contain;"' : '') + '></span>';
+				var typesHTML = showTypes ? '<span class="team-card-types">' + Dex.getTypeIcon(species.types[0], false, species.types[1]) + '</span>' : '';
+				var spriteHTML;
+				var appearance = set.appearance || (set.shiny ? 'shiny' : 'regular');
+				if (spriteMode === 'large') { spriteHTML = Dex.getDex2dImg(species, { shiny: !!set.shiny, appearance: appearance, className: 'team-card-dex2d' }); }
+				else { spriteHTML = Dex.getDex2dImg(species, { shiny: !!set.shiny, appearance: appearance, small: true, className: 'team-card-dex2dsmall' }); }
+				var bg = this.getTypeCardBackground(species.types, bgMode);
+				buf += '<span class="team-card-slot"' + (bg ? ' style="background:' + bg + '"' : '') + '><span class="team-card-top">' + spriteHTML + '<span class="team-card-extras">' + itemHTML + teraHTML + '</span></span>' + typesHTML + '</span>';
+			}
+			if (!sets.length) buf += '<em>(empty team)</em>';
+			buf += '</span>';
+			team.cardIconsKey = cacheKey;
+			team.cardIcons = buf;
+			return buf;
+		},
+		getTeamSortKey: function (team, reg) {
+			var fid = toID(team.format || 'gen9');
+			return { name: toID(team.name), format: fid, reg: reg ? Dex.islRegulations.indexOf(reg) : -1, singles: /islsingles/.test(fid) ? 1 : 0 };
+		},
+		teamSortCompare: function (mode) {
+			return function (a, b) {
+				if (mode === 'format' || mode === 'formatalpha') {
+					if ((a.reg >= 0) !== (b.reg >= 0)) return a.reg >= 0 ? -1 : 1;
+					if (a.reg >= 0) { if (a.singles !== b.singles) return a.singles - b.singles; if (a.reg !== b.reg) return a.reg - b.reg; } 
+					else if (a.format !== b.format) return a.format < b.format ? -1 : 1;
+				}
+				if ((mode === 'alpha' || mode === 'formatalpha') && a.name !== b.name) return a.name < b.name ? -1 : 1;
+				return a.index - b.index;
+			};
+		},
+		getTeamValidationFormat: function (team) {
+			var format = team.format || 'gen9';
+			if (!toID(format).startsWith('isl') && window.BattleFormats && BattleFormats[format] && BattleFormats[format].battleFormat) { format = BattleFormats[format].battleFormat; }
+			return format;
+		},
+		getTeamStatusHTML: function (team) {
+			var html = '<span class="team-card-status';
+			if (isBoxCapacity(team.capacity) || !team.team) return html + '"></span>';
+			var key = Storage.getPackedTeam(team) + '|' + this.getTeamValidationFormat(team);
+			if (team.statusKey === key && team.statusCount >= 0) {
+				return html + ' clickable' + (team.statusCount ? ' invalid" title="Click to see details">' + team.statusCount + ' issue' + (team.statusCount === 1 ? '' : 's') + '!' : ' valid" title="Click to see details">Valid') + '</span>';
+			}
+			if (Dex.prefs('teamautovalidate') === false) return html + '"></span>';
+			if (team.statusFailedKey === key && Date.now() - team.statusFailedAt < 60000) { return html + ' pending" title="Could not check this team right now">?</span>'; }
+			return html + ' pending" title="Checking...">...</span>';
+		},
+		// Quietly validates the shown teams on the server (a few at a time, with retries) and fills in the badges
+		checkTeamStatuses: function (waited) {
+			var self = this;
+			if (Dex.prefs('teamautovalidate') === false) return;
+			if (!app.socket || app.socket.readyState !== SockJS.OPEN || !app.user || !app.user.get('named')) {
+				// The list renders before the connection/login finishes, so keep checking back instead of giving up
+				if (!(waited > 60) && !this.statusWaitTimer) {
+					this.statusWaitTimer = setTimeout(function () { self.statusWaitTimer = null; self.checkTeamStatuses((waited || 0) + 1); }, 1000);
+				}
+				return;
+			}
+			if (!this.statusJobs) {
+				this.statusJobs = {};
+				this.statusQueue = [];
+				this.statusInFlight = 0;
+				this.statusNextId = 1;
+				app.on('response:vtmstatus', function (data) { self.statusResponse(data); });
+			}
+			this.$('.team-card-status.pending').each(function () {
+				var team = teams[+$(this).closest('.team').data('value')];
+				if (!team || isBoxCapacity(team.capacity)) return;
+				var key = Storage.getPackedTeam(team) + '|' + self.getTeamValidationFormat(team);
+				if (team.statusFailedKey === key && Date.now() - team.statusFailedAt < 60000) return;
+				if (team.statusQueuedKey === key) return;
+				team.statusQueuedKey = key;
+				self.statusQueue.push({ team: team, key: key, tries: 0 });
+			});
+			this.statusPump();
+		},
+		statusPump: function () {
+			var self = this;
+			while (this.statusInFlight < 3 && this.statusQueue.length) {
+				var job = this.statusQueue.shift();
+				if (teams.indexOf(job.team) < 0) { job.team.statusQueuedKey = null; continue; }
+				job.id = String(this.statusNextId++);
+				job.tries++;
+				this.statusJobs[job.id] = job;
+				this.statusInFlight++;
+				job.timer = setTimeout(function (j) { return function () { self.statusDone(j, false); }; }(job), 12000);
+				var sep = job.key.lastIndexOf('|');
+				app.send('/vtmstatus ' + job.id + '|' + job.key.slice(sep + 1) + '|' + job.key.slice(0, sep));
+			}
+		},
+		statusResponse: function (data) {
+			var job = data && this.statusJobs && this.statusJobs[data.id];
+			if (!job) return;
+			this.statusDone(job, true, data.count, data);
+		},
+		statusDone: function (job, answered, count, data) {
+			if (!this.statusJobs[job.id]) return;
+			clearTimeout(job.timer);
+			delete this.statusJobs[job.id];
+			this.statusInFlight--;
+			var team = job.team;
+			if (answered && count >= 0) {
+				team.statusKey = job.key;
+				team.statusCount = count;
+				team.statusIssues = data.issues || [];
+				team.statusFormatName = data.formatName || '';
+				team.statusQueuedKey = null;
+				var idx = teams.indexOf(team);
+				if (idx >= 0) this.$('.team[data-value="' + idx + '"] .team-card-status').replaceWith(this.getTeamStatusHTML(team));
+			} else if (answered && count === -1) {
+				team.statusQueuedKey = null; // not a format the server knows; leave the badge blank
+				var unknownIdx = teams.indexOf(team);
+				if (unknownIdx >= 0) this.$('.team[data-value="' + unknownIdx + '"] .team-card-status').replaceWith('<span class="team-card-status"></span>');
+			} else if (job.tries < 3) {
+				// busy server, dropped request or slow connection: try again shortly
+				var self = this;
+				setTimeout(function () { self.statusQueue.push(job); self.statusPump(); }, answered ? 4000 : 1000);
+			} else {
+				team.statusQueuedKey = null;
+				team.statusFailedKey = job.key;
+				team.statusFailedAt = Date.now();
+				var failIdx = teams.indexOf(team);
+				if (failIdx >= 0) this.$('.team[data-value="' + failIdx + '"] .team-card-status').replaceWith(this.getTeamStatusHTML(team));
+			}
+			this.statusPump();
+		},
+		// Opens the team and runs the validator so the full result shows straight away
+		teamStatusClick: function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			var i = +$(e.currentTarget).closest('.team').data('value');
+			if (!teams[i]) return;
+			var team = teams[i];
+			var cached = team.statusKey === Storage.getPackedTeam(team) + '|' + this.getTeamValidationFormat(team) && team.statusIssues;
+			this.edit(i);
+			if (cached) {
+				// Reuse the result from the quick check instead of validating again
+				var name = team.statusFormatName || team.format;
+				app.addPopupMessage(team.statusIssues.length ? 'Your team was rejected for the following reasons:\n\n- ' + team.statusIssues.join('\n- ') : 'Your team is valid for ' + name + '.');
+			} else if (this.curTeam && this.curSetList && this.curSetList.length) { this.validate(); }
+		},
+		// Turns the card's name into a field and selects it, without opening the team
+		// Up/down arrows: hidden on the first/last shown team (they have nowhere to go), and everywhere while the list is sorted since the sort decides the order then
+		updateTeamMoveButtons: function ($pane) {
+			if (this.teamSort) {
+				$pane.find('button[name=moveTeamUp], button[name=moveTeamDown]').hide();
+				return;
+			}
+			$pane.find('button[name=moveTeamUp]').first().css('visibility', 'hidden');
+			$pane.find('button[name=moveTeamDown]').last().css('visibility', 'hidden');
+		},
+		moveTeamUp: function (i, button) { this.moveTeamBy(+i, -1, button); },
+		moveTeamDown: function (i, button) { this.moveTeamBy(+i, 1, button); },
+		// Swaps the team with the shown team above/below it, then keeps the moved card under the pointer so the arrow can be clicked again right away
+		moveTeamBy: function (i, direction, button) {
+			var team = teams[i];
+			var $li = $(button).closest('li');
+			var $neighbor = (direction < 0 ? $li.prevAll('li') : $li.nextAll('li')).has('.team[data-value]').first();
+			var newLoc = parseInt($neighbor.find('.team[data-value]').attr('data-value'), 10);
+			if (!team || isNaN(newLoc) || newLoc === i) return;
+			var pane = this.$('.teampane')[0];
+			var cardTop = $li.find('.team')[0].getBoundingClientRect().top;
+			var scrollTop = pane.scrollTop;
+			teams.splice(i, 1);
+			teams.splice(newLoc, 0, team);
+			// Keep every room's selected team pointing at the same team
+			this.forEachTeamSelection(function (obj, prop) {
+				var cur = obj[prop];
+				if (cur === i) { obj[prop] = newLoc; }
+				else if (i > cur && newLoc <= cur) { obj[prop]++; }
+				else if (i < cur && newLoc >= cur) { obj[prop]--; }
+			});
+			Storage.saveTeam(team);
+			app.user.trigger('saveteams');
+			this.exported = false;
+			this.updateTeamList();
+			var $newCard = this.$('.team[data-value=' + newLoc + ']');
+			if ($newCard.length) {
+				pane.scrollTop = scrollTop;
+				pane.scrollTop += $newCard[0].getBoundingClientRect().top - cardTop;
+			}
+		},
+		teamFolder: function (i, button) { app.addPopup(TeamFolderPopup, { room: this, index: +i, sourceEl: button }); },
+		setTeamFolder: function (i, folder) {
+			var team = teams[i];
+			if (!team) return;
+			team.folder = folder;
+			Storage.saveTeam(team);
+			app.user.trigger('saveteams');
+			this.updateFolderList();
+			this.updateTeamList();
+		},
+		renameTeam: function (i, target) {
+			var $card = $(target).closest('.team');
+			var $input = $('<input type="text" class="textbox team-card-nameedit" maxlength="50" />').val(teams[+i].name).data('index', +i);
+			$card.find('.team-card-name').replaceWith($input);
+			$card.attr('draggable', 'false');
+			$input.focus().select();
+		},
+		renameTeamKey: function (e) {
+			if (e.which === 13) { e.currentTarget.blur(); } 
+			else if (e.which === 27) { $(e.currentTarget).data('cancel', true).blur(); }
+		},
+		renameTeamCommit: function (e) {
+			var $input = $(e.currentTarget);
+			var team = teams[$input.data('index')];
+			var name = $.trim($input.val());
+			if (team && name && !$input.data('cancel')) {
+				if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) { app.addPopupMessage("Names can't contain slashes, since they're used as a folder separator."); }
+				if (name.indexOf('|') >= 0) { app.addPopupMessage("Names can't contain the character |, since they're used for storing teams."); }
+				if (name.indexOf('[') >= 0 || name.indexOf(']') >= 0) { app.addPopupMessage("Names can't contain the characters [ or ], since they're used for storing team IDs."); }
+				name = name.replace(/[\\/|\[\]]/g, '');
+				if (name) {
+					team.name = name;
+					Storage.saveTeams();
+					app.user.trigger('saveteams');
+				}
+			}
+			this.updateTeamList();
+		},
+		openTeamViewOptions: function (value, target) { app.addPopup(TeamViewOptionsPopup, { room: this, sourceEl: target }); },
+		teamSortReverseChange: function (e) {
+			this.teamSortReverse = $(e.currentTarget).is(':checked');
+			this.updateTeamList();
+		},
+		teamSortChange: function (e) {
+			this.teamSort = $(e.currentTarget).val();
+			this.updateTeamList();
 		},
 		updatePersistence: function (state) { if (state) { this.$('.storage-warning').html(''); } },
 		background: function () { app.addPopup(CustomBackgroundPopup); },
@@ -746,19 +1112,21 @@
 		},
 		show: function () {
 			Room.prototype.show.apply(this, arguments);
+			this.updateScale();
+		},
+		// The team editor is a fixed 870px layout, so shrink it to fit a narrower panel.
+		updateScale: function () {
 			var $teamwrapper = this.$('.teamwrapper');
-			var width = $(window).width();
 			if (!$teamwrapper.length) return;
-			if (width < 640) {
-				var scale = (width / 640);
-				$teamwrapper.css('transform', 'scale(' + scale + ')');
-				$teamwrapper.addClass('scaled');
+			var width = this.$el.width();
+			if (width && width < this.maxWidth) {
+				var scale = width / this.maxWidth;
+				$teamwrapper.css({ transform: 'scale(' + scale + ')', width: this.maxWidth + 'px', height: (100 / scale) + '%' });
 			} else {
-				$teamwrapper.css('transform', 'none');
-				$teamwrapper.removeClass('scaled');
+				$teamwrapper.css({ transform: 'none', width: '', height: '' });
 			}
 		},
-		//region button actions
+		//region Button Actions
 		// Calls fn(obj, prop) once per room+side with a real team selected, so team-index shifts stay in sync everywhere (mainmenu/tournament's single curTeamIndex, and test battle's separate p1/p2TeamIndex).
 		forEachTeamSelection: function (fn) {
 			for (var room in app.rooms) {
@@ -784,6 +1152,8 @@
 			i = +i;
 			this.curTeam = teams[i];
 			this.curTeam.iconCache = '!';
+			// Each time one opens: boxes start in grid view, teams in list view
+			this.teamViewMode = isBoxCapacity(this.curTeam.capacity) ? 'grid' : 'list';
 			this.curTeam.gen = this.getGen(this.curTeam.format);
 			this.curTeam.dex = Dex.forGen(this.curTeam.gen);
 			if (this.curTeam.format.includes('indigostarstorm') || this.curTeam.format.toLowerCase().includes('isl')) { this.curTeam.dex = Dex.mod('gen9indigostarstorm'); }
@@ -885,6 +1255,7 @@
 					team: orig.team,
 					capacity: orig.capacity,
 					folder: orig.folder,
+						trainer: orig.trainer || '',
 					iconCache: ''
 				};
 			} else {
@@ -956,33 +1327,109 @@
 		// we can't use CSS :hover
 		mouseOverTeam: function (e) { if (!e.currentTarget.className.endsWith('team-hover')) e.currentTarget.className += ' team-hover'; },
 		mouseOutTeam: function (e) { if (e.currentTarget.className.endsWith('team-hover')) e.currentTarget.className = e.currentTarget.className.slice(0, -11); },
-		dragStartTeam: function (e) {
-			var dataTransfer = e.originalEvent.dataTransfer;
-			dataTransfer.effectAllowed = 'copyMove';
-			dataTransfer.setData("text/plain", "Team " + e.currentTarget.dataset.value);
-			var team = Storage.teams[e.currentTarget.dataset.value];
-			var filename = team.name;
-			if (team.format) filename = '[' + team.format + '] ' + filename;
-			filename = $.trim(filename).replace(/[\\\/]+/g, '') + '.txt';
-			var urlprefix = "data:text/plain;base64,";
-			// fixed in modern Chrome versions, and this route is no longer maintained
-			// if (document.location.protocol === 'https:') {
-			// 	// Chrome is dumb and doesn't support data URLs in HTTPS
-			// 	urlprefix = "https://" + Config.routes.client + "/action.php?act=dlteam&team="; }
-			var contents = Storage.exportTeam(team.team, team.gen).replace(/\n/g, '\r\n');
-			var downloadurl = "text/plain:" + filename + ":" + urlprefix + encodeURIComponent(window.btoa(unescape(encodeURIComponent(contents))));
-			console.log(downloadurl);
-			dataTransfer.setData("DownloadURL", downloadurl);
-			app.dragging = e.currentTarget;
-			app.draggingRoom = this.id;
-			app.draggingLoc = parseInt(e.currentTarget.dataset.value, 10);
-			var elOffset = $(e.currentTarget).offset();
-			app.draggingOffsetX = e.originalEvent.pageX - elOffset.left;
-			app.draggingOffsetY = e.originalEvent.pageY - elOffset.top;
-			this.finalOffset = null;
-			setTimeout(function () { $(e.currentTarget).parent().addClass('dragging'); }, 0);
+		// Team reordering is driven by mouse events instead of native HTML5 drag-and-drop: browsers don't send scroll-wheel events during a native drag, so the list couldn't be wheel-scrolled mid-drag.
+		teamMouseDown: function (e) {
+			if (e.which !== 1 || app.dragging) return;
+			if ($(e.target).closest('button, input, a, select, textarea, label, .team-card-status').length) return;
+			var teamEl = e.currentTarget;
+			if (isNaN(parseInt(teamEl.dataset.value, 10))) return;
+			e.preventDefault(); // no text selection while dragging
+			var self = this;
+			var rect = teamEl.getBoundingClientRect();
+			this.teamDrag = { el: teamEl, started: false, startX: e.clientX, startY: e.clientY, startPageX: e.pageX, startPageY: e.pageY, offX: e.clientX - rect.left, offY: e.clientY - rect.top, x: e.clientX, y: e.clientY, hoverEl: null, originalLoc: parseInt(teamEl.dataset.value, 10) };
+			$(document).on('mousemove.teamdrag', function (ev) { self.teamDragMove(ev); })
+				.on('mouseup.teamdrag', function (ev) { self.teamDragEnd(ev, false); })
+				.on('keydown.teamdrag', function (ev) { if (ev.which === 27) self.teamDragEnd(ev, true); });
 		},
-		dragEndTeam: function (e) { this.finishDrop(); },
+		teamDragMove: function (ev) {
+			var drag = this.teamDrag;
+			if (!drag) return;
+			drag.x = ev.clientX;
+			drag.y = ev.clientY;
+			if (!drag.started) {
+				if (Math.abs(drag.x - drag.startX) + Math.abs(drag.y - drag.startY) < 6) return;
+				this.teamDragStart();
+			}
+			this.teamDragUpdate();
+		},
+		teamDragStart: function () {
+			var self = this;
+			var drag = this.teamDrag;
+			var el = drag.el;
+			drag.started = true;
+			app.dragging = el;
+			app.draggingLoc = drag.originalLoc;
+			var offset = $(el).offset();
+			app.draggingOffsetX = drag.startPageX - offset.left;
+			app.draggingOffsetY = drag.startPageY - offset.top;
+			this.finalOffset = null;
+			// A floating copy of the card follows the pointer; the real one is dimmed in place
+			drag.$ghost = $('<li class="team-drag-ghost"></li>').append($(el).clone().removeAttr('data-value').css({ width: $(el).outerWidth() + 'px', margin: 0 }));
+			this.$('.teamlist').append(drag.$ghost);
+			$(el).parent().addClass('dragging');
+			this.$('.teampane').addClass('team-dragging').on('scroll.teamdrag', function () { self.teamDragUpdate(); });
+			drag.timer = setInterval(function () { self.teamDragTick(); }, 16);
+		},
+		teamDragUpdate: function () {
+			var drag = this.teamDrag;
+			if (!drag || !drag.started) return;
+			drag.$ghost.css({ left: (drag.x - drag.offX) + 'px', top: (drag.y - drag.offY) + 'px' });
+			var $under = $(document.elementFromPoint(drag.x, drag.y));
+			var teamEl = $under.closest('.team')[0];
+			var folderEl = teamEl ? null : $under.closest('.folder .selectFolder')[0];
+			var target = teamEl || folderEl || null;
+			if (target === drag.hoverEl) return;
+			drag.hoverEl = target;
+			if (teamEl) { this.dragEnterTeam({ currentTarget: teamEl, preventDefault: function () {} }); } 
+			else if (folderEl) { this.dragEnterFolder({ currentTarget: folderEl }); } 
+			else { this.dragLeaveFolder(); }
+		},
+		// Auto-scroll while the pointer is near the top or bottom edge of the list (the mouse wheel works too, since this isn't a native drag)
+		teamDragTick: function () {
+			var drag = this.teamDrag;
+			var pane = this.$('.teampane')[0];
+			if (!drag || !pane) return;
+			var delta = this.teamPaneScrollDelta(pane, drag.x, drag.y);
+			if (!delta) return;
+			var before = pane.scrollTop;
+			pane.scrollTop += delta;
+			if (pane.scrollTop !== before) this.teamDragUpdate();
+		},
+		teamPaneScrollDelta: function (pane, clientX, clientY) {
+			var rect = pane.getBoundingClientRect();
+			if (clientX < rect.left || clientX > rect.right) return 0;
+			var header = pane.querySelector('.teampane-header');
+			var top = rect.top + (header ? header.offsetHeight : 0); // the pinned header covers the top of the list
+			var zone = 60;
+			if (clientY < top + zone) return -Math.ceil(Math.min(1, (top + zone - clientY) / zone) * 24);
+			if (clientY > rect.bottom - zone) return Math.ceil(Math.min(1, (clientY - (rect.bottom - zone)) / zone) * 24);
+			return 0;
+		},
+		teamDragEnd: function (ev, cancel) {
+			var drag = this.teamDrag;
+			this.teamDrag = null;
+			$(document).off('.teamdrag');
+			if (!drag || !drag.started) return;
+			clearInterval(drag.timer);
+			this.$('.teampane').off('scroll.teamdrag').removeClass('team-dragging');
+			drag.$ghost.remove();
+			// The mouseup would otherwise also count as a click on a card and open it
+			var swallowClick = function (clickEvent) { clickEvent.stopPropagation(); clickEvent.preventDefault(); };
+			document.addEventListener('click', swallowClick, true);
+			setTimeout(function () { document.removeEventListener('click', swallowClick, true); }, 30);
+			if (cancel) {
+				this.dragLeaveFolder();
+				app.draggingLoc = drag.originalLoc;
+			} else { this.finalOffset = [ev.pageX - app.draggingOffsetX, ev.pageY - app.draggingOffsetY]; }
+			this.finishDrop();
+		},
+		// Native drags (a .txt team file dragged in from outside) still need edge scrolling
+		dragScrollTeamPane: function (e) {
+			if (!app.dragging || typeof app.dragging === 'string') return; // only while reordering a team
+			var pane = this.$('.teampane')[0];
+			if (!pane) return;
+			pane.scrollTop += this.teamPaneScrollDelta(pane, e.originalEvent.clientX, e.originalEvent.clientY);
+		},
 		finishDrop: function () {
 			var teamEl = app.dragging;
 			app.dragging = null;
@@ -1125,8 +1572,8 @@
 				var reader = new FileReader();
 				var self = this;
 				reader.onload = function (e) {
-					var team;
-					try { team = Storage.packTeam(Storage.importTeam(e.target.result)); } 
+					var team, importedSets;
+					try { importedSets = Storage.importTeam(e.target.result); team = Storage.packTeam(importedSets); }
 					catch (err) {
 						app.addPopupMessage("Your file is not a valid team.");
 						self.updateTeamList();
@@ -1139,7 +1586,7 @@
 					var capacity = 6;
 					if (bracketIndex >= 0) {
 						format = name.substr(1, bracketIndex - 1);
-						if (format && format.slice(0, 3) !== 'gen') format = 'gen6' + format;
+						if (format && format.slice(0, 3) !== 'gen') format = 'gen9' + format;
 						if (format && format.endsWith('-box')) {
 							format = format.slice(0, -4);
 							capacity = 200;
@@ -1150,6 +1597,7 @@
 						name: name,
 						format: format,
 						team: team,
+						trainer: importedSets.trainer || '',
 						capacity: capacity,
 						folder: '',
 						iconCache: ''
@@ -1160,19 +1608,20 @@
 			}
 			this.finalOffset = [e.originalEvent.pageX - app.draggingOffsetX, e.originalEvent.pageY - app.draggingOffsetY];
 		},
-		// region Team view
+		//region Team View
 		updateTeamView: function () {
 			this.curChartName = '';
 			this.curChartType = '';
 			var buf = '';
 			if (this.exportMode) {
 				buf = '<div class="pad"><button name="back" class="button"><i class="fa fa-chevron-left"></i> List</button> <input class="textbox teamnameedit" type="text" class="teamnameedit" size="30" value="' + BattleLog.escapeHTML(this.curTeam.name) + '" /> <button name="saveImport" class="button"><i class="fa fa-upload"></i> Import/Export</button> <button name="saveImport" class="savebutton button"><i class="fa fa-floppy-o"></i> Save</button></div>';
-				buf += '<div class="teamedit"><textarea class="textbox" rows="17">' + BattleLog.escapeHTML(Storage.exportTeam(this.curSetList, this.curTeam.gen)) + '</textarea></div>';
+				buf += '<div class="teamedit"><textarea class="textbox" rows="17">' + BattleLog.escapeHTML(Storage.exportTrainerLine(this.curTeam) ? Storage.exportTrainerLine(this.curTeam) + '\n' + Storage.exportTeam(this.curSetList, this.curTeam.gen) : Storage.exportTeam(this.curSetList, this.curTeam.gen)) + '</textarea></div>';
 			} else {
 				buf = '<div class="pad"><button name="back" class="button"><i class="fa fa-chevron-left"></i> List</button> ';
 				buf += '<input class="textbox teamnameedit" type="text" class="teamnameedit" size="30" value="' + BattleLog.escapeHTML(this.curTeam.name) + '" /> ';
 				buf += '<button name="import" class="button"><i class="fa fa-upload"></i> Import/Export</button> ';
 				buf += '<div class="teamchartbox">';
+				if (!isBoxCapacity(this.curTeam.capacity)) buf += this.renderTrainerControl(); // absolutely placed, so nothing else moves
 				buf += '<ol class="teamchart">';
 				buf += '<li>' + this.clipboardHTML() + '</li>';
 				var i = 0;
@@ -1189,8 +1638,7 @@
 					buf += '<li class="format-select">';
 					buf += '<label class="label">Format:</label><button class="select formatselect teambuilderformatselect" name="format" value="' + this.curTeam.format + '">' + (isGenericFormat(this.curTeam.format) ? '<em>Select a format</em>' : BattleLog.escapeFormat(this.curTeam.format)) + '</button>';
 					var btnClass = 'button' + (!this.curSetList.length || app.isDisconnected ? ' disabled' : '');
-					buf += ' <button name="validate" class="' + btnClass + '"><i class="fa fa-check"></i> Validate</button>';
-					var viewMode = this.teamViewMode || 'list';
+					buf += ' <button name="validate" class="' + btnClass + '"><i class="fa fa-check"></i> Validate</button>';					var viewMode = this.teamViewMode || 'list';
 					buf += ' <span class="viewmodetoggle" style="float:right; display:inline-flex; align-items:center; border:1px solid #888; border-radius:4px; overflow:hidden; vertical-align:middle;">';
 					buf += '<button type="button" name="viewModeToggle" data-value="list" style="padding:3px 10px; font-size:11px; font-weight:bold; border:none; cursor:pointer; ' + (viewMode === 'list' ? 'background:rgba(0,150,255,0.4);' : 'background:rgba(128,128,128,0.15);') + '"><i class="fa fa-list"></i> List</button>';
 					buf += '<button type="button" name="viewModeToggle" data-value="grid" style="padding:3px 10px; font-size:11px; font-weight:bold; border:none; cursor:pointer; ' + (viewMode === 'grid' ? 'background:rgba(0,150,255,0.4);' : 'background:rgba(128,128,128,0.15);') + '"><i class="fa fa-th"></i> Grid</button>';
@@ -1201,7 +1649,7 @@
 					// Each card is a real <li value="i"> (nested ol inside one wrapper li) so all the
 					// existing closest('li').attr('value')-based handlers (guard action, chart inputs,
 					// ability set, etc.) work unmodified, same as List view.
-					buf += '<li class="teamgrid-wrapper"><ol class="teamgrid" style="display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; list-style:none; margin:0; padding:0;">';
+					buf += '<li class="teamgrid-wrapper"><ol class="teamgrid" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px; list-style:none; margin:0; padding:0;">';
 					for (i = 0; i < this.curSetList.length; i++) { buf += this.renderSetGrid(this.curSetList[i], i); }
 					buf += '</ol></li>';
 				} else {
@@ -1243,9 +1691,9 @@
 			}
 			this.$el.html('<div class="teamwrapper">' + buf + '</div>');
 			this.$(".teamedit textarea").focus().select();
-			if ($(window).width() < 640) this.show();
+			this.updateScale();
 		},
-		//region Teambuilder main panel
+		//region Teambuilder Main Panel
 		getAffinityAversionFlags: function (types) {
 			var flagCounts = {};
 			for (var i = 0; i < types.length; i++) {
@@ -1281,7 +1729,7 @@
 				return buf;
 			}
 			buf += '<div style="clear: both"></div>';
-			buf += '<div class="setchart-nickname" style="position: relative; padding-right: 320px;">';
+			buf += '<div class="setchart-nickname" style="position: relative; padding-right: 330px;">';
 			buf += '<label>Nickname</label><input type="text" name="nickname" class="textbox" value="' + BattleLog.escapeHTML(set.name || '') + '" placeholder="' + BattleLog.escapeHTML(species.baseSpecies) + '" />';
 			// Copy/Import/Move/Delete row
 			buf += '<div class="setmenu" style="position:absolute; left: 115px; top: -1px; white-space:nowrap; width:auto;">' +	
@@ -1323,15 +1771,16 @@
 				}
 			}
 			var hasAlt = eligibleAltCount > 0; // Only show the button if there is at least one eligible (non-mega) alt
-			// Level 
-			buf += '<div style="position:absolute; left:118px; top:16px; display:flex; align-items:flex-end; gap:4px;">';
-			buf += '<label style="font-size:10px; margin:0; position:relative; top:-4px;">Level</label>';
-			buf += '<input type="number" name="level" class="textbox" value="' + (set.level || 100) + '" min="1" max="100" ' + 'style="width:32px; height:15px; font-size:10px; padding:1px 4px;" />';
+			buf += '<div style="position:absolute; left:115px; top:18px; z-index:10; display:flex; align-items:flex-end;">';
+			buf += '<div style="display:flex; align-items:flex-end; gap:1px; transform:translateY(1px);">';
+			buf += '<label style="font-size:10px; margin:0; height:18px; line-height:18px;">Level</label>';
+			buf += '<input type="number" name="level" class="textbox" value="' + (set.level || 100) + '" min="1" max="100" ' + 'style="width:42px; height:18px; box-sizing:border-box; font-size:10px; padding:1px 4px;" />';
 			buf += '</div>';
-			// Shiny checkbox 
-			buf += '<div style="position:absolute; left: 209px; top: 22px; z-index:10; display:flex; align-items:center; gap:4px;">';
-			buf += '<label style="font-size:10px; margin:0; cursor:pointer; position:relative; top:-1px;">Shiny</label>';
-			buf += '<input type="checkbox" name="shiny" class="shiny-checkbox"' + (set.shiny ? ' checked' : '') + ' style="margin:0; cursor:pointer; width:12px; height:12px;" />';
+			var appearance = set.appearance || (set.shiny ? 'shiny' : 'regular');
+			buf += '<div style="display:flex; align-items:flex-end; gap:1px;">';
+			buf += '<label style="font-size:10px; margin:0; height:18px; line-height:18px;">Colors</label>';
+			buf += '<button type="button" name="appearance" class="textbox" style="height:18px; min-width:54px; font-size:10px; padding:1px 5px; cursor:pointer;">' +
+				(appearance === 'dull' ? 'Dull' : appearance === 'shiny' ? 'Shiny' : 'Regular') + '</button>';
 			buf += '</div>';
 			if (hasAlt) {
 				// Label: Forme (real formes exist) vs Form (cosmetic-only)
@@ -1339,9 +1788,9 @@
 				// Button text: everything after the first hyphen in set.species (e.g. "Poltchageist-Artisan" -> "Artisan")
 				var dash = set.species.indexOf('-');
 				var ffText = (dash >= 0 ? set.species.slice(dash + 1) : 'Base');
-				buf += '<div style="position: absolute; left: 270px; top: 14px; display: flex; align-items: flex-end;">';
-				buf += '<label style="font-size: 10px; margin: 0; position: relative; top: -3px;">' + ffLabel + '</label>';
-				buf += '<button type="button" class="textbox altform" name="altform" style="width: 80px; font-size: 10px; padding: 1px 4px; height: 18px; cursor: pointer; text-align: left;">' +
+				buf += '<div style="display:flex; align-items:flex-end; gap:1px;">';
+				buf += '<label style="font-size:10px; margin:0; height:18px; line-height:18px;">' + ffLabel + '</label>';
+				buf += '<button type="button" class="textbox altform" name="altform" style="width:80px; height:18px; box-sizing:border-box; font-size:10px; padding:1px 4px; cursor:pointer; text-align:left;">' +
 				BattleLog.escapeHTML(ffText) + '</button>';
 				buf += '</div>';
 			}
@@ -1364,15 +1813,15 @@
 			// Height/Weight
 			var baseWeight = species.weightkg || 0;
 			var baseHeight = species.heightm || 0;
-			var sizeWeightModifier = species.sizeWeightModifier !== undefined ? species.sizeWeightModifier : 0.1;
+			var scaleFactor = species.scaleFactor !== undefined ? species.scaleFactor : 0.1;
 			var sizeTiers = 0;
 			var size = set.size || 'M';
 			if (size === 'XS') sizeTiers = -2;
 			else if (size === 'S') sizeTiers = -1;
 			else if (size === 'L') sizeTiers = 1;
 			else if (size === 'XL') sizeTiers = 2;
-			var modifiedWeight = baseWeight * (1 + (sizeTiers * sizeWeightModifier));
-			var modifiedHeight = baseHeight * (1 + (sizeTiers * sizeWeightModifier));
+			var modifiedWeight = baseWeight * (1 + (sizeTiers * scaleFactor));
+			var modifiedHeight = baseHeight * (1 + (sizeTiers * scaleFactor));
 			//region Type, Item, Details
 			buf += '<div class="setcol setcol-details"><div class="setrow">';
 			buf += '<div class="setcell setcell-details"><label style="position: relative; top: 6px;">Type';
@@ -1631,6 +2080,7 @@
 			buf += '</div></li>';
 			return buf;
 		},
+		//region Import & Save
 		saveImport: function () {
 			var text = this.$('.teamedit textarea').val();
 			var url = this.importableUrl(text);
@@ -1655,8 +2105,8 @@
 								title = title.replace(/[\|\\\/]/g, '');
 								self.$('.teamnameedit').val(title).change();
 							}
-							Storage.activeSetList = self.curSetList = Storage.importTeam(data.paste);
-						} else { Storage.activeSetList = self.curSetList = Storage.importTeam(data); }
+							Storage.activeSetList = self.curSetList = self.importSets(data.paste);
+						} else { Storage.activeSetList = self.curSetList = self.importSets(data); }
 						self.$('.teamedit textarea, .teamedit .savebutton').attr('disabled', null);
 						self.back();
 					},
@@ -1666,9 +2116,40 @@
 					}
 				});
 			} else {
-				Storage.activeSetList = this.curSetList = Storage.importTeam(text);
+				Storage.activeSetList = this.curSetList = this.importSets(text);
 				this.back();
 			}
+		},
+		//region Trainer
+		// Card box beside the team body: sprite with its name underneath, same as the avatar picker
+		getTeamTrainerHTML: function (team) {
+			var name = BattleLog.escapeHTML(team.trainer);
+			return '<span class="team-card-trainer" title="Trainer: ' + name + '"><img class="pixelated" src="' + Dex.resolveAvatar(team.trainer) + '" alt="" /><span class="avatarname">' + name + '</span></span>';
+		},
+		renderTrainerControl: function () {
+			var trainer = this.curTeam.trainer || '';
+			var buf = '<span class="trainerpick"><button name="pickTrainer" class="button trainerpick-card" title="Avatar used when battling with this team">';
+			if (trainer) { buf += '<img class="trainerpick-sprite pixelated" src="' + Dex.resolveAvatar(trainer) + '" alt="" /><span class="trainerpick-name">' + BattleLog.escapeHTML(trainer) + '</span>'; }
+			else { buf += '<i class="fa fa-user"></i><span class="trainerpick-name">Trainer: none</span>'; }
+			buf += '</button>';
+			if (trainer) buf += '<button name="clearTrainer" class="button trainerpick-clear" title="Remove trainer" aria-label="Remove trainer"><i class="fa fa-times"></i></button>';
+			return buf + '</span>';
+		},
+		pickTrainer: function (value, button) {
+			var self = this;
+			app.addPopup(AvatarsPopup, { current: this.curTeam.trainer || '', sourceEl: button, onselect: function (avatar) { self.setTrainer(avatar); } });
+		},
+		clearTrainer: function () { this.setTrainer(''); },
+		setTrainer: function (avatar) {
+			this.curTeam.trainer = ('' + avatar).replace(/[\\|\/\s]/g, '');
+			this.save();
+			this.update();
+		},
+		// Imported text only overwrites the team's Trainer when it has a Trainer line
+		importSets: function (text) {
+			var sets = Storage.importTeam(text);
+			if (sets && sets.trainer) this.curTeam.trainer = sets.trainer;
+			return sets;
 		},
 		importableUrl: function (value) {
 			var match = value.match(/^https?:\/\/(pokepast\.es|gist\.github(?:usercontent)?\.com)\/(.*)\s*$/);
@@ -1711,6 +2192,7 @@
 			this.$('input[name=pokemon]').select();
 			var formatid = this.curTeam.format;
 		},
+		//region Box Fill & Team Details
 		// Adds one blank set per species matching the pokemon search's current filter(s), up to however many empty slots the box has left.
 		fillBoxWith: function (speciesNames) {
 			var dex = this.curTeam.dex;
@@ -1819,6 +2301,7 @@
 			e.currentTarget.value = set.name = name;
 			this.save();
 		},
+		//region Grid View
 		// Compact grid-view card for one set: same fields and editability as List view, packed tight, Dex2D sprite.
 		// This is a real <li value="i">, same as List view's own <li>, so all the existing
 		// closest('li').attr('value')-based handlers (level, gender, ability set, guard action,
@@ -1831,7 +2314,7 @@
 				return buf;
 			}
 			var species = dex.species.get(set.species);
-			var spriteName = species.id.replace(/mega/, '-mega');
+			var spriteName = species.spriteid;
 			// Special icons overlay the top of the sprite - exact same HTML as List view (Type row's Tera/Mega/Ultra Burst/Tera Forme/Infusion block), just relocated into the overlay instead of the Type row.
 			var specialIcons = '';
 			var teraType = this.getEffectiveTeraType(set, species);
@@ -1869,15 +2352,15 @@
 			}
 			var baseWeight = species.weightkg || 0;
 			var baseHeight = species.heightm || 0;
-			var sizeWeightModifier = species.sizeWeightModifier !== undefined ? species.sizeWeightModifier : 0.1;
+			var scaleFactor = species.scaleFactor !== undefined ? species.scaleFactor : 0.1;
 			var sizeTiers = 0;
 			var size = set.size || 'M';
 			if (size === 'XS') sizeTiers = -2;
 			else if (size === 'S') sizeTiers = -1;
 			else if (size === 'L') sizeTiers = 1;
 			else if (size === 'XL') sizeTiers = 2;
-			var modifiedWeight = baseWeight * (1 + (sizeTiers * sizeWeightModifier));
-			var modifiedHeight = baseHeight * (1 + (sizeTiers * sizeWeightModifier));
+			var modifiedWeight = baseWeight * (1 + (sizeTiers * scaleFactor));
+			var modifiedHeight = baseHeight * (1 + (sizeTiers * scaleFactor));
 			// Stat bars, underlaid behind the sprite (and extending down under the name) - same width scale
 			// as List view's statgraph bars but faint, labels running down the left edge starting 4px below
 			// the Tera icon (which is 20px tall). Contiguous rows, no gaps between them.
@@ -1907,7 +2390,8 @@
 			buf += '<div style="position:relative; width:100%; height:82px; margin-bottom:1px;">';
 			buf += '<div style="position:absolute; top:36px; left:0; width:100%; height:72px; z-index:0; display:flex; flex-direction:column;">' + statBarsHTML + '</div>';
 			buf += '<div style="position:absolute; top:0; left:0; right:0; z-index:2; display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap;">' + specialIcons + '</div>';
-			buf += '<div class="gridcard-editlink" style="position:relative; z-index:3; text-align:center; cursor:pointer;" title="Click to edit Pok&eacute;mon/Item/Shiny/Forme in List view"><img src="' + Dex.resourcePrefix + 'sprites/dex2d/' + spriteName + '.png" alt="' + BattleLog.escapeHTML(species.name) + '" style="position:relative; top:-14px; width:96px; height:96px; object-fit:contain;" /></div>';
+			var gridAppearance = set.appearance || (set.shiny ? 'shiny' : 'regular');
+			buf += '<div class="gridcard-editlink" style="position:relative; z-index:3; text-align:center; cursor:pointer;" title="Click to edit Pok&eacute;mon/Item/Colors/Forme in List view">' + Dex.getDex2dImg(species, { shiny: !!set.shiny, appearance: gridAppearance, alt: species.name, style: 'position:relative; top:-14px; width:96px; height:96px; object-fit:contain;' }) + '</div>';
 			// Size toggle (top-right), Height/Weight directly below it - same stacked-line style as List view
 			buf += '<div style="position:absolute; top:0; right:0; z-index:3; text-align:right;">';
 			buf += '<select name="size" class="textbox" style="width:30px; height:15px; padding-left:2px; font-size:9px; appearance:none; -webkit-appearance:none; -moz-appearance:none; padding-right:2px; text-align:center;">' +
@@ -2046,6 +2530,20 @@
 			'background-repeat:no-repeat; ' +
 			'overflow:hidden;';
 		},
+		appearanceSelect: function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			var set, i;
+			if (this.curSet) {
+				set = this.curSet;
+				i = this.curSetLoc;
+			} else {
+				i = +$(e.currentTarget).closest('li').attr('value');
+				set = this.curSetList[i];
+			}
+			if (!set) return;
+			app.addPopup(AppearancePopup, { curSet: set, index: i, room: this });
+		},
 		shinyChange: function (e) {
 			var $target = $(e.currentTarget);
 			var $li = $target.closest('li');
@@ -2059,7 +2557,9 @@
 				$scope = this.$el;
 			}
 			if (!set) return;
-			if ($target.is(':checked')) set.shiny = true;
+			var value = $target.val();
+			set.appearance = value === 'dull' || value === 'shiny' || value === 'regular' ? value : 'regular';
+			if (set.appearance === 'shiny') set.shiny = true;
 			else delete set.shiny;
 			this.save();
 			var $setchart = $scope.find('.setchart').first();
@@ -2087,10 +2587,10 @@
 			var species = this.curTeam.dex.species.get(set.species);
 			var baseWeight = species.weightkg || 0;
 			var baseHeight = species.heightm || 0;
-			var sizeWeightModifier = (species.sizeWeightModifier !== undefined ? species.sizeWeightModifier : 0.1);
+			var scaleFactor = (species.scaleFactor !== undefined ? species.scaleFactor : 0.1);
 			var sizeTiers = {XS: -2, S: -1, M: 0, L: 1, XL: 2}[size] || 0;
-			var modifiedWeight = baseWeight * (1 + (sizeTiers * sizeWeightModifier));
-			var modifiedHeight = baseHeight * (1 + (sizeTiers * sizeWeightModifier));
+			var modifiedWeight = baseWeight * (1 + (sizeTiers * scaleFactor));
+			var modifiedHeight = baseHeight * (1 + (sizeTiers * scaleFactor));
 			$scope.find('.height-display').first().text(modifiedHeight.toFixed(1) + ' m');
 			$scope.find('.weight-display').first().text(modifiedWeight.toFixed(1) + ' kg');
 			// Reapply sprite style (this is the scaling feature)
@@ -2099,6 +2599,7 @@
 		},
 		// clipboard
 		clipboard: [],
+		//region Clipboard
 		clipboardCount: function () { return this.clipboard.length; },
 		clipboardVisible: function () { return !!this.clipboardCount(); },
 		clipboardHTML: function () {
@@ -2179,6 +2680,7 @@
 			var $clipboard = $('.teambuilder-clipboard-container');
 			$clipboard.animate({ opacity: 0 }, 250, function () { $clipboard.slideUp(250, function () { self.clipboardUpdate(); }); });
 		},
+		//region Set Import & Sample Sets
 		// copy/import/export/move/delete
 		copySet: function (i, button) {
 			i = +($(button).closest('li').attr('value'));
@@ -2303,6 +2805,7 @@
 			}
 			this.closePokemonImport(true);
 		},
+		//region Set Move & Delete
 		moveSet: function (i, button) {
 			i = +($(button).closest('li').attr('value'));
 			app.addPopup(MoveSetPopup, { i: i, team: this.curSetList });
@@ -2331,7 +2834,7 @@
 				} else { this.update(); }
 			}
 		},
-		//region Set view
+		//region Set View
 		updateSetView: function () {
 			// pokemon
 			var buf = '<div class="pad">';
@@ -2356,7 +2859,7 @@
 			buf += '<div class="teambuilder-import-user-sets"></div>';
 			buf += '</div>';
 			this.$el.html('<div class="teamwrapper">' + buf + '</div>');
-			if ($(window).width() < 640) this.show();
+			this.updateScale();
 			this.$chart = this.$('.teambuilder-results');
 			this.search = new BattleSearch(this.$chart, this.$chart);
 			if (isBoxCapacity(this.curTeam.capacity)) {
@@ -2599,7 +3102,7 @@
 			this.curChartType = 'details';
 			this.updateChart();
 		},
-		//region Set stat form
+		//region Set Stat Form
 		plus: '',
 		minus: '',
 		smogdexLink: function (s) {
@@ -2630,6 +3133,7 @@
 			else if (format === 'anythinggoes') { smogdexid += '/ag'; } 
 			return 'http://smogon.com/dex/' + generation + '/pokemon/' + smogdexid + '/';
 		},
+		//region Tera Type
 		getEffectiveTeraType: function (set, species) {
 			if (set.teraType) return set.teraType;
 			if (species.requiredTeraType) return species.requiredTeraType;
@@ -2686,6 +3190,7 @@
 			}
 			return true;
 		},
+		//region Ability Sets
 		getFormeAbilityList: function (formeSpecies) {
 			// Always report both slots (not just the one(s) that change) so the section reads as a
 			// complete before/after picture, even when a slot is shared with the current ability set.
@@ -2963,6 +3468,7 @@
 			this.$chart.html(buf);
 			this.$('button[name=abilitySetToggle]').text('' + (set.abilitySet || 1));
 		},
+		//region Stats & Nature
 		updateStatForm: function (setGuessed) {
 			var buf = '';
 			var set = this.curSet;
@@ -3348,6 +3854,7 @@
 			this.curTeam.iconCache = '!';
 			this.save();
 		},
+		//region Guard Action
 		getGuardActionSource: function (set) {
 			// 3-tier priority mirroring the server (sim/pokemon.ts getGuardActionMove): Item -> Ability1 -> Ability2.
 			var dex = this.curTeam.dex;
@@ -3456,6 +3963,7 @@
 			this.$('.guardActionCell').replaceWith(this.getGuardActionButtonHTML(set, species));
 			if (this.curChartType === 'guardAction') this.updateGuardActionForm();
 		},
+		//region Type Chart
 		computeStepMultiplier: function (typeMod) {
 			typeMod = Math.max(-6, Math.min(typeMod, 6));
 			var multiplier = 1;
@@ -3676,6 +4184,7 @@
 			buf += '</div>';
 			return buf;
 		},
+		//region Mega, Ultra Burst & Tera Forme Icons
 		getMegaFormeGroups: function (species) {
 			var dex = this.curTeam.dex;
 			var baseSpecies = species.baseSpecies ? dex.species.get(species.baseSpecies) : species;
@@ -3830,7 +4339,7 @@
 			var $target = $scope ? $scope.find('.teraforme-icon') : this.$('.teraforme-icon');
 			$target.replaceWith(this.getTeraFormeIconHTML(set, species));
 		},
-		//#region Set Detail Form
+		//region Set Detail Form
 		updateDetailsForm: function () {
 			var buf = '';
 			var set = this.curSet;
@@ -3857,9 +4366,11 @@
 				buf += '</div></div>';
 				if (isLetsGo) { buf += '<div class="formrow"><label class="formlabel">Happiness:</label><div><input type="number" name="happiness" value="70" class="textbox inputform numform" /></div></div>'; } 
 				else { if (this.curTeam.gen < 8 || isNatDex) buf += '<div class="formrow"><label class="formlabel">Happiness:</label><div><input type="number" min="0" max="255" step="1" name="happiness" value="' + (typeof set.happiness === 'number' ? set.happiness : 255) + '" class="textbox inputform numform" /></div></div>'; }
-				buf += '<div class="formrow"><label class="formlabel">Shiny:</label><div>';
-				buf += '<label class="checkbox inline"><input type="radio" name="shiny" value="yes"' + (set.shiny ? ' checked' : '') + ' /> Yes</label> ';
-				buf += '<label class="checkbox inline"><input type="radio" name="shiny" value="no"' + (!set.shiny ? ' checked' : '') + ' /> No</label>';
+				buf += '<div class="formrow"><label class="formlabel">Colors:</label><div>';
+				var appearance = set.appearance || (set.shiny ? 'shiny' : 'regular');
+				buf += '<label class="checkbox inline"><input type="radio" name="shiny" value="dull"' + (appearance === 'dull' ? ' checked' : '') + ' /> Dull</label> ';
+				buf += '<label class="checkbox inline"><input type="radio" name="shiny" value="regular"' + (appearance === 'regular' ? ' checked' : '') + ' /> Regular</label> ';
+				buf += '<label class="checkbox inline"><input type="radio" name="shiny" value="shiny"' + (appearance === 'shiny' ? ' checked' : '') + ' /> Shiny</label>';
 				buf += '</div></div>';
 			}
 			if (this.curTeam.gen === 9) {
@@ -3908,10 +4419,11 @@
 			if (isNaN(happiness) || happiness > 255 || happiness < 0) happiness = 255;
 			set.happiness = happiness;
 			if (set.happiness === 255) delete set.happiness;
-			// shiny
-			var shiny = $container.find('input[name=shiny]').is(':checked') || ($container.find('input[name=shiny]:checked').val() === 'yes');
-			if (shiny) { set.shiny = true; } 
-			else { delete set.shiny; }
+			// appearance
+			var appearance = $container.find('input[name=shiny]:checked').val();
+			set.appearance = appearance === 'dull' || appearance === 'shiny' || appearance === 'regular' ? appearance : 'regular';
+			if (set.appearance === 'shiny') set.shiny = true;
+			else delete set.shiny;
 			// gender
 			var gender = $container.find('select[name=gender]').val() || $container.find('input[name=gender]:checked').val();
 			if (gender === 'M' || gender === 'F') { set.gender = gender; } 
@@ -3937,14 +4449,14 @@
 			// Update weight display when size changes
 			if (fieldName === 'size') {
 				var baseWeight = species.weightkg || 0;
-				var sizeWeightModifier = species.sizeWeightModifier !== undefined ? species.sizeWeightModifier : 0.1;
+				var scaleFactor = species.scaleFactor !== undefined ? species.scaleFactor : 0.1;
 				var sizeTiers = 0;
 				var selectedSize = size || 'M';
 				if (selectedSize === 'XS') sizeTiers = -2;
 				else if (selectedSize === 'S') sizeTiers = -1;
 				else if (selectedSize === 'L') sizeTiers = 1;
 				else if (selectedSize === 'XL') sizeTiers = 2;
-				var modifiedWeight = baseWeight * (1 + (sizeTiers * sizeWeightModifier));
+				var modifiedWeight = baseWeight * (1 + (sizeTiers * scaleFactor));
 				$container.find('.weight-display').text(modifiedWeight.toFixed(1) + ' kg');
 			}
 			// Only set curSet if we're already viewing a specific Pokemon. Don't set it when editing from team view to preserve focus behavior
@@ -3964,7 +4476,8 @@
 			if (this.curTeam.gen > 1) {
 				buf += '<span class="detailcell"><label>Gender</label>' + GenderChart[set.gender || 'N'] + '</span>';
 				if (isLetsGo) { buf += '<span class="detailcell"><label>Happiness</label>70</span>'; }
-				buf += '<span class="detailcell"><label>Shiny</label>' + (set.shiny ? 'Yes' : 'No') + '</span>';
+				var appearance = set.appearance || (set.shiny ? 'shiny' : 'regular');
+				buf += '<span class="detailcell"><label>Colors</label>' + (appearance === 'dull' ? 'Dull' : appearance === 'shiny' ? 'Shiny' : 'Regular') + '</span>';
 				if (this.curTeam.gen === 9) { buf += '<span class="detailcell"><label>Tera Type</label>' + this.getEffectiveTeraType(set, species) + '</span>'; }
 			}
 			this.$('button[name=details]').html(buf);
@@ -4192,7 +4705,7 @@
 				self.search.find('');
 			}, 50);
 		},
-		// region Set charts
+		//region Set Charts
 		chartTypes: {
 			pokemon: 'pokemon',
 			item: 'item',
@@ -4647,6 +5160,7 @@
 			if (species.gender && species.gender !== 'N') set.gender = species.gender;
 			if (set.happiness) delete set.happiness;
 			if (set.shiny) delete set.shiny;
+			if (set.appearance) delete set.appearance;
 			if (set.teraType) delete set.teraType;
 			if (!isHackmons && species.requiredItems.length === 1) { set.item = species.requiredItems[0]; }
 			else if (!isHackmons && megaRequiredItem) { set.item = megaRequiredItem; }
@@ -4677,7 +5191,7 @@
 			else { $abil1.add($abil2).prop('readonly', false); } // restore normal behavior outside ISL
 			if (selectNext) this.$(set.item || !this.$('input[name=item]').length ? (this.$('input[name=ability]').length ? 'input[name=ability]' : 'input[name=move' + (this.slot + 1) + ']') : 'input[name=item]').select();
 		},
-		//region Stat calculator
+		//region Stat Calculator
 		getStat: function (stat, set, jvOverride, natureOverride) { // JVs replace EV/IV system
 			if (!set) set = this.curSet;
 			if (!set) return 0;
@@ -4685,24 +5199,13 @@
 			var species = this.curTeam.dex.species.get(set.species);
 			if (!species.exists) return 0;
 			if (!set.level) set.level = 100;
-			var baseStat = species.baseStats[stat];
-			var iv = 31;
 			var jv = set.jvs[stat];
 			if (jvOverride !== undefined) jv = jvOverride;
 			if (jv === undefined) jv = 0;
 			jv = Math.max(0, Math.min(64, jv | 0));
-			if (stat === 'hp') {
-				if (baseStat === 1) return 1;
-				var hp = Math.floor(Math.floor(2 * baseStat + iv + 100) * set.level / 100 + 10);
-				return hp + jv;
-			}
-			// Other stats
-			var val = Math.floor(Math.floor(2 * baseStat + iv) * set.level / 100 + 5);
-			if (natureOverride) val *= natureOverride;
-			else if (BattleNatures[set.nature] && BattleNatures[set.nature].plus === stat) val *= 1.1;
-			else if (BattleNatures[set.nature] && BattleNatures[set.nature].minus === stat) val *= 0.9;
-			val = Math.floor(val);
-			return val + jv;
+			var nature = BattleNatures[set.nature] || {};
+			var natureMult = natureOverride || (nature.plus === stat ? 1.1 : nature.minus === stat ? 0.9 : 1);
+			return indigoStat(stat, species.baseStats[stat], set.level, jv, natureMult);
 		},
 		// initialization
 		getGen: function (format) {
@@ -4712,6 +5215,7 @@
 			return parseInt(format.substr(3, 1), 10) || 6;
 		}
 	});
+	//region Move Set, Delete Folder & Fill Box Popups
 	var MoveSetPopup = exports.MoveSetPopup = Popup.extend({
 		initialize: function (data) {
 			var buf = '<ul class="popupmenu">';
@@ -4740,6 +5244,57 @@
 			} else { app.rooms['teambuilder'].update(); }
 		}
 	});
+	// Pick the folder a team lives in; shows which one it's in now
+	var TeamFolderPopup = this.TeamFolderPopup = Popup.extend({
+		type: 'semimodal',
+		initialize: function (data) {
+			this.room = data.room;
+			this.index = data.index;
+			this.sourceEl = data.sourceEl;
+			var team = Storage.teams[this.index];
+			var cur = team.folder || '';
+			var folders = [];
+			for (var j = 0; j < Storage.teams.length; j++) {
+				var f = Storage.teams[j].folder;
+				if (f && folders.indexOf(f) < 0) folders.push(f);
+			}
+			folders.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0); });
+			var buf = '<p><strong>' + BattleLog.escapeHTML(team.name) + '</strong></p>';
+			if (cur) { buf += '<p>Currently in the folder <strong><i class="fa fa-folder-open"></i> ' + BattleLog.escapeHTML(cur) + '</strong></p>'; }
+			else { buf += '<p><em>Not in a folder.</em></p>'; }
+			buf += '<p>Move to:</p><ul class="popupmenu" style="list-style:none;padding:0;">';
+			for (var k = 0; k < folders.length; k++) {
+				var isCur = folders[k] === cur;
+				buf += '<li><button name="pickFolder" value="' + BattleLog.escapeHTML(folders[k]) + '" class="option' + (isCur ? ' cur' : '') + '"><i class="fa fa-folder' + (isCur ? '-open' : '') + '"></i> ' + BattleLog.escapeHTML(folders[k]) + (isCur ? ' <small>(current)</small>' : '') + '</button></li>';
+			}
+			if (cur) buf += '<li><button name="pickFolder" value="" class="option"><i class="fa fa-times"></i> Remove from folder</button></li>';
+			buf += '<li><button name="newFolder" class="option"><i class="fa fa-plus"></i> New folder...</button></li></ul>';
+			this.$el.html(buf).css('min-width', 200);
+		},
+		pickFolder: function (folder) {
+			this.room.setTeamFolder(this.index, folder);
+			this.close();
+		},
+		newFolder: function () {
+			var room = this.room;
+			var index = this.index;
+			var sourceEl = this.sourceEl;
+			this.close();
+			app.addPopup(PromptPopup, { message: "Folder name:", button: "Create folder", sourceEl: sourceEl, callback: function (name) {
+				name = $.trim(name);
+				if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
+					app.addPopupMessage("Names can't contain slashes, since they're used as a folder separator.");
+					name = name.replace(/[\\\/]/g, '');
+				}
+				if (name.indexOf('|') >= 0) {
+					app.addPopupMessage("Names can't contain the character |, since they're used for storing teams.");
+					name = name.replace(/\|/g, '');
+				}
+				if (!name) return;
+				room.setTeamFolder(index, name);
+			} });
+		}
+	});
 	var DeleteFolderPopup = this.DeleteFolderPopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -4753,6 +5308,29 @@
 			this.room.deleteFolder(this.folder, !!this.$('input[name=addname]')[0].checked);
 			this.close();
 		}
+	});
+	var TeamViewOptionsPopup = this.TeamViewOptionsPopup = Popup.extend({
+		initialize: function (data) {
+			this.room = data.room;
+			var bg = Dex.prefs('teamcardbg') || 'bright';
+			var sprite = Dex.prefs('teamcardsprite') || 'large';
+			var opt = function (value, label, cur) { return '<option value="' + value + '"' + (cur === value ? ' selected' : '') + '>' + label + '</option>'; };
+			var buf = '<p><label class="optlabel">Type background:</label> <select name="teamcardbg">' + opt('none', 'None', bg) + opt('faint', 'Faint', bg) + opt('bright', 'Bright', bg) + '</select></p>';
+			buf += '<p><label class="optlabel">Sprites:</label> <select name="teamcardsprite">' + opt('small', 'Small', sprite) + opt('large', 'Large', sprite) + '</select></p>';
+			buf += '<p><label class="checkbox"><input type="checkbox" name="teamcardtypes"' + (Dex.prefs('teamcardtypes') === true ? ' checked' : '') + ' /> Type icons</label></p>';
+			buf += '<p><label class="checkbox"><input type="checkbox" name="teamautovalidate"' + (Dex.prefs('teamautovalidate') !== false ? ' checked' : '') + ' /> Auto Validator</label></p>';
+			this.$el.html(buf).css('min-width', 160);
+		},
+		events: {
+			'change select[name=teamcardbg]': 'setBg',
+			'change select[name=teamcardsprite]': 'setSprite',
+			'change input[name=teamcardtypes]': 'setTypeIcons',
+			'change input[name=teamautovalidate]': 'setAutoValidate'
+		},
+		setBg: function (e) { Storage.prefs('teamcardbg', e.currentTarget.value); this.room.updateTeamList(); },
+		setTypeIcons: function (e) { Storage.prefs('teamcardtypes', !!e.currentTarget.checked); this.room.updateTeamList(); },
+		setSprite: function (e) { Storage.prefs('teamcardsprite', e.currentTarget.value); this.room.updateTeamList(); },
+		setAutoValidate: function (e) { Storage.prefs('teamautovalidate', !!e.currentTarget.checked); this.room.updateTeamList(); }
 	});
 	var FillBoxConfirmPopup = this.FillBoxConfirmPopup = Popup.extend({
 		type: 'semimodal',
@@ -4769,7 +5347,102 @@
 			this.close();
 		}
 	});
-	// region forme popup
+	//region Appearance Popup
+	var AppearancePopup = this.AppearancePopup = Popup.extend({
+		type: 'semimodal',
+		initialize: function (data) {
+			this.room = data.room;
+			this.curSet = data.curSet;
+			this.chartIndex = data.index;
+			var current = this.curSet.appearance || (this.curSet.shiny ? 'shiny' : 'regular');
+			var dex = this.room.curTeam.dex;
+			var species = dex.species.get(this.curSet.species);
+			var baseId = toID(species.baseSpecies || species.name);
+			var formeId = species.forme ? toID(species.forme) : '';
+			var assetName = formeId ? baseId + '-' + formeId : baseId;
+			var dullUrl = Dex.resourcePrefix + 'sprites/indigostarstorm-anim/front/Battle Idle/' + assetName + '_1-dull.gif';
+			var regularUrl = Dex.resourcePrefix + 'sprites/indigostarstorm-anim/front/Battle Idle/' + assetName + '_0-regular.gif';
+			var shinyUrl = Dex.resourcePrefix + 'sprites/indigostarstorm-anim/front/Battle Idle/' + assetName + '_2-shiny.gif';
+			var options = [
+				{ value: 'dull', label: 'Dull', url: dullUrl },
+				{ value: 'regular', label: 'Regular', url: regularUrl },
+				{ value: 'shiny', label: 'Shiny', url: shinyUrl },
+			];
+			var cardWidth = 140;
+			var buf = '<p>Pick a color set or <button name="close" class="button">Cancel</button></p>';
+			buf += '<h2 style="margin:6px 0 8px;">Colors</h2>';
+			buf += '<div style="display:flex;gap:8px;justify-content:center;padding:4px;">';
+			for (var i = 0; i < options.length; i++) {
+				var option = options[i];
+				var isCur = current === option.value;
+				var border = isCur ? '#4CAF50' : '#888';
+				buf += '<button name="selectAppearance" value="' + option.value + '" style="width:' + cardWidth + 'px;background:none;border:3px solid ' + border + ';border-radius:10px;cursor:pointer;padding:6px;display:flex;flex-direction:column;align-items:center;overflow:hidden;">';
+				buf += '<img class="idle-color-frame" src="' + BattleLog.escapeHTML(option.url) + '" data-src="' + BattleLog.escapeHTML(option.url) + '" alt="' + option.label + ' ' + BattleLog.escapeHTML(species.name) + '" style="width:128px;height:128px;object-fit:contain;" />';
+				buf += '<span style="font-size:12px;font-weight:bold;margin-top:4px;">' + option.label + '</span>';
+				buf += '</button>';
+			}
+			buf += '</div>';
+			this.$el.html(buf).css({ width: ((cardWidth + 8) * 3 + 16) + 'px', maxWidth: '95vw', boxSizing: 'border-box' });
+			this.$el.find('img.idle-color-frame').each(function () {
+				var img = this;
+				var src = img.dataset.src;
+				var setFallback = function () { /* Leave the Battle Idle GIF as the only source; no Dex2D fallback. */ };
+				if (window.ImageDecoder) {
+					fetch(src).then(function (res) {
+						if (!res.ok) throw new Error('Battle Idle GIF unavailable');
+						return res.arrayBuffer();
+					}).then(function (buf) {
+						var decoder = new ImageDecoder({ data: buf, type: 'image/gif' });
+						return decoder.tracks.ready.then(function () {
+							return decoder.decode({ frameIndex: 0 });
+						});
+					}).then(function (res) {
+						var canvas = document.createElement('canvas');
+						canvas.width = res.image.displayWidth || 128;
+						canvas.height = res.image.displayHeight || 128;
+						canvas.getContext('2d').drawImage(res.image, 0, 0);
+						res.image.close();
+						canvas.toBlob(function (blob) {
+							if (!blob) { setFallback(); return; }
+							img.src = URL.createObjectURL(blob);
+						}, 'image/png');
+					}).catch(setFallback);
+				} else if (window.createImageBitmap) {
+					fetch(src).then(function (res) {
+						if (!res.ok) throw new Error('Battle Idle GIF unavailable');
+						return res.blob();
+					}).then(createImageBitmap).then(function (bitmap) {
+						var canvas = document.createElement('canvas');
+						canvas.width = bitmap.width || 128;
+						canvas.height = bitmap.height || 128;
+						canvas.getContext('2d').drawImage(bitmap, 0, 0);
+						bitmap.close();
+						canvas.toBlob(function (blob) {
+							if (!blob) { setFallback(); return; }
+							img.src = URL.createObjectURL(blob);
+						}, 'image/png');
+					}).catch(setFallback);
+				} else {
+					setFallback();
+				}
+			});
+		},
+		selectAppearance: function (value) {
+			this.curSet.appearance = value === 'dull' || value === 'shiny' || value === 'regular' ? value : 'regular';
+			if (this.curSet.appearance === 'shiny') this.curSet.shiny = true;
+			else delete this.curSet.shiny;
+			this.close();
+			var room = this.room;
+			var idx = room.curSet ? room.curSetLoc : this.chartIndex;
+			if (typeof idx !== 'number' || idx < 0 || idx >= room.curSetList.length) return;
+			room.curSetList[idx] = this.curSet;
+			room.update();
+			room.curTeam.team = Storage.packTeam(room.curSetList);
+			Storage.saveTeam(room.curTeam);
+			app.user.trigger('saveteams');
+		},
+	});
+	//region Forme Popup
 	var FormePopup = this.FormePopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -4923,6 +5596,7 @@
 			app.user.trigger('saveteams');
 		}
 	});
+	//region Alt Form Popup
 	var AltFormPopup = this.AltFormPopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -4969,7 +5643,7 @@
 			Storage.saveTeam(this.room.curTeam);
 		}
 	});
-	//region Infusion popup
+	//region Infusion Popup
 	var InfusionPopup = this.InfusionPopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -5032,20 +5706,19 @@
 			this.room.refreshInfusionIcons(this.chartIndex);
 		}
 	});
-	//region Mega explanation popup
+	//region Mega Explanation Popup
 	var MegaExplanationPopup = this.MegaExplanationPopup = Popup.extend({
 		type: 'normal',
 		initialize: function () {
 			var buf = '<div style="width:520px; max-width:90vw;">';
 			buf += '<p style="font-size:20px;">' + '<strong>Mega Evolution</strong> ' + '<button name="close" class="button">Cancel</button>' + '</p>';
-			buf += '<p style="width:unset;">This Pokémon is capable of Mega Evolution!</p>';
 			buf += '<p style="width:unset;">Mega Evolution is a powerful mid battle transformation that can alter type, abilities, and boosts stats, but requires a certain Mega Stone to be held, and 100 Mega Charge to activate. 20 charge is gained per turn. Drain rates depend on the letter associated with that Mega Evolution. While Terastallized, your Mega Charge does not drain. Mega stones cannot be destroyed or knocked off.</p>';
 			buf += '</div>';
 			this.$el.html(buf).appendTo('body');
 			this.$el.css({ width: '520px', maxWidth: '90vw', boxSizing: 'border-box' });
 		}
 	});
-	//region Mega popup
+	//region Mega Popup
 	var MegaPopup = this.MegaPopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -5078,7 +5751,7 @@
 				var baseForCompare = compareSpecies || dex.species.get(formeSpecies.baseSpecies || species.baseSpecies || species.name);
 				var formeStats = formeSpecies.baseStats || {};
 				var baseStatsForCompare = baseForCompare.baseStats || {};
-				var spriteName = formeSpecies.id.replace(/mega/, '-mega');
+				var spriteName = formeSpecies.spriteid;
 				var displayName = formatMegaDisplayName(formeSpecies.name);
 				var isIllegal = formeSpecies.tier === 'Illegal';
 				var borderColor = '#4CAF50';
@@ -5106,7 +5779,7 @@
 				var formeTypes = formeSpecies.types || [];
 				for (var ti = 0; ti < formeTypes.length; ti++) { cardBuf += Dex.getTypeIcon(formeTypes[ti]); }
 				cardBuf += '</div>';
-				cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/dex2d/' + spriteName + '.png" ' + 'alt="' + BattleLog.escapeHTML(formeSpecies.name) + '" ' + 'style="width:128px; height:128px; position: relative; top: 6px; object-fit:contain;' + (isIllegal ? ' filter:saturate(0.2);' : '') + '" />';
+				cardBuf += Dex.getDex2dImg(formeSpecies, { shiny: !!set.shiny, appearance: set.appearance || (set.shiny ? 'shiny' : 'regular'), alt: formeSpecies.name, style: 'width:128px; height:128px; position: relative; top: 6px; object-fit:contain;' + (isIllegal ? ' filter:saturate(0.2);' : '') });
 				cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/misc/MegaSymbol' + letter + '.png" ' + 'alt="" ' + 'style="position:absolute; top:-4px; right:-4px; width:40px; height:40px; object-fit:contain; z-index:2;" />';
 				if (isIllegal) { cardBuf += '<div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none;">' + '<span style="font-weight:900; font-size:16px; letter-spacing:1px; color:#fff; text-shadow:0 0 3px #000, 0 0 3px #000, 1px 1px 0 #000; text-transform:uppercase;">ILLEGAL</span>' + '</div>'; }
 				cardBuf += '</div>';
@@ -5278,7 +5951,7 @@
 			if (this.room.curSet === this.curSet && this.room.curChartType === 'ability') { this.room.updateAbilitySetsForm(); }
 		}
 	});
-	//region Ultra Burst popup
+	//region Ultra Burst Popup
 	var UltraBurstPopup = this.UltraBurstPopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -5296,7 +5969,7 @@
 			var baseForCompare = dex.species.get(species.baseSpecies || species.name);
 			var formeStats = ultraSpecies.baseStats || {};
 			var baseStatsForCompare = baseForCompare.baseStats || {};
-			var spriteName = ultraSpecies.id;
+			var spriteName = ultraSpecies.spriteid;
 			var cardBuf = '';
 			cardBuf += '<div style="display:flex; width:' + 'px; flex-shrink:0; gap:0;">';
 			cardBuf += '<div style="border:3px solid #7c3aed; border-radius:10px 0 0 10px; padding-bottom:6px; display:flex; flex-direction:column; height: 145px; width:140px; overflow:hidden;">';
@@ -5305,7 +5978,7 @@
 			var formeTypes = ultraSpecies.types || [];
 			for (var ti = 0; ti < formeTypes.length; ti++) { cardBuf += Dex.getTypeIcon(formeTypes[ti]); }
 			cardBuf += '</div>';
-			cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/dex2d/necrozma-ultra.png" ' + 'alt="' + BattleLog.escapeHTML(ultraSpecies.name) + '" ' + 'style="width:150px; height:150px; position: relative; top: 6px; object-fit:contain;" />';
+			cardBuf += Dex.getDex2dImg(ultraSpecies, { shiny: !!this.curSet.shiny, appearance: this.curSet.appearance || (this.curSet.shiny ? 'shiny' : 'regular'), alt: ultraSpecies.name, style: 'width:150px; height:150px; position: relative; top: 6px; object-fit:contain;' });
 			cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/misc/UltraBurstSymbol.png" ' + 'alt="" ' + 'style="position:absolute; top:0px; right:-12px; width:40px; height:40px; object-fit:contain; z-index:2;" />';
 			cardBuf += '</div>';
 			cardBuf += '<span style="font-size: 14px; font-weight: bold; text-align:center;">' + 'Ultra Necrozma' + '</span>';
@@ -5361,7 +6034,7 @@
 			this.$el.css({ width: cardWidth + 'px', maxWidth: '95vw', boxSizing: 'border-box' });
 		}
 	});
-	//region Tera Forme popup
+	//region Tera Forme Popup
 	var TeraFormePopup = this.TeraFormePopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -5381,7 +6054,7 @@
 			var baseForCompare = dex.species.get(species.baseSpecies || species.name);
 			var formeStats = teraFormeSpecies.baseStats || {};
 			var baseStatsForCompare = baseForCompare.baseStats || {};
-			var spriteName = teraFormeSpecies.id;
+			var spriteName = teraFormeSpecies.spriteid;
 			var borderColor = isActive ? '#4CAF50' : '#888';
 			var equipTooltip = 'Click to set Tera type to ' + requiredTeraType;
 			var cardBuf = '';
@@ -5393,7 +6066,7 @@
 			var formeTypes = teraFormeSpecies.types || [];
 			for (var ti = 0; ti < formeTypes.length; ti++) { cardBuf += Dex.getTypeIcon(formeTypes[ti]); }
 			cardBuf += '</div>';
-			cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/dex2d/' + spriteName + '.png" ' + 'alt="' + BattleLog.escapeHTML(teraFormeSpecies.name) + '" ' + 'style="width:128px; height:128px; position: relative; top: 6px; object-fit:contain;" />';
+			cardBuf += Dex.getDex2dImg(teraFormeSpecies, { shiny: !!this.curSet.shiny, appearance: this.curSet.appearance || (this.curSet.shiny ? 'shiny' : 'regular'), alt: teraFormeSpecies.name, style: 'width:128px; height:128px; position: relative; top: 6px; object-fit:contain;' });
 			cardBuf += '<img src="' + Dex.resourcePrefix + 'sprites/types/Tera' + requiredTeraType + '.png" ' + 'alt="" ' + 'style="position:absolute; top:-4px; right:-4px; width:36px; height:36px; object-fit:contain; z-index:2; filter:drop-shadow(2px 2px 2px rgba(0,0,0,0.5));" />';
 			cardBuf += '</div>';
 			cardBuf += '<span style="font-size: 12px; text-align:center; margin-top:6px; margin-bottom:2px;">' + BattleLog.escapeHTML(teraFormeSpecies.name) + '</span>';
@@ -5484,7 +6157,7 @@
 			if (this.room.curSet === this.curSet && this.room.curChartType === 'ability') { this.room.updateAbilitySetsForm(); }
 		}
 	});
-	//region Type popup
+	//region Type Popup
 	var TypePopup = this.TypePopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {
@@ -5525,7 +6198,7 @@
 			$button.html(isOpen ? 'Show details &#9662;' : 'Hide details &#9652;');
 		}
 	});
-	//region Tera Type popup
+	//region Tera Type Popup
 	var TeraTypePopup = this.TeraTypePopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {

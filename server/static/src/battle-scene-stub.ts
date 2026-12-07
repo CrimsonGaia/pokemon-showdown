@@ -37,9 +37,9 @@ export class BattleSceneStub {
 	resetBgm(): void { }
 	updateBgm(): void { }
 	resetBgmForNewGame(): void { }
+	clearFieldForNewGame(): void { }
 	setWaitingMusic(active: boolean): void { }
-	necrozmaUltraBurstCheck(pokemon: Pokemon): void { }
-	necrozmaUltraFaintCheck(pokemon: Pokemon): void { }
+	updateNecrozmaBgm(): void { }
 	resultAnim(pokemon: Pokemon, result: string, type: "bad" | "good" | "neutral" | "par" | "psn" | "frz" | "slp" | "brn" | "fear"): void { }
 	typeAnim(pokemon: Pokemon, types: string): void { }
 	resume(): void { }
@@ -71,6 +71,7 @@ export class BattleSceneStub {
 	updateStatbarIfExists(pokemon: Pokemon, updatePrevhp?: boolean, updateHp?: boolean) { }
 	updateHeightScale(pokemon: Pokemon) { }
 	animTransform(pokemon: Pokemon, useSpeciesAnim?: boolean, isPermanent?: boolean) { }
+	// // PLACEHOLDER (custom forme shift animation scrapped for now: the Ride formes use the standard forme change animation). animFormeShift(pokemon: Pokemon, fromName: string, toName: string) { }
 	clearEffects(pokemon: Pokemon) { }
 	removeTransform(pokemon: Pokemon) { }
 	animFaint(pokemon: Pokemon) { }

@@ -1743,7 +1743,7 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	silverpowder: {
 		name: "Silver Powder",
-		shortDesc: "1.2x power on holder's Bug type moves. Holder resists Light moves; increases power against Dark, Fairy, Ghost type targets 20%. Holder's Silver Dust lasts 6 turns instead of 3.",
+		shortDesc: "1.2x power on holder's Bug type moves. Holder resists Light moves; increases power against Dark, Fairy, Ghost type targets 20%. Holder's Silver Dust lasts 6 turns instead of 3. Used up when hit by a Water type or Wind move.",
 
 		end: "  [POKEMON]'s Silver Powder washed away!",
 	},
@@ -1786,8 +1786,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	softsand: {
 		name: "Soft Sand",
-		shortDesc: "Holder's Ground-type attacks have 1.2x power.",
-		
+		shortDesc: "1.2x power on holder's Ground type moves. Holder resists Water type moves. Used up when hit by a Water type or Wind move.",
+
 		end: "  [POKEMON]'s Soft Sand washed away!",
 	},
 	solganiumz: {
@@ -1827,8 +1827,8 @@ export const ItemsText: { [id: IDEntry]: ItemText } = {
 	},
 	stardust: {
 		name: "Stardust",
-		shortDesc: "1.2x power on holder's Fairy type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%. Holder's Magic Dust lasts 6 turns instead of 3.",
-	
+		shortDesc: "1.2x power on holder's Fairy type moves. Reduces incoming Light damage 20%, increases power against Dark, Fairy, Ghost type targets 20%. Holder's Magic Dust lasts 6 turns instead of 3. Used up when hit by a Water type or Wind move.",
+
 		end: "  [POKEMON]'s Stardust washed away!",
 	},
 	starfberry: {

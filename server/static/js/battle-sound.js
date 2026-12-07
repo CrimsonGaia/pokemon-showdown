@@ -17,11 +17,41 @@ BattleBGM=function(){
 
 
 
-function BattleBGM(url,loopstart,loopend){this.sound=void 0;this.url=void 0;this.timer=undefined;this.loopstart=void 0;this.loopend=void 0;this.isPlaying=false;this.isActuallyPlaying=false;this.willRewind=true;
+
+
+
+
+
+
+function BattleBGM(url,loopstart,loopend){this.sound=void 0;this.url=void 0;this.timer=undefined;this.loopstart=void 0;this.loopend=void 0;this.isPlaying=false;this.isActuallyPlaying=false;this.willRewind=true;this.startOffset=0;this.fadeInMs=0;this.fadeInDelayMs=0;this.fadeTimer=undefined;
 this.url=url;
 this.loopstart=loopstart;
 this.loopend=loopend;
 }var _proto=BattleBGM.prototype;_proto.
+
+seekTo=function seekTo(ms){var fadeInMs=arguments.length>1&&arguments[1]!==undefined?arguments[1]:0;var fadeInDelayMs=arguments.length>2&&arguments[2]!==undefined?arguments[2]:0;
+if(ms>this.loopend&&this.loopend>this.loopstart){
+ms=this.loopstart+(ms-this.loopstart)%(this.loopend-this.loopstart);
+}
+this.startOffset=Math.max(0,ms);
+this.fadeInMs=fadeInMs;
+this.fadeInDelayMs=fadeInDelayMs;
+this.willRewind=true;
+};_proto.
+
+fadeOut=function fadeOut(durationMs){
+var sound=this.isActuallyPlaying?this.sound:undefined;
+clearInterval(this.fadeTimer);
+this.fadeTimer=undefined;
+clearTimeout(this.timer);
+this.timer=undefined;
+this.isPlaying=false;
+this.isActuallyPlaying=false;
+this.sound=undefined;
+BattleSound.deleteBgm(this);
+if(sound)BattleSound.fadeOutSound(sound,durationMs);
+BattleBGM.update();
+};_proto.
 play=function play(){
 this.willRewind=true;
 this.resume();
@@ -38,6 +68,9 @@ BattleBGM.update();
 stop=function stop(){
 this.pause();
 this.willRewind=true;
+this.startOffset=0;
+this.fadeInMs=0;
+this.fadeInDelayMs=0;
 };_proto.
 destroy=function destroy(){
 BattleSound.deleteBgm(this);
@@ -48,28 +81,49 @@ if(this!==BattleSound.currentBgm())return;
 if(this.isActuallyPlaying)return;
 if(!this.sound)this.sound=BattleSound.getSound(this.url);
 if(!this.sound)return;
-if(this.willRewind)this.sound.currentTime=0;
+BattleSound.cancelFadeOut(this.sound);
+var fadeInMs=this.willRewind?this.fadeInMs:0;
+var fadeInDelayMs=this.willRewind?this.fadeInDelayMs:0;
+if(this.willRewind)this.sound.currentTime=this.startOffset/1000;
 this.willRewind=false;
+this.startOffset=0;
+this.fadeInMs=0;
+this.fadeInDelayMs=0;
 this.isActuallyPlaying=true;
-this.sound.volume=BattleSound.bgmVolume/100;
+this.sound.volume=fadeInMs?0:BattleSound.bgmVolume/100;
 this.sound.play();
+if(fadeInMs)this.fadeIn(fadeInMs,fadeInDelayMs);
 this.updateTime();
 };_proto.
+fadeIn=function fadeIn(durationMs){var _this=this;var delayMs=arguments.length>1&&arguments[1]!==undefined?arguments[1]:0;
+clearInterval(this.fadeTimer);
+var start=Date.now()+delayMs;
+this.fadeTimer=setInterval(function(){
+var progress=Math.max(0,Math.min(1,(Date.now()-start)/durationMs));
+if(_this.sound)_this.sound.volume=BattleSound.bgmVolume/100*progress;
+if(progress>=1){
+clearInterval(_this.fadeTimer);
+_this.fadeTimer=undefined;
+}
+},50);
+};_proto.
 actuallyPause=function actuallyPause(){
+clearInterval(this.fadeTimer);
+this.fadeTimer=undefined;
 if(!this.isActuallyPlaying)return;
 this.isActuallyPlaying=false;
 this.sound.pause();
 this.updateTime();
 };_proto.
 
-updateTime=function updateTime(){var _this=this;
+updateTime=function updateTime(){var _this2=this;
 clearTimeout(this.timer);
 this.timer=undefined;
 if(this!==BattleSound.currentBgm())return;
 if(!this.sound)return;
 var progress=this.sound.currentTime*1000;
 if(progress>this.loopend-1000){this.sound.currentTime-=(this.loopend-this.loopstart)/1000;}
-this.timer=setTimeout(function(){_this.updateTime();},Math.max(this.loopend-progress,1));
+this.timer=setTimeout(function(){_this2.updateTime();},Math.max(this.loopend-progress,1));
 };BattleBGM.
 update=function update(){
 var current=BattleSound.currentBgm();for(var _i2=0,_BattleSound$bgm2=
@@ -79,15 +133,33 @@ if(bgm===current){bgm.actuallyResume();}else
 {bgm.actuallyPause();}
 }
 }
+if(current&&current.sound&&current.fadeTimer===undefined)current.sound.volume=BattleSound.bgmVolume/100;
 };return BattleBGM;}();
 
 var BattleSound=new(function(){function _class(){this.
 soundCache={};this.
 bgm=[];this.
+fadeOutTimers=new Map();this.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 effectVolume=50;this.
 bgmVolume=50;this.
-muted=false;}var _proto2=_class.prototype;_proto2.
+muted=false;}var _proto2=_class.prototype;_proto2.fadeOutSound=function fadeOutSound(sound,durationMs){var _this3=this;this.cancelFadeOut(sound);var startVolume=sound.volume;var start=Date.now();this.fadeOutTimers.set(sound,setInterval(function(){var progress=Math.min(1,(Date.now()-start)/durationMs);sound.volume=startVolume*(1-progress);if(progress<1)return;_this3.cancelFadeOut(sound);sound.pause();},50));};_proto2.cancelFadeOut=function cancelFadeOut(sound){clearInterval(this.fadeOutTimers.get(sound));this.fadeOutTimers["delete"](sound);};_proto2.
 getSound=function getSound(url){
 if(!window.HTMLAudioElement)return;
 if(this.soundCache[url])return this.soundCache[url];
@@ -109,8 +181,10 @@ effect.play();
 }
 };_proto2.
 
-loadBgm=function loadBgm(url,loopstart,loopend,replaceBGM){
-if(replaceBGM){
+loadBgm=function loadBgm(url,loopstart,loopend,replaceBGM){var fadeOutMs=arguments.length>4&&arguments[4]!==undefined?arguments[4]:0;
+if(replaceBGM&&fadeOutMs){
+replaceBGM.fadeOut(fadeOutMs);
+}else if(replaceBGM){
 replaceBGM.stop();
 this.deleteBgm(replaceBGM);
 }

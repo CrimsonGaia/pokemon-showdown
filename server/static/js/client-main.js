@@ -365,7 +365,7 @@ var isBox=line.slice(0,bracketIndex).endsWith('-box');
 var slashIndex=line.lastIndexOf('/',pipeIndex);
 if(slashIndex<0)slashIndex=bracketIndex;
 var format=bracketIndex>0?line.slice(leftBracketIndex?leftBracketIndex+1:0,isBox?bracketIndex-4:bracketIndex):'gen9';
-if(!format.startsWith('gen'))format='gen6'+format;
+if(!format.startsWith('gen'))format='gen9'+format;
 var name=line.slice(slashIndex+1,pipeIndex);
 var teamid=leftBracketIndex>0?Number(line.slice(0,leftBracketIndex)):undefined;
 return{

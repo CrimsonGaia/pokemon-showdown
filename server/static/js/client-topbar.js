@@ -1,4 +1,5 @@
 (function ($) {
+	//region Tab Bar
 	this.Topbar = Backbone.View.extend({
 		events: {
 			'click a': 'click',
@@ -68,13 +69,13 @@
 			case 'mainmenu':
 				return buf + '><i class="fa fa-home"></i> <span>Home</span></a></li>';
 			case 'teambuilder':
-				return buf + '><i class="fa fa-pencil-square-o"></i> <span>Teambuilder</span></a><button class="closebutton" name="closeRoom" value="' + 'teambuilder" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
+				return buf + ' draggable="true"><i class="fa fa-pencil-square-o"></i> <span>Teambuilder</span></a><button class="closebutton" name="closeRoom" value="' + 'teambuilder" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
 			case 'ladder':
-				return buf + '><i class="fa fa-list-ol"></i> <span>Ladder</span></a><button class="closebutton" name="closeRoom" value="' + 'ladder" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
+				return buf + ' draggable="true"><i class="fa fa-list-ol"></i> <span>Ladder</span></a><button class="closebutton" name="closeRoom" value="' + 'ladder" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
 			case 'resources':
-				return buf + '><i class="fa fa-question-circle"></i> <span>Resources</span></a><button class="closebutton" name="closeRoom" value="' + 'resources" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
+				return buf + ' draggable="true"><i class="fa fa-question-circle"></i> <span>Resources</span></a><button class="closebutton" name="closeRoom" value="' + 'resources" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
 			case 'battles':
-				return buf + '><i class="fa fa-caret-square-o-right"></i> <span>Battles</span></a><button class="closebutton" name="closeRoom" value="' + 'battles" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
+				return buf + ' draggable="true"><i class="fa fa-caret-square-o-right"></i> <span>Battles</span></a><button class="closebutton" name="closeRoom" value="' + 'battles" aria-label="Close"><i class="fa fa-times-circle"></i></button></li>';
 			case 'rooms':
 				return buf + ' aria-label="Join chatroom"><i class="fa fa-plus" style="margin:7px auto -6px auto"></i> <span>&nbsp;</span></a></li>';
 			case 'battle':
@@ -107,23 +108,15 @@
 			if ($(window).width() < 420) return this.updateTabbarMini();
 			this.$('.logo').show();
 			this.$('.maintabbar').removeClass('minitabbar');
-			var buf = '<ul>' + (
-				this.renderRoomTab(app.rooms['']) +
-				this.renderRoomTab(app.rooms['teambuilder']) +
-				this.renderRoomTab(app.rooms['ladder']) +
-				this.renderRoomTab(app.rooms['resources'])
-			) + '</ul>';
+			var buf = '<ul>' + this.renderRoomTab(app.rooms['']);
 			var sideBuf = '';
 			var notificationCount = app.rooms[''].notifications ? 1 : 0;
-			if (app.roomList.length) {
-				buf += '<ul>';
-				for (var i = 0; i < app.roomList.length; i++) {
-					var room = app.roomList[i];
-					if (room.notifications) notificationCount++;
-					buf += this.renderRoomTab(room);
-				}
-				buf += '</ul>';
+			for (var i = 0; i < app.roomList.length; i++) {
+				var room = app.roomList[i];
+				if (room.notifications) notificationCount++;
+				buf += this.renderRoomTab(room);
 			}
+			buf += '</ul>';
 			for (var i = 0; i < app.sideRoomList.length; i++) {
 				var room = app.sideRoomList[i];
 				if (room.notifications) notificationCount++;
@@ -164,7 +157,6 @@
 				overflow = offset.left + width + 166 - $(window).width();
 			}
 			if (offset.top >= 37 || overflow > 0) { this.$tabbar.append('<div class="overflow" aria-hidden="true"><button name="tablist" class="button" aria-label="More"><i class="fa fa-caret-down"></i></button></div>'); }
-			if (app.rooms['']) app.rooms[''].updateRightMenu();
 		},
 		updateTabbarMini: function () {
 			this.$('.logo').hide();
@@ -174,7 +166,6 @@
 			var buf = '<ul><li><a class="button minilogo' + notificationClass + '" href="' + app.root + '"><img src="' + Dex.resourcePrefix + 'favicon-256.png" width="32" height="32" alt="Pok&eacute;mon Showdown! (beta)" /><i class="fa fa-caret-down" style="display:inline-block"></i></a></li></ul>';
 			buf += '<ul>' + this.renderRoomTab(app.curRoom) + '</ul>';
 			this.$tabbar.html(buf);
-			if (app.rooms['']) app.rooms[''].updateRightMenu();
 		},
 		dispatchClickButton: function (e) {
 			var target = e.currentTarget;
@@ -205,6 +196,7 @@
 		tablist: function () { app.addPopup(TabListPopup); },
 		// drag and drop
 		roomidOf: function (room) { return room.id; },
+		//region Tab Dragging
 		dragStartRoom: function (e) {
 			var target = e.currentTarget;
 			var dataTransfer = e.originalEvent.dataTransfer;
@@ -295,25 +287,47 @@
 			app.draggingRoomList = null;
 		}
 	});
+	//region Sounds Popup
 	var SoundsPopup = this.SoundsPopup = Popup.extend({
 		initialize: function (data) {
 			var buf = '';
 			var muted = !!Dex.prefs('mute');
-			buf += '<p class="effect-volume"><label class="optlabel">Effect volume:</label>' + (muted ? '<em>(muted)</em>' : '<input type="range" min="0" max="100" step="1" name="effectvolume" value="' + this.getEffectVolume() + '" />') + '</p>';
-			buf += '<p class="music-volume"><label class="optlabel">Music volume:</label>' + (muted ? '<em>(muted)</em>' : '<input type="range" min="0" max="100" step="1" name="musicvolume" value="' + this.getMusicVolume() + '" />') + '</p>';
-			buf += '<p class="notif-volume"><label class="optlabel">Notification volume:</label>' + (muted ? '<em>(muted)</em>' : '<input type="range" min="0" max="100" step="1" name="notifvolume" value="' + this.getNotifVolume() + '" />') + '</p>';
+			buf += this.volumeRow('effect-volume', 'Effect volume:', 'effectvolume', this.getEffectVolume(), muted);
+			buf += this.volumeRow('music-volume', 'Music volume:', 'musicvolume', this.getMusicVolume(), muted);
+			buf += this.volumeRow('notif-volume', 'Notification volume:', 'notifvolume', this.getNotifVolume(), muted);
 			buf += '<p><label class="checkbox"><input type="checkbox" name="muted"' + (muted ? ' checked' : '') + ' /> Mute sounds</label></p>';
-			this.$el.html(buf).css('min-width', 160);
+			this.$el.html(buf).css('min-width', 210);
+		},
+		// A volume slider paired with a number spinner (like the teambuilder's Level box) that stay in sync with each other.
+		volumeRow: function (rowClass, label, name, value, muted) {
+			var buf = '<p class="' + rowClass + '" style="display:flex;align-items:center;gap:6px;"><label class="optlabel" style="flex:1 1 auto;">' + label + '</label>';
+			if (muted) { buf += '<em>(muted)</em>'; }
+			else {
+				buf += '<input type="range" min="0" max="100" step="1" name="' + name + '" value="' + value + '" style="flex:1 1 auto;min-width:0;" />';
+				buf += '<input type="number" min="0" max="100" step="1" name="' + name + '-num" value="' + value + '" class="textbox" style="width:36px;height:16px;font-size:10px;padding:1px 4px;flex:none;" />';
+			}
+			return buf + '</p>';
 		},
 		events: {
 			'change input[name=muted]': 'setMute',
 			'change input[type=range]': 'updateVolume',
 			'keyup input[type=range]': 'updateVolume',
-			'input input[type=range]': 'updateVolume'
+			'input input[type=range]': 'updateVolume',
+			'change input[type=number]': 'updateVolume',
+			'input input[type=number]': 'updateVolume'
 		},
 		updateVolume: function (e) {
-			var val = Number(e.currentTarget.value);
-			switch (e.currentTarget.name) {
+			var target = e.currentTarget;
+			var isNumberBox = target.type === 'number';
+			// Mid-edit (the box was just cleared to retype a value) - don't zero the volume out yet.
+			if (isNumberBox && target.value === '' && e.type === 'input') return;
+			var val = Math.max(0, Math.min(100, Math.round(Number(target.value)) || 0));
+			var name = target.name.replace(/-num$/, '');
+			var $row = $(target).closest('p');
+			$row.find('input[type=range]').val(val);
+			// Don't fight the user's cursor while they're still typing in the number box itself.
+			if (!isNumberBox || e.type === 'change') $row.find('input[type=number]').val(val);
+			switch (name) {
 			case 'effectvolume':
 				this.setEffectVolume(val);
 				break;
@@ -329,15 +343,9 @@
 			var muted = !!e.currentTarget.checked;
 			Storage.prefs('mute', muted);
 			BattleSound.setMute(muted);
-			if (!muted) {
-				this.$('.effect-volume').html('<label class="optlabel">Effect volume:</label><input type="range" min="0" max="100" step="1" name="effectvolume" value="' + this.getEffectVolume() + '" />');
-				this.$('.music-volume').html('<label class="optlabel">Music volume:</label><input type="range" min="0" max="100" step="1" name="musicvolume" value="' + this.getMusicVolume() + '" />');
-				this.$('.notif-volume').html('<label class="optlabel">Notification volume:</label><input type="range" min="0" max="100" step="1" name="notifvolume" value="' + this.getNotifVolume() + '" />');
-			} else {
-				this.$('.effect-volume').html('<label class="optlabel">Effect volume:</label><em>(muted)</em>');
-				this.$('.music-volume').html('<label class="optlabel">Music volume:</label><em>(muted)</em>');
-				this.$('.notif-volume').html('<label class="optlabel">Notification volume:</label><em>(muted)</em>');
-			}
+			this.$('.effect-volume').replaceWith(this.volumeRow('effect-volume', 'Effect volume:', 'effectvolume', this.getEffectVolume(), muted));
+			this.$('.music-volume').replaceWith(this.volumeRow('music-volume', 'Music volume:', 'musicvolume', this.getMusicVolume(), muted));
+			this.$('.notif-volume').replaceWith(this.volumeRow('notif-volume', 'Notification volume:', 'notifvolume', this.getNotifVolume(), muted));
 			app.topbar.$('button[name=openSounds]').html('<i class="' + (muted ? 'fa fa-volume-off' : 'fa fa-volume-up') + '"></i>');
 		},
 		setEffectVolume: function (volume) {
@@ -364,6 +372,7 @@
 			return typeof volume === 'number' ? volume : 50;
 		}
 	});
+	//region Options Popup
 	var OptionsPopup = this.OptionsPopup = Popup.extend({
 		initialize: function (data) {
 			app.user.on('change', this.update, this);
@@ -580,6 +589,7 @@
 			this.close();
 		}
 	});
+	//region Formatting & Avatar Popups
 	var FormattingPopup = this.FormattingPopup = Popup.extend({
 		events: { 'change input': 'setOption' },
 		initialize: function () {
@@ -611,13 +621,16 @@
 		events: {
 			'input input[name=avatarsearch]': 'filterAvatars'
 		},
-		initialize: function () {
-			var rawCur = app.user.get('avatar');
+		initialize: function (data) {
+			data = data || {};
+			this.onselect = data.onselect; // when set, picking calls this (with '' for none) instead of changing the account avatar
+			var rawCur = data.onselect ? (data.current || '') : app.user.get('avatar');
 			var curName = (window.BattleAvatarNumbers && Object.prototype.hasOwnProperty.call(window.BattleAvatarNumbers, rawCur)) ?
 				window.BattleAvatarNumbers[rawCur] : rawCur;
 			var avatarList = window.BattleAvatarList || [];
 			var buf = '';
-			buf += '<p>Choose an avatar or <button name="close" class="button">Cancel</button></p>';
+			if (data.onselect) { buf += '<p>Choose a trainer, <button name="setAvatar" value="" class="button">use my account avatar</button> or <button name="close" class="button">Cancel</button></p>'; }
+			else { buf += '<p>Choose an avatar or <button name="close" class="button">Cancel</button></p>'; }
 			buf += '<p><input type="text" class="textbox autofocus" name="avatarsearch" placeholder="Search avatars…" autocomplete="off" /></p>';
 			buf += '<div class="avatarlist">';
 			for (var i = 0; i < avatarList.length; i++) {
@@ -638,6 +651,12 @@
 			});
 		},
 		setAvatar: function (avatar) {
+			if (this.onselect) {
+				var onselect = this.onselect;
+				this.close();
+				onselect(avatar);
+				return;
+			}
 			// Replace avatar number with name before sending it to the server, only the client knows what to do with the numbers
 			if (window.BattleAvatarNumbers && Object.prototype.hasOwnProperty.call(window.BattleAvatarNumbers, avatar)) {
 				avatar = window.BattleAvatarNumbers[avatar];
@@ -648,6 +667,7 @@
 			this.close();
 		}
 	});
+	//region Tab List Popup
 	var TabListPopup = this.TabListPopup = Popup.extend({
 		type: 'semimodal',
 		renderRooms: function (rooms) {
@@ -658,8 +678,7 @@
 		initialize: function () {
 			var curId = (app.curRoom ? app.curRoom.id : '');
 			var curSideId = (app.curSideRoom ? app.curSideRoom.id : '');
-			var buf = '<ul>' + this.renderRooms([app.rooms[''], app.rooms['teambuilder'], app.rooms['ladder']]) + '</ul>';
-			if (app.roomList.length) buf += this.renderRooms(app.roomList);
+			var buf = '<ul>' + this.renderRooms([app.rooms['']].concat(app.roomList)) + '</ul>';
 			var sideBuf = this.renderRooms(app.sideRoomList);
 			sideBuf += '<li><a class="button' + (curId === 'rooms' || curSideId === 'rooms' ? ' cur' : '') + '" href="' + app.root + 'rooms"><i class="fa fa-plus"></i> <span>&nbsp;</span></a></li>';
 			if (sideBuf) { buf += '<ul>' + sideBuf + '</ul>'; }
@@ -685,6 +704,7 @@
 			}
 		}
 	});
+	//region Background & Music Popups
 	var CustomBackgroundPopup = this.CustomBackgroundPopup = Popup.extend({
 		events: { 'change input[name=bgfile]': 'setBgFile' },
 		initialize: function () {
@@ -782,6 +802,7 @@
 			Storage.bg.set(bgUrl, 'custom');
 		}
 	});
+	//region Account Popups
 	var LoginPopup = this.LoginPopup = Popup.extend({
 		type: 'semimodal',
 		initialize: function (data) {

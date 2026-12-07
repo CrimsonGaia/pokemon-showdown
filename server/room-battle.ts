@@ -46,6 +46,8 @@ export class RoomBattlePlayer extends RoomGamePlayer<RoomBattle> {
 	readonly channelIndex: ChannelIndex;
 	request: BattleRequestTracker;
 	lastCharge: { tera: number, teraMax: number, mega: number, megaMax: number } | null = null;
+	/** A team's Trainer, used instead of the account avatar when set. */
+	trainer = '';
 	wantsTie: boolean;
 	wantsOpenTeamSheets: boolean | null;
 	eliminated: boolean;
@@ -382,6 +384,8 @@ export interface RoomBattlePlayerOptions {
 	rating?: number;
 	inviteOnly?: boolean;
 	hidden?: boolean;
+	/** A team's Trainer: the avatar this player uses instead of their account avatar. */
+	trainer?: string;
 	/** Starting Mega/Tera Charge override (Test Battle) - same shape as the best-of-set carryover. */
 	carryOverCharge?: { tera: number, teraMax: number, mega: number, megaMax: number };
 }
@@ -801,6 +805,7 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 			// The set is decided - the overall series result (not just this last game) is what counts.
 			winnerid = setWinnerSlot === 'p1' ? this.p1.id : setWinnerSlot === 'p2' ? this.p2.id : '' as ID;
 			p1score = setWinnerSlot === 'p1' ? 1 : setWinnerSlot === 'p2' ? 0 : 0.5;
+			this.room.add(`|bestofset|${setWinnerSlot}`);
 			this.room.add(
 				`|html|<div class="infobox">Game ${this.gameNumber} result: ${this.wins.p1}-${this.wins.p2} - set won!` +
 				`${this.gameRated ? ` Use /runback to keep playing (won't affect rank).` : ``}</div>`
@@ -946,7 +951,7 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		}
 		const options = {
 			name: user.name,
-			avatar: user.avatar,
+			avatar: player.trainer || user.avatar,
 		};
 		void this.stream.write(`>player ${player.slot} ` + JSON.stringify(options));
 	}
@@ -955,7 +960,7 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		if (player && !player.active) {
 			player.active = true;
 			this.timer.checkActivity();
-			this.room.add(`|player|${player.slot}|${user.name}|${user.avatar}|`);
+			this.room.add(`|player|${player.slot}|${user.name}|${player.trainer || user.avatar}|`);
 			Chat.runHandlers('onBattleJoin', player.slot, user, this);
 		}
 	}
@@ -1007,6 +1012,7 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 			this.wins[winnerSlot] = this.winThreshold;
 			this.room.add(`|-message|${player.name}${message || ' forfeited.'}`);
 			this.room.add(`|bestofscore|${this.wins.p1}|${this.wins.p2}|${winnerSlot}`);
+			this.room.add(`|bestofset|${winnerSlot}`);
 			this.room.add(`|win|${this[winnerSlot].name}`).update();
 			this.setEnded();
 			return true;
@@ -1036,9 +1042,10 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		this[slot] = player;
 
 		if (playerOpts) {
+			player.trainer = playerOpts.trainer || '';
 			const options: AnyObject = {
 				name: player.name,
-				avatar: user ? `${user.avatar}` : '',
+				avatar: player.trainer || (user ? `${user.avatar}` : ''),
 				team: playerOpts.team || undefined,
 				rating: Math.round(playerOpts.rating || 0),
 			};
@@ -1119,7 +1126,7 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		return new RoomBattlePlayer(user, this, num);
 	}
 
-	override setPlayerUser(player: RoomBattlePlayer, user: User | null, playerOpts?: { team?: string }) {
+	override setPlayerUser(player: RoomBattlePlayer, user: User | null, playerOpts?: { team?: string, trainer?: string }) {
 		if (user === null && this.room.auth.get(player.id) === Users.PLAYER_SYMBOL) {
 			this.room.auth.set(player.id, '+');
 		}
@@ -1130,15 +1137,16 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 		if (user) {
 			player.active = user.inRooms.has(this.roomid);
 			player.knownActive = true;
+			if (playerOpts?.trainer !== undefined) player.trainer = playerOpts.trainer;
 			const options = {
 				name: player.name,
-				avatar: user.avatar,
+				avatar: player.trainer || user.avatar,
 				team: playerOpts?.team,
 			};
 			void this.stream.write(`>player ${slot} ` + JSON.stringify(options));
 			if (playerOpts) player.hasTeam = true;
 
-			this.room.add(`|player|${slot}|${player.name}|${user.avatar}|`);
+			this.room.add(`|player|${slot}|${player.name}|${player.trainer || user.avatar}|`);
 			Chat.runHandlers('onBattleJoin', slot as string, user, this);
 		} else {
 			player.active = false;
@@ -1255,7 +1263,7 @@ export class RoomBattle extends RoomGame<RoomBattlePlayer> {
 			const originalOptions = this.options.players[idx];
 			const playerOptions: AnyObject = {
 				name: player.name,
-				avatar: `${player.getUser()?.avatar || ''}`,
+				avatar: player.trainer || `${player.getUser()?.avatar || ''}`,
 				team: originalOptions?.team,
 			};
 			if (player.lastCharge) playerOptions.carryOverCharge = player.lastCharge;

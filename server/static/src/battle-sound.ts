@@ -17,10 +17,40 @@ export class BattleBGM {
 	isActuallyPlaying = false;
 	// The sound should be rewound when it next plays.
 	willRewind = true;
+	/** Where the next rewind starts playback from, in ms. */
+	startOffset = 0;
+	/** The next rewind fades in over this many ms, after staying silent for fadeInDelayMs. */
+	fadeInMs = 0;
+	fadeInDelayMs = 0;
+	fadeTimer: number | undefined = undefined;
 	constructor(url: string, loopstart: number, loopend: number) {
 		this.url = url;
 		this.loopstart = loopstart;
 		this.loopend = loopend;
+	}
+	/** Makes the next playback start at `ms` into the track (wrapped into its loop), optionally fading in. */
+	seekTo(ms: number, fadeInMs = 0, fadeInDelayMs = 0) {
+		if (ms > this.loopend && this.loopend > this.loopstart) {
+			ms = this.loopstart + (ms - this.loopstart) % (this.loopend - this.loopstart);
+		}
+		this.startOffset = Math.max(0, ms);
+		this.fadeInMs = fadeInMs;
+		this.fadeInDelayMs = fadeInDelayMs;
+		this.willRewind = true;
+	}
+	/** Stops tracking this BGM, letting whatever it was playing fade out on its own. */
+	fadeOut(durationMs: number) {
+		const sound = this.isActuallyPlaying ? this.sound : undefined;
+		clearInterval(this.fadeTimer);
+		this.fadeTimer = undefined;
+		clearTimeout(this.timer);
+		this.timer = undefined;
+		this.isPlaying = false;
+		this.isActuallyPlaying = false;
+		this.sound = undefined;
+		BattleSound.deleteBgm(this);
+		if (sound) BattleSound.fadeOutSound(sound, durationMs);
+		BattleBGM.update();
 	}
 	play() {
 		this.willRewind = true;
@@ -38,6 +68,9 @@ export class BattleBGM {
 	stop() {
 		this.pause();
 		this.willRewind = true;
+		this.startOffset = 0;
+		this.fadeInMs = 0;
+		this.fadeInDelayMs = 0;
 	}
 	destroy() {
 		BattleSound.deleteBgm(this);
@@ -48,14 +81,35 @@ export class BattleBGM {
 		if (this.isActuallyPlaying) return;
 		if (!this.sound) this.sound = BattleSound.getSound(this.url);
 		if (!this.sound) return;
-		if (this.willRewind) this.sound.currentTime = 0;
+		BattleSound.cancelFadeOut(this.sound);
+		const fadeInMs = this.willRewind ? this.fadeInMs : 0;
+		const fadeInDelayMs = this.willRewind ? this.fadeInDelayMs : 0;
+		if (this.willRewind) this.sound.currentTime = this.startOffset / 1000;
 		this.willRewind = false;
+		this.startOffset = 0;
+		this.fadeInMs = 0;
+		this.fadeInDelayMs = 0;
 		this.isActuallyPlaying = true;
-		this.sound.volume = BattleSound.bgmVolume / 100;
+		this.sound.volume = fadeInMs ? 0 : BattleSound.bgmVolume / 100;
 		this.sound.play();
+		if (fadeInMs) this.fadeIn(fadeInMs, fadeInDelayMs);
 		this.updateTime();
 	}
+	fadeIn(durationMs: number, delayMs = 0) {
+		clearInterval(this.fadeTimer);
+		const start = Date.now() + delayMs;
+		this.fadeTimer = setInterval(() => {
+			const progress = Math.max(0, Math.min(1, (Date.now() - start) / durationMs));
+			if (this.sound) this.sound.volume = BattleSound.bgmVolume / 100 * progress;
+			if (progress >= 1) {
+				clearInterval(this.fadeTimer);
+				this.fadeTimer = undefined;
+			}
+		}, 50);
+	}
 	actuallyPause() {
+		clearInterval(this.fadeTimer);
+		this.fadeTimer = undefined;
 		if (!this.isActuallyPlaying) return;
 		this.isActuallyPlaying = false;
 		this.sound!.pause();
@@ -75,15 +129,33 @@ export class BattleBGM {
 		const current = BattleSound.currentBgm();
 		for (const bgm of BattleSound.bgm) {
 			if (bgm.isPlaying) {
-				if (bgm === current) { bgm.actuallyResume(); } 
+				if (bgm === current) { bgm.actuallyResume(); }
 				else { bgm.actuallyPause(); }
 			}
 		}
+		if (current && current.sound && current.fadeTimer === undefined) current.sound.volume = BattleSound.bgmVolume / 100;
 	}
 }
 export const BattleSound = new class {
 	soundCache: { [url: string]: HTMLAudioElement | undefined } = {};
 	bgm: BattleBGM[] = [];
+	fadeOutTimers = new Map<HTMLAudioElement, number>();
+	fadeOutSound(sound: HTMLAudioElement, durationMs: number) {
+		this.cancelFadeOut(sound);
+		const startVolume = sound.volume;
+		const start = Date.now();
+		this.fadeOutTimers.set(sound, setInterval(() => {
+			const progress = Math.min(1, (Date.now() - start) / durationMs);
+			sound.volume = startVolume * (1 - progress);
+			if (progress < 1) return;
+			this.cancelFadeOut(sound);
+			sound.pause();
+		}, 50));
+	}
+	cancelFadeOut(sound: HTMLAudioElement) {
+		clearInterval(this.fadeOutTimers.get(sound));
+		this.fadeOutTimers.delete(sound);
+	}
 	// options
 	effectVolume = 50;
 	bgmVolume = 50;
@@ -109,8 +181,10 @@ export const BattleSound = new class {
 		}
 	}
 	/** loopstart and loopend are in milliseconds */
-	loadBgm(url: string, loopstart: number, loopend: number, replaceBGM?: BattleBGM | null) {
-		if (replaceBGM) {
+	loadBgm(url: string, loopstart: number, loopend: number, replaceBGM?: BattleBGM | null, fadeOutMs = 0) {
+		if (replaceBGM && fadeOutMs) {
+			replaceBGM.fadeOut(fadeOutMs);
+		} else if (replaceBGM) {
 			replaceBGM.stop();
 			this.deleteBgm(replaceBGM);
 		}

@@ -143,11 +143,13 @@ export interface SpriteData {
 	y?: number;
 	gen?: number;
 	url?: string;
+	fallbackUrls?: string[];
 	rawHTML?: string;
 	pixelated?: boolean;
 	isFrontSprite?: boolean;
 	cryurl?: string;
 	shiny?: boolean;
+	appearance?: 'regular' | 'dull' | 'shiny';
 }
 export interface TeambuilderSpriteData {
 	x: number;
@@ -156,6 +158,7 @@ export interface TeambuilderSpriteData {
 	spriteDir: string;
 	spriteid: string;
 	shiny?: boolean;
+	directUrl?: string;
 }
 export const Dex = new class implements ModdedDex {
 	readonly Ability = Ability;
@@ -174,6 +177,29 @@ export const Dex = new class implements ModdedDex {
 	readonly statNames: readonly Dex.StatName[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 	readonly statNamesExceptHP: readonly Dex.StatNameExceptHP[] = ['atk', 'def', 'spa', 'spd', 'spe'];
 	pokeballs: string[] | null = null;
+	/** [bright, dark] per type: bright for fills, dark for text and tints on light backgrounds. */
+	readonly typeColors: { [type: string]: [string, string] } = {
+		Normal: ['#A8A878', '#6D6D4E'], Fire: ['#F08030', '#B4581A'], Water: ['#6890F0', '#3A5FB8'], Electric: ['#F8D030', '#8C7600'],
+		Grass: ['#78C850', '#3E7A2A'], Ice: ['#98D8D8', '#2F7F7F'], Fighting: ['#C03028', '#9A2019'], Poison: ['#A040A0', '#7A2E7A'],
+		Ground: ['#E0C068', '#8A6A12'], Flying: ['#A890F0', '#5E4DB0'], Psychic: ['#F85888', '#C0305C'], Bug: ['#A8B820', '#6A7612'],
+		Rock: ['#B8A038', '#7A6620'], Ghost: ['#705898', '#554076'], Dragon: ['#7038F8', '#4C1FC0'], Dark: ['#705848', '#4E3D32'],
+		Steel: ['#B8B8D0', '#5E5E78'], Fairy: ['#EE99AC', '#B04A6E'], Stellar: ['#6CC6C6', '#2E7474'], Banal: ['#A0A0A0', '#5A5A5A'],
+	};
+	/** Indigo Starstorm regulation sets in order; `allows` lists every tier a set accepts. */
+	readonly islRegulations = (() => {
+		const sets: [string, string, string, string][] = [
+			['alpha', 'α', 'Alpha', '#f7cb4d'], ['delta', 'Δ', 'Delta', '#63d297'], ['iota', 'ι', 'Iota', '#26a69a'],
+			['beta', 'β', 'Beta', '#4dd0e1'], ['zeta', 'ζ', 'Zeta', '#5b95f9'], ['gamma', 'γ', 'Gamma', '#8989eb'],
+			['theta', 'Θ', 'Theta', '#b189eb'], ['epsilon', 'ε', 'Epsilon', '#eb89cf'], ['lambda', 'λ', 'Lambda', '#f4246a'],
+			['psi', 'ψ', 'Psi', '#f42424'], ['nu', 'ν', 'Nu', '#f46524'], ['phi', 'φ', 'Phi', '#cca677'],
+		];
+		const tiers = sets.map(s => 'Reg ' + s[1]);
+		// α, Δ and ι stand alone; every set from β on includes all the sets before it.
+		const allows = (i: number) => (i === 0 ? [tiers[0]] : i === 1 ? tiers.slice(0, 2) : i === 2 ? [tiers[2]] : tiers.slice(0, i + 1));
+		return sets.map(([id, letter, name, color], i) => ({
+			id, letter, name, color, tier: tiers[i], formatid: 'gen9islregulationset' + id, allows: allows(i),
+		}));
+	})();
 	resourcePrefix = (() => {
 		let prefix = '';
 		if (window.document?.location?.protocol !== 'http:') prefix = 'https:';
@@ -498,20 +524,29 @@ export const Dex = new class implements ModdedDex {
 		el.src = path + 'data/pokedex-mini-bw.js' + qs;
 		document.getElementsByTagName('body')[0].appendChild(el);
 	}
-	getSpriteData(pokemon: Pokemon | Species | string, isFront: boolean, options: { gen?: number, shiny?: boolean, gender?: Dex.GenderName, afd?: boolean, noScale?: boolean, mod?: string, } = { gen: 6 }) {
+	getSpriteData(pokemon: Pokemon | Species | string, isFront: boolean, options: { gen?: number, shiny?: boolean, gender?: Dex.GenderName, afd?: boolean, noScale?: boolean, mod?: string, airborne?: boolean, appearance?: 'regular' | 'dull' | 'shiny', } = { gen: 6 }) {
 		const mechanicsGen = options.gen || 6;
+		const pokemonObject = pokemon instanceof Pokemon ? pokemon : null;
 		if (pokemon instanceof Pokemon) {
 			if (pokemon.volatiles.transform) {
 				options.shiny = pokemon.volatiles.transform[2];
 				options.gender = pokemon.volatiles.transform[3];
+				options.appearance = pokemon.volatiles.transform[5] || (options.shiny ? 'shiny' : 'regular');
 			} else {
 				options.shiny = pokemon.shiny;
 				options.gender = pokemon.gender;
+				options.appearance = pokemon.appearance || (pokemon.shiny ? 'shiny' : 'regular');
 			}
 			pokemon = pokemon.getSpeciesForme();
 		}
-		const species = Dex.species.get(pokemon);
-		let spriteData = { gen: mechanicsGen, w: 96, h: 96, y: 0, url: Dex.resourcePrefix + 'sprites/', pixelated: true, isFrontSprite: false, cryurl: '', shiny: options.shiny, };
+		if (options.appearance === 'dull') options.shiny = false;
+		let species = Dex.species.get(pokemon);
+		// Bellibolt-Charged / Tadbulb-Charged are cosmetic battle-only formes (the `charge` volatile): until their own sprites exist (pokedex-mini lists them as {num} with no front / back size), show the plain forme instead of a broken image. Once the sprites are rendered and the minidex is rebuilt they gain a size and this stops applying.
+		if (species.forme === 'Charged' && species.baseSpecies && !window.BattlePokemonSprites?.[species.id]?.front && !window.BattlePokemonSpritesBW?.[species.id]?.front) { species = Dex.species.get(species.baseSpecies); }
+		const hasIndigoOverdriveSprite = options.mod === 'gen9indigostarstorm' && /-Overdrive$/.test(species.name);
+		// Standard sprite metadata has no Overdrive entries; Indigo uses dedicated animation assets below.
+		if (/-Overdrive$/.test(species.name) && !hasIndigoOverdriveSprite && !window.BattlePokemonSprites?.[species.id]?.front && !window.BattlePokemonSpritesBW?.[species.id]?.front) { species = Dex.species.get(species.name.replace(/-Overdrive$/, '')); }
+		let spriteData: SpriteData = { gen: mechanicsGen, w: 96, h: 96, y: 0, url: Dex.resourcePrefix + 'sprites/', pixelated: true, isFrontSprite: false, cryurl: '', shiny: options.shiny, appearance: options.appearance };
 		let name = species.spriteid;
 		let dir;
 		let facing;
@@ -545,7 +580,8 @@ export const Dex = new class implements ModdedDex {
 			let baseSpeciesid = toID(species.baseSpecies);
 			spriteData.cryurl = 'audio/cries/' + baseSpeciesid;
 			let formeid = species.formeid;
-			if (species.isMega || formeid && (
+			// Cries keep the original Mega names until the other letters have cry files.
+			if (['-mega', '-megax', '-megay'].includes(formeid) || formeid && (
 				formeid === '-crowned' ||
 				formeid === '-eternal' ||
 				formeid === '-four' ||
@@ -619,18 +655,41 @@ export const Dex = new class implements ModdedDex {
 			if (spriteData.gen >= 4 && miscData['frontf'] && options.gender === 'F') { name += '-f'; }
 			spriteData.url += dir + '/' + name + '.png';
 		}
+		if (options.mod === 'gen9indigostarstorm' && pokemonObject) {
+			const existingUrl = spriteData.url!;
+			const fallbackUrl = hasIndigoOverdriveSprite
+				? Dex.getSpriteData(species.baseSpecies || species.name, isFront, {
+					gen: mechanicsGen, shiny: options.shiny, gender: options.gender, appearance: options.appearance,
+				}).url!
+				: existingUrl;
+			const baseSpeciesId = toID(species.baseSpecies || species.name);
+			const formeId = species.forme ? toID(species.forme) : '';
+			let assetName = formeId ? `${baseSpeciesId}-${formeId}` : baseSpeciesId;
+			if (options.gender === 'F' && (miscData.frontf || miscData.backf)) assetName += '-f';
+
+			const appearanceName = options.appearance || pokemonObject.appearance || (options.shiny ? 'shiny' : 'regular');
+			const appearance = appearanceName === 'shiny' ? '2-shiny' : appearanceName === 'dull' ? '1-dull' : '0-regular';
+			const isAirborne = options.airborne ?? !pokemonObject.isGrounded();
+			const facingDir = isFront ? 'front' : 'back';
+			const idleDir = isAirborne ? 'Battle Idle (Airborne)' : 'Battle Idle';
+			spriteData.url = `${Dex.resourcePrefix}sprites/indigostarstorm-anim/${facingDir}/${idleDir}/${assetName}_${appearance}.gif`;
+			spriteData.w = 96;
+			spriteData.h = 96;
+			spriteData.pixelated = false;
+			spriteData.fallbackUrls = [fallbackUrl];
+		}
 		if (!options.noScale) { if (graphicsGen > 4) {} // no scaling
 			else if (spriteData.isFrontSprite) {
 				spriteData.w *= 2;
 				spriteData.h *= 2;
-				spriteData.y += -16;
+				spriteData.y = (spriteData.y || 0) - 16;
 			} 
 			else { // old gen backsprites are multiplied by 1.5x by the 3D engine
 				spriteData.w *= 2 / 1.5;
 				spriteData.h *= 2 / 1.5;
-				spriteData.y += -11;
+				spriteData.y = (spriteData.y || 0) - 11;
 			}
-			if (spriteData.gen <= 2) spriteData.y += 2;
+			if (spriteData.gen <= 2) spriteData.y = (spriteData.y || 0) + 2;
 		}
 		return spriteData;
 	}
@@ -696,6 +755,13 @@ export const Dex = new class implements ModdedDex {
 			x: -2,
 			y: -3,
 		};
+		const appearance = pokemon.appearance || (pokemon.shiny ? 'shiny' : 'regular');
+		if (appearance === 'dull' && dex.modid === 'gen9indigostarstorm') {
+			const baseSpeciesId = toID(species.baseSpecies || species.name);
+			const formeId = species.forme ? toID(species.forme) : '';
+			const assetName = formeId ? `${baseSpeciesId}-${formeId}` : baseSpeciesId;
+			spriteData.directUrl = `${Dex.resourcePrefix}sprites/indigostarstorm-anim/front/Battle Idle/${assetName}_1-dull.gif`;
+		}
 		if (pokemon.shiny) spriteData.shiny = true;
 		if (dex.modid === 'gen7letsgo') gen = 8;
 		if (Dex.prefs('nopastgens')) gen = 9;
@@ -743,6 +809,13 @@ export const Dex = new class implements ModdedDex {
 	getTeambuilderSprite(pokemon: any, dex?: ModdedDex, xOffset = 0, yOffset = 0) {
 		if (!pokemon) return '';
 		const data = this.getTeambuilderSpriteData(pokemon, dex);
+		if (data.directUrl) {
+			const fallbackPokemon = typeof pokemon === 'string' ? pokemon : { ...pokemon, appearance: 'regular', shiny: false };
+			const fallbackData = this.getTeambuilderSpriteData(fallbackPokemon, dex);
+			const fallbackShiny = (fallbackData.shiny ? '-shiny' : '');
+			const fallbackUrl = `${Dex.resourcePrefix}${fallbackData.spriteDir}${fallbackShiny}/${fallbackData.spriteid}.png`;
+			return `background-image:url(${data.directUrl}),url(${fallbackUrl});background-position:center,${fallbackData.x + xOffset}px ${fallbackData.y + yOffset}px;background-repeat:no-repeat,no-repeat;background-size:contain,auto;`;
+		}
 		const shiny = (data.shiny ? '-shiny' : '');
 		const resize = (data.h ? `background-size:${data.h}px` : '');
 		return `background-image:url(${Dex.resourcePrefix}${data.spriteDir}${shiny}/${data.spriteid}.png);background-position:${data.x + xOffset}px ${data.y + yOffset}px;background-repeat:no-repeat;${resize}`;
@@ -909,6 +982,74 @@ export const Dex = new class implements ModdedDex {
 		}
 		return `<img src="${Dex.resourcePrefix}sprites/categories/${sanitizedCategory}.png" alt="${sanitizedCategory}" height="14" width="32" class="pixelated" onerror="this.style.display='none'; this.nextSibling.style.display='inline';" /><span style="display: none; font-size: 10px; font-weight: bold; text-align: center;">${sanitizedCategory}</span>`;
 	}
+	//region Move Range
+	/** Filter labels for each move target, in display order (the dex Range dropdown and the range filter rows). */
+	moveRangeLabels: [string, string][] = [
+		['normal', 'One Target'], ['adjacentFoe', 'One Foe'], ['adjacentAlly', 'One Ally'], ['adjacentAllyOrSelf', 'User or Ally'],
+		['allAdjacentFoes', 'All Foes'], ['allAdjacent', 'All Adjacent'], ['self', 'User'], ['allies', 'User & Ally'], ['allyTeam', 'Whole Team'],
+		['allySide', 'Own Side'], ['foeSide', "Foe's Side"], ['all', 'Whole Field'], ['randomNormal', 'Random Foe'], ['scripted', 'Last Attacker'],
+	];
+	/** Bulbapedia-style 2x2 range grid (foes on top, user and ally below), shared by the battle tooltip and the move lists. */
+	getMoveRangeHtml(move: { id?: string, category?: string, flags?: { [flag: string]: any }, healsAllyInstead?: boolean }, target: string, title?: string, showLabel = true) {
+		const u = 'unaffected';
+		const layouts: { [target: string]: string[] } = {
+			normal: ['choice', 'choice', u, 'choice'], adjacentFoe: ['choice', 'choice', u, u],
+			adjacentAlly: [u, u, u, 'choice'], adjacentAllyOrSelf: [u, u, 'choice', 'choice'], allAdjacentFoes: ['hit', 'hit', u, u],
+			allAdjacent: ['hit', 'hit', u, 'hit'], self: [u, u, 'hit', u], allies: [u, u, 'hit', 'hit'], allyTeam: [u, u, 'hit', 'hit'],
+			allySide: [u, u, 'hit', 'hit'], foeSide: ['hit', 'hit', u, u], all: ['hit', 'hit', 'hit', 'hit'],
+			randomNormal: ['random', 'random', u, u], scripted: ['random', 'random', u, u],
+		};
+		const cells = (layouts[target] || [u, u, u, u]).slice();
+		// Heals: a chosen target who is healed (Heal Pulse) is orange/green, a fixed healed slot is pure green.
+		const healsOnly = move.category === 'Status' && !!move.flags?.heal;
+		if ((move.healsAllyInstead || move.id === 'pollenpuff') && cells[3] === 'choice') cells[3] = 'choiceheal';
+		else if (move.id === 'synchronoise') cells[3] = 'heal';
+		else if (move.id === 'strengthsap') cells[2] = 'heal';
+		else if (healsOnly) {
+			for (let i = 0; i < 4; i++) { cells[i] = cells[i] === 'choice' ? 'choiceheal' : cells[i] === 'hit' ? 'heal' : cells[i]; }
+		}
+		const label = this.moveRangeLabels.find(([id]) => id === target)?.[1] || '';
+		let buf = `<span class="moverange-wrap" title="${(title || label).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"><span class="moverange">`;
+		for (const cell of cells) buf += `<span class="moverange-cell moverange-${cell}"></span>`;
+		return buf + `</span>${showLabel ? '<span class="moverange-label">Range</span>' : ''}</span>`;
+	}
+	//region Dex2d Sprites
+	/** dex2d (large) or dex2dsmall art for a species; shiny tries shiny forme, shiny base, then the regular ones. */
+	getDex2dUrls(species: { spriteid: string, baseSpecies?: string, name: string, forme?: string }, options: { shiny?: boolean, appearance?: 'regular' | 'dull' | 'shiny', small?: boolean } = {}) {
+		const base = toID(species.baseSpecies || species.name);
+		const ids = species.spriteid === base ? [species.spriteid] : [species.spriteid, base];
+		const dir = options.small ? 'dex2dsmall' : 'dex2d';
+		// Large dex art is lossless WebP; the small icons are still PNG
+		const ext = options.small ? 'png?v4' : 'webp?v5';
+		const urls: string[] = [];
+		if (options.appearance === 'dull') {
+			const baseSpeciesId = toID(species.baseSpecies || species.name);
+			const formeId = species.forme ? toID(species.forme) : '';
+			const assetName = formeId ? `${baseSpeciesId}-${formeId}` : baseSpeciesId;
+			urls.push(`${Dex.resourcePrefix}sprites/indigostarstorm-anim/front/Battle Idle/${assetName}_1-dull.gif`);
+		}
+		if (options.shiny) { for (const id of ids) urls.push(`${Dex.resourcePrefix}sprites/${dir}-shiny/${id}.${ext}`); }
+		for (const id of ids) urls.push(`${Dex.resourcePrefix}sprites/${dir}/${id}.${ext}`);
+		return urls;
+	}
+	getDex2dImg(species: { spriteid: string, baseSpecies?: string, name: string, forme?: string }, options: { shiny?: boolean, appearance?: 'regular' | 'dull' | 'shiny', small?: boolean, className?: string, style?: string, alt?: string } = {}) {
+		const [first, ...rest] = this.getDex2dUrls(species, options);
+		const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+		return `<img${options.className ? ` class="${options.className}"` : ''} src="${first}" alt="${escape(options.alt || '')}"${options.style ? ` style="${escape(options.style)}"` : ''} data-fallbacks="${rest.join('|')}" onerror="Dex.dex2dNext(this)" />`;
+	}
+	/** onerror handler: moves an img on to the next fallback url, if any. */
+	dex2dNext(img: HTMLImageElement) {
+		const next = (img.dataset.fallbacks || '').split('|').filter(Boolean);
+		if (!next.length) { img.onerror = null; return; }
+		img.dataset.fallbacks = next.slice(1).join('|');
+		img.src = next[0];
+	}
+	spriteNext(img: HTMLImageElement) {
+		const next = (img.dataset.fallbacks || '').split('|').filter(Boolean);
+		if (!next.length) { img.onerror = null; return; }
+		img.dataset.fallbacks = next.slice(1).join('|');
+		img.src = next[0];
+	}
 	getPokeballs() {
 		if (this.pokeballs) return this.pokeballs;
 		this.pokeballs = [];
@@ -1067,8 +1208,12 @@ export class ModdedDex {
 		get: (name: string): Species => {
 			let id = toID(name);
 			if (window.BattleAliases && id in BattleAliases) {
-				name = BattleAliases[id];
-				id = toID(name);
+				// keep cosmetic formes (Sawsbuck-Summer) distinct; their alias points at the base
+				const aliasedSpecies = Dex.species.get(BattleAliases[id]);
+				if (!aliasedSpecies.cosmeticFormes?.some(forme => toID(forme) === id)) {
+					name = BattleAliases[id];
+					id = toID(name);
+				}
 			}
 			if (this.cache.Species.hasOwnProperty(id)) return this.cache.Species[id];
 			const base: any = Dex.species.get(name);

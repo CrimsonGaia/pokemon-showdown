@@ -43,66 +43,7 @@ describe('Target Resolution', () => {
 			assert(battle.log.includes('|-fail|p1a: Wailord'));
 		});
 
-		it(`should support RedirectTarget event for a fainted foe and type 'any' `, () => {
-			battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-				{ species: 'Wailord', item: 'laggingtail', ability: 'pressure', moves: ['waterpulse'] }, // Water Pulse over Water Gun due to targeting in triples
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-			], [
-				{ species: 'Gastrodon', ability: 'stormdrain', moves: ['curse'] },
-				{ species: 'Latias', ability: 'levitate', moves: ['healingwish'] },
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-			]]);
-			let redirector = battle.p2.active[0];
-			battle.makeChoices('move waterpulse 2, auto', 'auto');
-			assert.statStage(redirector, 'spa', 1);
 
-			// Do it again with swapped positions
-			battle.destroy();
-			battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-				{ species: 'Wailord', item: 'laggingtail', ability: 'pressure', moves: ['watergun'] },
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-			], [
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-				{ species: 'Latias', ability: 'levitate', moves: ['healingwish'] },
-				{ species: 'Gastrodon', ability: 'stormdrain', moves: ['curse'] },
-				{ species: 'Magikarp', ability: 'rattled', moves: ['splash'] },
-			]]);
-			redirector = battle.p2.active[2];
-			battle.makeChoices('move watergun 2, auto', 'auto');
-			assert.statStage(redirector, 'spa', 1);
-
-			// Test Storm Drain on the user's side
-			battle.destroy();
-			battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-				{ species: 'Shuckle', moves: ['watergun'] },
-				{ species: 'Gastrodon', ability: 'stormdrain', moves: ['swordsdance'] },
-				{ species: 'Magikarp', moves: ['swordsdance'] },
-			], [
-				{ species: 'Beartic', moves: ['swordsdance'] },
-				{ species: 'Magikarp', moves: ['swordsdance'] },
-				{ species: 'Victini', moves: ['finalgambit'] },
-			]]);
-			redirector = battle.p1.active[1];
-			battle.makeChoices('move watergun 3, auto', 'move swordsdance, move swordsdance, move finalgambit -2');
-			assert.statStage(redirector, 'spa', 1);
-		});
-
-		it(`should not redirect non-pulse/flying moves in Triples if the Pokemon is out of range`, () => {
-			battle = common.gen(6).createBattle({ gameType: 'triples' }, [[
-				{ species: 'Shuckle', moves: ['watergun'] },
-				{ species: 'Magikarp', moves: ['swordsdance'] },
-				{ species: 'Magikarp', moves: ['swordsdance'] },
-			], [
-				{ species: 'Beartic', moves: ['swordsdance'] },
-				{ species: 'Magikarp', moves: ['swordsdance'] },
-				{ species: 'Victini', moves: ['finalgambit'] },
-			]]);
-			battle.makeChoices('move watergun 3, auto', 'move swordsdance, move swordsdance, move finalgambit -2');
-			assert.fullHP(battle.p2.active[0], `Beartic should not be damaged by a Water Gun because it is out of range`);
-		});
 
 		it(`should support RedirectTarget event for a fainted ally and type 'any'`, () => {
 			battle = common.createBattle({ gameType: 'doubles' }, [[

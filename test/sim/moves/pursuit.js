@@ -117,21 +117,6 @@ describe(`Pursuit`, () => {
 		battle.makeChoices('move Pursuit', 'move voltswitch');
 	});
 
-	it(`should only activate before switches on adjacent foes`, () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-			{ species: 'Beedrill', moves: ['pursuit'] },
-			{ species: 'Wynaut', moves: ['swordsdance'] },
-			{ species: 'Wynaut', moves: ['swordsdance'] },
-		], [
-			{ species: 'Alakazam', moves: ['swordsdance'] },
-			{ species: 'Solosis', moves: ['swordsdance'] },
-			{ species: 'Wynaut', moves: ['swordsdance'] },
-			{ species: 'Wynaut', moves: ['swordsdance'] },
-		]]);
-		battle.makeChoices('move pursuit 2, auto', 'switch 4, auto');
-		assert.false(battle.log.includes('|-activate|p2a: Alakazam|move: Pursuit'));
-		assert.false.fullHP(battle.p2.active[1]);
-	});
 
 	it(`should not be redirected if activated by a switch`, () => {
 		battle = common.createBattle({ gameType: 'doubles' }, [[

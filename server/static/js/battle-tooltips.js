@@ -469,6 +469,11 @@ innerHTML="<div class=\"tooltipinner\"><div class=\"tooltip tooltip-"+type+"\""+
 $wrapper.html(innerHTML).appendTo(document.body);
 BattleTooltips.elem=$wrapper.find('.tooltip')[0];
 BattleTooltips.isLocked=false;
+var moveHeader=BattleTooltips.elem.querySelector('.movetooltip-header');
+if(moveHeader&&moveHeader.scrollWidth>moveHeader.clientWidth){
+var currentWidth=parseFloat(getComputedStyle(BattleTooltips.elem).width);
+BattleTooltips.elem.style.width=Math.min(450,currentWidth+moveHeader.scrollWidth-moveHeader.clientWidth)+"px";
+}
 var height=$(BattleTooltips.elem).outerHeight();
 if(y-height<1){
 y=hoveredY2+height+5;
@@ -502,14 +507,9 @@ var ITEM_BORDER_COLOR='#e6c84f';
 var TERA_COLOR='#0d9488';
 var TERA_TEXT_COLOR='#0f766e';
 var styledCaption=function(effectLabel){return BattleLog.effectivenessCaption(effectLabel,targetName);};
-var TYPE_COLORS={
-Normal:'#A8A878',Fire:'#F08030',Water:'#6890F0',Electric:'#F8D030',Grass:'#78C850',Ice:'#98D8D8',
-Fighting:'#C03028',Poison:'#A040A0',Ground:'#E0C068',Flying:'#A890F0',Psychic:'#F85888',Bug:'#A8B820',
-Rock:'#B8A038',Ghost:'#705898',Dragon:'#7038F8',Dark:'#705848',Steel:'#B8B8D0',Fairy:'#EE99AC'
-};
-var cardBg=function(t1,t2){
-var c1=TYPE_COLORS[t1]||'#888';
-var c2=t2?TYPE_COLORS[t2]||'#888':c1;
+var cardBg=function(t1,t2){var _Dex$typeColors$t,_Dex$typeColors$t2;
+var c1=((_Dex$typeColors$t=Dex.typeColors[t1])==null?void 0:_Dex$typeColors$t[0])||'#888';
+var c2=t2?((_Dex$typeColors$t2=Dex.typeColors[t2])==null?void 0:_Dex$typeColors$t2[0])||'#888':c1;
 return"background:linear-gradient(135deg, "+c1+"55, "+c2+"55);";
 };
 var typeIcon=function(type){return _this3.renderSmallTypeIcon(type);};
@@ -1111,13 +1111,13 @@ if(_item)itemText='<small>Item:</small> '+_item+_itemEffect;
 text+=this.renderWeaponState(clientPokemon,restricted?null:serverPokemon);
 text+=this.renderStats(clientPokemon,restricted?null:serverPokemon,!isActive);
 if(abilityText){text+="<p>"+abilityText+"</p>";}
+text+=this.renderGuardActionSet(pokemon,clientPokemon,serverPokemon,restricted,resolvedItemId);
 if(itemText){
 var iconOf=function(item){return"<span style=\"display:inline-block;width:24px;height:24px;vertical-align:middle;"+Dex.getItemIcon(item,24/96)+"\"></span> ";};
 var itemIcon=resolvedItemId?iconOf(resolvedItemId):'';
 text+="<p>"+itemIcon+itemText+this.renderItemChargePip(resolvedItemId,clientPokemon)+"</p>";
 }
 if(!restricted){
-text+=this.renderGuardActionBadge(clientPokemon);
 
 
 text+=this.renderBelchBadge(clientPokemon,restricted?null:serverPokemon);
@@ -1128,6 +1128,7 @@ text+=this.renderSeedGiftBadge(clientPokemon,restricted?null:serverPokemon);
 text+=this.renderStarterDoughBadge(clientPokemon);
 text+=this.renderStockpileBadge(clientPokemon);
 text+=this.renderTeraShellBadge(clientPokemon);
+text+=this.renderToxicTerrainBuildupBadge(clientPokemon);
 text+=this.renderWebArmorBadge(clientPokemon);
 }
 if(serverPokemon&&!isActive&&!restricted){
@@ -1510,26 +1511,68 @@ if(modifiedStats[_statName2]<stats[_statName2]){buf+="<strong class=\"stat-lower
 buf+='</p>';
 return buf;
 };_proto2.
-renderWeaponState=function renderWeaponState(clientPokemon,serverPokemon){
-var pokemon=clientPokemon||serverPokemon;
-var current=(pokemon==null?void 0:pokemon.weaponDurability)||0;
-var max=(pokemon==null?void 0:pokemon.maxWeaponDurability)||0;
-var recoveryLeft=(pokemon==null?void 0:pokemon.weaponRecoveryLeft)||0;
-if(!pokemon||max<=0)return'';
+renderWeaponState=function renderWeaponState(clientPokemon,serverPokemon){var _ref15,_clientPokemon$weapon,_ref16,_clientPokemon$maxWea,_ref17,_clientPokemon$weapon2;
+var current=(_ref15=(_clientPokemon$weapon=clientPokemon==null?void 0:clientPokemon.weaponDurability)!=null?_clientPokemon$weapon:serverPokemon==null?void 0:serverPokemon.weaponDurability)!=null?_ref15:0;
+var max=(_ref16=(_clientPokemon$maxWea=clientPokemon==null?void 0:clientPokemon.maxWeaponDurability)!=null?_clientPokemon$maxWea:serverPokemon==null?void 0:serverPokemon.maxWeaponDurability)!=null?_ref16:0;
+var recoveryLeft=(_ref17=(_clientPokemon$weapon2=clientPokemon==null?void 0:clientPokemon.weaponRecoveryLeft)!=null?_clientPokemon$weapon2:serverPokemon==null?void 0:serverPokemon.weaponRecoveryLeft)!=null?_ref17:0;
+if(max<=0)return'';
 var text="<p><small>Weapon:</small> "+current+"/"+max;
 if(current<=0&&recoveryLeft>0){text+=" <small>(recovers in "+recoveryLeft+" turn"+(recoveryLeft===1?'':'s')+")</small>";}
 return text+'</p>';
 };_proto2.
-renderGuardActionBadge=function renderGuardActionBadge(clientPokemon){
-var cur=(clientPokemon==null?void 0:clientPokemon.guardActionCur)||0;
+
+renderGuardActionSet=function renderGuardActionSet(pokemon,clientPokemon,serverPokemon,restricted,knownItemId){var _this11=this;
+var dex=this.battle.dex;
+var esc=function(s){return BattleLog.escapeHTML(s);};
+var nameWithCooldown=function(id){var _dex$moves$get$guardA;var cooldown=arguments.length>1&&arguments[1]!==undefined?arguments[1]:(_dex$moves$get$guardA=dex.moves.get(id).guardActionCD)!=null?_dex$moves$get$guardA:2;
+var move=dex.moves.get(id);
+return esc(move.name)+" "+_this11.guardIconBadge(cooldown);
+};
+var knownLine=function(id){
 var max=(clientPokemon==null?void 0:clientPokemon.guardActionMax)||0;
-if(!max)return'';
-var remaining=Math.max(0,max-cur);
-return"<p style=\"display:flex; align-items:center; gap:4px;\">"+"<small style=\"white-space:nowrap;\">Guard Action cooldown</small>"+"<span style=\"position:relative; display:inline-block; width:20px; height:20px;\">"+("<img src=\""+
+var cur=(clientPokemon==null?void 0:clientPokemon.guardActionCur)||0;
+var remaining=max?Math.max(0,max-cur):0;
+return"<p style=\"display:flex; align-items:center; gap:4px;\"><small>Guard Action:</small> "+(id?nameWithCooldown(id,remaining):'None')+"</p>";
+};
+if(serverPokemon&&!restricted&&serverPokemon.guardAction!==undefined)return knownLine(serverPokemon.guardAction);
+var species=dex.species.get((clientPokemon==null?void 0:clientPokemon.getSpeciesForme())||(serverPokemon==null?void 0:serverPokemon.speciesForme)||pokemon.speciesForme);
+var speciesPool=(species.guardAction||[]).map(toID);
+var base=clientPokemon==null?void 0:clientPokemon.guardActionBaseId;
 
+var pool=speciesPool;
+if(base&&speciesPool.length)pool=[speciesPool.includes(base)?base:speciesPool[0]];
+var abilityData=this.getPokemonAbilityData(clientPokemon,serverPokemon,restricted);
 
+var sources=[];
+if(knownItemId)sources.push(dex.items.get(knownItemId));for(var _i88=0,_ref19=
+[abilityData.ability,abilityData.ability2];_i88<_ref19.length;_i88++){var id=_ref19[_i88];if(id)sources.push(dex.abilities.get(id));}
+var opinion=sources.find(function(source){return source.blocksGuardAction||source.forcedGuardAction;});
+if(opinion!=null&&opinion.blocksGuardAction)return knownLine('');
+if(opinion!=null&&opinion.forcedGuardAction)pool=[toID(opinion.forcedGuardAction)];
+var hpFraction=pokemon.maxhp?pokemon.hp/pokemon.maxhp:1;for(var _i90=0;_i90<
+sources.length;_i90++){var source=sources[_i90];
+var activeCondition=source.guardActionConditions.find(function(condition){return(
+condition["volatile"]&&(clientPokemon==null?void 0:clientPokemon.volatiles[condition["volatile"]])||
+condition.hpAtMost!==undefined&&hpFraction<=condition.hpAtMost);});
+var upgrades=activeCondition?activeCondition.upgrades:source.guardActionUpgrades;
+if(!upgrades)continue;
+for(var i=0;i<pool.length;i++)pool[i]=upgrades[pool[i]]||pool[i];
+}
+pool=pool.filter(function(id,i){return pool.indexOf(id)===i;});
+if(pool.length<=1)return knownLine(pool[0]||'');
+var out="<p><small>Possible Guard Actions:</small>";
+out+="<span style=\"display:flex; align-items:center; margin-top:2px; gap:8px;\">";
+for(var _i91=0;_i91<pool.length;_i91++){
+var divider=_i91>0?'border-left:1px solid #888888; padding-left:8px;':'';
+out+="<span style=\"display:flex; align-items:center; gap:4px; flex:0 1 auto; "+divider+"\">"+nameWithCooldown(pool[_i91])+"</span>";
+}
+return out+"</span></p>";
+};_proto2.
+
+guardIconBadge=function guardIconBadge(turns){
+return"<span style=\"position:relative; display:inline-block; width:20px; height:20px; flex:none;\">"+("<img src=\""+
 Dex.resourcePrefix+"sprites/misc/GuardIcon.png\" style=\"width:20px; height:20px; display:block;\" />")+("<span style=\"position:absolute; inset:0; display:flex; align-items:center; justify-content:center; bottom:1px; font-size:12px; font-weight:bold; color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000, 1px 1px 0 #000;\">"+
-remaining+"</span>")+"</span></p>";
+turns+"</span>")+"</span>";
 
 };_proto2.
 
@@ -1545,8 +1588,8 @@ var curSpecies=this.battle.dex.species.get(clientPokemon.speciesForme);
 origHeightm=curSpecies.heightm||null;
 origWeightkg=curSpecies.weightkg||null;
 sizeTier=clientPokemon.sizeTier||'M';
-}else if(serverPokemon!=null&&serverPokemon.heightmm&&serverPokemon!=null&&serverPokemon.weighthg){
-curHeightm=serverPokemon.heightmm/1000;
+}else if(serverPokemon!=null&&serverPokemon.heightcm&&serverPokemon!=null&&serverPokemon.weighthg){
+curHeightm=serverPokemon.heightcm/100;
 curWeightkg=serverPokemon.weighthg/10;
 sizeTier=serverPokemon.size||'M';
 }else{
@@ -1618,7 +1661,7 @@ min=isCGT?max:tr(tr(2*baseSpe*level/100+5)*minNature);
 return[min,max];
 };_proto2.
 
-showMoveTooltip=function showMoveTooltip(move,isZOrMax,pokemon,serverPokemon,gmaxMove,cooldownText,previewTeraType){var _this11=this;
+showMoveTooltip=function showMoveTooltip(move,isZOrMax,pokemon,serverPokemon,gmaxMove,cooldownText,previewTeraType){var _this12=this;
 var text='';
 var zEffect='';
 var foeActive=pokemon.side.foe.active;
@@ -1635,24 +1678,25 @@ if(previewType.exists)moveType=previewType.name;
 var teraBlastTypeFlags={Dark:['aura'],Dragon:['breath'],Fairy:['explosive'],Fighting:['punch'],Fire:['breath'],Flying:['wind'],Grass:['beam','light'],Ground:['explosive'],Normal:['beam','light']};
 var extraFlags=teraBlastTypeFlags[previewTeraType];
 if(extraFlags){
-previewFlags=Object.assign({},move.flags);for(var _i88=0;_i88<
-extraFlags.length;_i88++){var flag=extraFlags[_i88];previewFlags[flag]=1;}
+previewFlags=Object.assign({},move.flags);for(var _i93=0;_i93<
+extraFlags.length;_i93++){var flag=extraFlags[_i93];previewFlags[flag]=1;}
 }
 }
 var categoryDiff=move.category!==category;
 if(categoryDiff||previewFlags){move=new Move(move.id,move.name,Object.assign({},move,{category:category},previewFlags?{flags:previewFlags}:{}));}
-var headerFlagIcons=Object.keys(move.flags||{}).filter(function(f){return move.flags[f];}).map(function(f){return _this11.renderSmallFlagIcon(f);}).filter(function(html){return html!==null;});
+var headerFlagIcons=Object.keys(move.flags||{}).filter(function(f){return move.flags[f];}).map(function(f){return _this12.renderSmallFlagIcon(f);}).filter(function(html){return html!==null;});
 var flagGridHtml='';
 if(headerFlagIcons.length){
 var rows=[];
 for(var i=0;i<headerFlagIcons.length;i+=2){rows.push("<span class=\"movetooltip-flagrow\">"+headerFlagIcons.slice(i,i+2).join('')+"</span>");}
 flagGridHtml="<span class=\"movetooltip-flaggrid\">"+rows.join('')+"</span>";
 }
-text+="<h2 style=\"position:relative;\">"+move.name+"<br />";
+var moveTarget=this.getEffectiveMoveTarget(move,pokemon,serverPokemon);
+text+="<h2 class=\"movetooltip-header\"><span class=\"movetooltip-title\">"+move.name+"<br />";
 text+=Dex.getTypeIcon(moveType,false,moveType2);
 text+=" "+Dex.getCategoryIcon(category);
-text+=this.renderCritRatio(move);
-text+=flagGridHtml;
+text+=this.renderCritRatio(move,pokemon,serverPokemon,foeActive);
+text+="</span><span class=\"movetooltip-corner\">"+flagGridHtml+this.renderMoveRange(move,moveTarget)+"</span>";
 text+="</h2>";
 
 var showingMultipleBasePowers=false;
@@ -1660,8 +1704,8 @@ if(category!=='Status'&&foeActive.length>1){
 var prevBasePower=null;
 var basePower='';
 var difference=false;
-var basePowers=[];for(var _i90=0,_foeActive2=
-foeActive;_i90<_foeActive2.length;_i90++){var active=_foeActive2[_i90];
+var basePowers=[];for(var _i95=0,_foeActive2=
+foeActive;_i95<_foeActive2.length;_i95++){var active=_foeActive2[_i95];
 if(!active)continue;
 value=this.getMoveBasePower(move,moveType,value,active);
 basePower=""+value;
@@ -1703,14 +1747,9 @@ if(move.priority<=-1){text+="Nearly always moves last <em>(priority &minus;"+-mo
 if(move.priority===1){text+="Usually moves first <em>(priority +"+move.priority+")</em>.</p><p>";}else
 {if(move.id==='grassyglide'&&this.battle.isTerrain('Grassy Terrain')){text+='Usually moves first <em>(priority +1)</em>.</p><p>';}}
 text+=''+(move.desc||move.shortDesc||'')+'</p>';
-if(this.battle.gameType==='doubles'||this.battle.gameType==='multi'){
-if(move.target==='allAdjacent'){text+='<p>&#x25ce; Hits both foes and ally.</p>';}else
-if(move.target==='allAdjacentFoes'){text+='<p>&#x25ce; Hits both foes.</p>';}
-}else if(this.battle.gameType==='triples'){
-if(move.target==='allAdjacent'){text+='<p>&#x25ce; Hits adjacent foes and allies.</p>';}else
-if(move.target==='allAdjacentFoes'){text+='<p>&#x25ce; Hits adjacent foes.</p>';}else
-if(move.target==='any'){text+='<p>&#x25ce; Can target distant Pok&eacute;mon in Triples.</p>';}
-}else if(this.battle.gameType==='freeforall'){
+if(this.battle.gameType!=='freeforall'){
+text+="<p>&#x25ce; "+this.describeMoveRange(move,moveTarget)+"</p>";
+}else{
 if(move.target==='allAdjacent'||move.target==='allAdjacentFoes'){text+='<p>&#x25ce; Hits all foes.</p>';}else
 if(move.target==='adjacentAlly'){text+='<p>&#x25ce; Can target any foe in Free-For-All.</p>';}
 }
@@ -1833,8 +1872,8 @@ if(value.abilityModify(0,'Galeforce')){moveType='Rock';}
 if(value.abilityModify(0,'Hoarfrost Rimes')){moveType='Ice';}
 if(value.abilityModify(0,'Liquid Voice')){moveType='Water';}
 if(value.abilityModify(0,'Soothing Voice')){moveType='Poison';}
-}for(var _i92=0,_pokemon$side$active2=
-pokemon.side.active;_i92<_pokemon$side$active2.length;_i92++){var ally=_pokemon$side$active2[_i92];
+}for(var _i97=0,_pokemon$side$active2=
+pokemon.side.active;_i97<_pokemon$side$active2.length;_i97++){var ally=_pokemon$side$active2[_i97];
 if(!ally||ally.fainted)continue;
 if(this.getAllyAbilities(ally).includes('Super Steely Spirit')&&moveType==='Normal')moveType='Steel';
 }
@@ -1893,15 +1932,15 @@ var accuracyModifiers=[];
 if(this.battle.hasPseudoWeather('Gravity')){
 accuracyModifiers.push(6840);
 value.modify(5/3,"Gravity");
-}for(var _i94=0,_pokemon$side$active4=
-pokemon.side.active;_i94<_pokemon$side$active4.length;_i94++){var active=_pokemon$side$active4[_i94];
+}for(var _i99=0,_pokemon$side$active4=
+pokemon.side.active;_i99<_pokemon$side$active4.length;_i99++){var active=_pokemon$side$active4[_i99];
 if(!active||active.fainted)continue;
 if(this.getAllyAbilities(active).includes('Victory Star')){
 accuracyModifiers.push(4506);
 value.modify(1.1,"Victory Star");
 }
-}for(var _i96=0,_ref16=[].concat(
-pokemon.side.active,pokemon.side.foe.active);_i96<_ref16.length;_i96++){var _active=_ref16[_i96];
+}for(var _i101=0,_ref21=[].concat(
+pokemon.side.active,pokemon.side.foe.active);_i101<_ref21.length;_i101++){var _active=_ref21[_i101];
 if(!_active||_active.fainted)continue;
 if(_active.ability==='Illuminate'||_active.ability2==='Illuminate'){
 accuracyModifiers.push(4506);
@@ -1925,8 +1964,8 @@ accuracyModifiers.push(4505);
 value.itemModify(1.1,"Wide Lens");
 }
 
-var chain=4096;for(var _i98=0;_i98<
-accuracyModifiers.length;_i98++){var mod=accuracyModifiers[_i98];if(mod!==4096){chain=chain*mod+2048>>12;}}
+var chain=4096;for(var _i103=0;_i103<
+accuracyModifiers.length;_i103++){var mod=accuracyModifiers[_i103];if(mod!==4096){chain=chain*mod+2048>>12;}}
 
 value.set(move.accuracy);
 if(move.id==='hurricane'||move.id==='thunder'){
@@ -1947,12 +1986,12 @@ return value;
 
 
 
-getMoveBasePower=function getMoveBasePower(move,moveType,value){var _this12=this,_move$flags;var target=arguments.length>3&&arguments[3]!==undefined?arguments[3]:null;
+getMoveBasePower=function getMoveBasePower(move,moveType,value){var _this13=this,_move$flags;var target=arguments.length>3&&arguments[3]!==undefined?arguments[3]:null;
 var pokemon=value.pokemon;
 var serverPokemon=value.serverPokemon;
 
 var modifiedStats=this.calculateModifiedStats(pokemon,serverPokemon);
-var getHeightm=function(p){return p.currentHeightm||_this12.battle.dex.species.get(p.speciesForme).heightm||0.1;};
+var getHeightm=function(p){return p.currentHeightm||_this13.battle.dex.species.get(p.speciesForme).heightm||0.1;};
 value.reset(move.basePower);
 if(move.id==='belch'){var _belchItem$belch;
 var belchItem=this.getBelchItem(pokemon,serverPokemon);
@@ -1984,14 +2023,14 @@ value.set(basePower);
 if(['hex','infernalparade'].includes(move.id)&&target&&(target.status||['Comatose','Dreamer'].includes(target.ability)||['Comatose','Dreamer'].includes(target.ability2))){value.modify(2,move.name+' + status');}
 if(move.id==='lastrespects'){value.set(50+30*pokemon.side.faintCounter);}
 if(move.id==='punishment'&&target){
-var boostCount=0;for(var _i100=0,_Object$values2=
-Object.values(target.boosts);_i100<_Object$values2.length;_i100++){var boost=_Object$values2[_i100];if(boost>0)boostCount+=boost;}
+var boostCount=0;for(var _i105=0,_Object$values2=
+Object.values(target.boosts);_i105<_Object$values2.length;_i105++){var boost=_Object$values2[_i105];if(boost>0)boostCount+=boost;}
 value.set(Math.min(60+20*boostCount,200));
 }
 if(move.id==='smellingsalts'&&target){if(target.status==='par'){value.modify(2,'Smelling Salts + Paralysis');}}
 if(['storedpower','powertrip'].includes(move.id)&&target){
-var _boostCount=0;for(var _i102=0,_Object$values4=
-Object.values(pokemon.boosts);_i102<_Object$values4.length;_i102++){var _boost=_Object$values4[_i102];if(_boost>0)_boostCount+=_boost;}
+var _boostCount=0;for(var _i107=0,_Object$values4=
+Object.values(pokemon.boosts);_i107<_Object$values4.length;_i107++){var _boost=_Object$values4[_i107];if(_boost>0)_boostCount+=_boost;}
 value.set(20+20*_boostCount);
 }
 if(move.id==='trumpcard'){
@@ -2180,12 +2219,12 @@ if(move.flags['heal']){value.abilityModify(1.3,"Healer");}
 if(value.tryAbility("Infiltrator")&&(pokemon.ability==='unbounddomain'||pokemon.ability2==='unbounddomain')&&move.flags['pierce']){value.modify(1.3,"Infiltrator");}
 
 
-var hasFieldAbility=function(name){for(var _i104=0,_pokemon$side$active6=
-pokemon.side.active;_i104<_pokemon$side$active6.length;_i104++){var ally=_pokemon$side$active6[_i104];
+var hasFieldAbility=function(name){for(var _i109=0,_pokemon$side$active6=
+pokemon.side.active;_i109<_pokemon$side$active6.length;_i109++){var ally=_pokemon$side$active6[_i109];
 if(!ally||ally.fainted)continue;
-if(_this12.getAllyAbilities(ally).includes(name))return true;
-}for(var _i106=0,_pokemon$side$foe$act2=
-pokemon.side.foe.active;_i106<_pokemon$side$foe$act2.length;_i106++){var foe=_pokemon$side$foe$act2[_i106];
+if(_this13.getAllyAbilities(ally).includes(name))return true;
+}for(var _i111=0,_pokemon$side$foe$act2=
+pokemon.side.foe.active;_i111<_pokemon$side$foe$act2.length;_i111++){var foe=_pokemon$side$foe$act2[_i111];
 if(!foe||foe.fainted)continue;
 if(foe.ability===name||foe.ability2===name)return true;
 }
@@ -2231,8 +2270,8 @@ if(move.type==='Steel'&&this.battle.abilityActive('Super Steely Spirit')){value.
 if(move.recoil||move.hasCrashDamage){value.abilityModify(1.3,'Reckless');}
 if(move.category!=='Status'){
 var auraBoosted='';
-var auraBroken=false;for(var _i108=0,_pokemon$side$active8=
-pokemon.side.active;_i108<_pokemon$side$active8.length;_i108++){var ally=_pokemon$side$active8[_i108];
+var auraBroken=false;for(var _i113=0,_pokemon$side$active8=
+pokemon.side.active;_i113<_pokemon$side$active8.length;_i113++){var ally=_pokemon$side$active8[_i113];
 if(!ally||ally.fainted)continue;
 var allyAbilities=this.getAllyAbilities(ally);
 if(moveType==='Fairy'&&allyAbilities.includes('Fairy Aura')){auraBoosted='Fairy Aura';}
@@ -2242,8 +2281,8 @@ if(allyAbilities.includes('Battery')&&ally!==pokemon&&move.category==='Special')
 if(allyAbilities.includes('Power Spot')&&ally!==pokemon){value.modify(1.3,'Power Spot');}
 if(allyAbilities.includes('Steely Spirit')&&moveType==='Steel'){value.modify(1.5,'Steely Spirit');}
 if(allyAbilities.includes('Super Steely Spirit')&&moveType==='Steel'){value.modify(2,'Super Steely Spirit');}
-}for(var _i110=0,_pokemon$side$foe$act4=
-pokemon.side.foe.active;_i110<_pokemon$side$foe$act4.length;_i110++){var foe=_pokemon$side$foe$act4[_i110];
+}for(var _i115=0,_pokemon$side$foe$act4=
+pokemon.side.foe.active;_i115<_pokemon$side$foe$act4.length;_i115++){var foe=_pokemon$side$foe$act4[_i115];
 if(!foe||foe.fainted)continue;
 if(foe.ability==='Fairy Aura'||foe.ability2==='Fairy Aura'){if(moveType==='Fairy')auraBoosted='Fairy Aura';}
 if(foe.ability==='Dark Aura'||foe.ability2==='Dark Aura'){if(moveType==='Dark')auraBoosted='Dark Aura';}
@@ -2310,11 +2349,129 @@ return value;
 
 
 
-renderCritRatio=function renderCritRatio(move){
-if(move.category==='Status'||move.critRatio===-1||move.critRatio===-5)return'';
-var stage=move.critRatio-4;
-var chance=BattleTooltips.CRIT_CHANCES[Math.min(Math.max(0,move.critRatio),BattleTooltips.CRIT_CHANCES.length-1)];
-return" <span title=\"Crit ratio (chance to crit)\" style=\"display:inline-flex;flex-direction:column;justify-content:center;align-items:center;height:14px;margin-left:4px;vertical-align:top;font-weight:normal;white-space:nowrap;cursor:help;\"><span style=\"font-size:6pt;line-height:6px;opacity:0.7;margin-bottom: 2px;\">Crit Ratio</span><span style=\"font-size:7pt;line-height:8px;\">"+(stage>=0?'+'+stage:stage)+" ["+chance+"]</span></span>";
+
+
+getEffectiveMoveTarget=function getEffectiveMoveTarget(move,pokemon,serverPokemon){
+switch(move.id){
+case'curse':return this.pokemonHasType(pokemon,'Ghost')?move.target:'self';
+case'expandingforce':
+return this.battle.isTerrain('Psychic Terrain')&&pokemon.isGrounded(serverPokemon,true)?'allAdjacentFoes':move.target;
+case'terastarstorm':
+return pokemon.getSpeciesForme()==='Terapagos-Stellar'&&(!!pokemon.terastallized||!!pokemon.volatiles['teraempowered'])?
+'allAdjacentFoes':move.target;
+case'avalanche':return this.battle.weather==='snowscape'?'allAdjacentFoes':move.target;
+case'rockthrow':{
+var foes=pokemon.side.foe.active.filter(function(foe){return foe&&!foe.fainted;});
+return foes.length&&foes.every(function(foe){return!foe.isGrounded();})?'allAdjacentFoes':move.target;
+}
+}
+return move.target;
+};_proto2.
+
+renderMoveRange=function renderMoveRange(move,target){
+return Dex.getMoveRangeHtml(move,target,this.describeMoveRange(move,target));
+};_proto2.
+describeMoveRange=function describeMoveRange(move,target){
+var singles=this.battle.gameType==='singles';
+var healNote=move.healsAllyInstead?' An ally is healed instead.':'';
+switch(target){
+case'normal':return singles?'Hits the foe.':"Choose one: either foe or your ally."+healNote;
+case'adjacentFoe':return singles?'Hits the foe.':'Choose one foe.';
+case'adjacentAlly':return'Your ally only.';
+case'adjacentAllyOrSelf':return singles?'Affects the user.':'Choose: the user or its ally.';
+case'allAdjacentFoes':return singles?'Hits the foe.':'Hits both foes.';
+case'allAdjacent':return singles?'Hits the foe.':'Hits both foes and your ally.';
+case'self':return'Affects only the user.';
+case'allies':return singles?'Affects the user.':'Affects the user and its ally.';
+case'allyTeam':return"Affects the user's whole team.";
+case'allySide':return"Affects the user's side of the field.";
+case'foeSide':return"Affects the foe's side of the field.";
+case'all':return'Affects the whole field.';
+case'randomNormal':return singles?'Hits the foe.':'Hits a random foe.';
+case'scripted':return'Hits whichever foe last hit the user.';
+}
+return'';
+};_proto2.
+critLabel=function critLabel(ratio,willCrit){
+if(willCrit===false||willCrit===undefined&&ratio<0)return'Never Crits';
+if(willCrit===true||ratio>=BattleTooltips.CRIT_CHANCES.length-1)return'Always Crits';
+var stage=ratio-4;
+return(stage>=0?'+'+stage:stage)+" ["+BattleTooltips.CRIT_CHANCES[ratio]+"]";
+};_proto2.
+
+getMoveCritRatio=function getMoveCritRatio(move,pokemon,serverPokemon,target){
+var value=new ModifiableValue(this.battle,pokemon,serverPokemon);
+var reasons=[];
+var ratio=move.critRatio;
+var add=function(n,name){ratio+=n;reasons.push(""+(n>0?'+':'')+n+" from "+name);};
+var boost=pokemon.boosts.crit||0;
+if(boost){
+var cheer=pokemon.dragonCheer*(this.pokemonHasType(pokemon,'Dragon')?5:2);
+var cheerPart=pokemon.dragonCheer?Math.min(boost,cheer):0;
+if(cheerPart){add(cheerPart,"Dragon Cheer (x"+pokemon.dragonCheer+")");boost-=cheerPart;}
+var focusPart=pokemon.volatiles['focusenergy']?Math.min(boost,2):0;
+if(focusPart){add(focusPart,'Focus Energy');boost-=focusPart;}
+if(boost)add(boost,'Crit Ratio boosts');
+}
+if(pokemon.volatiles['dragonblight']){
+var halved=Math.floor(ratio/2);
+if(halved!==ratio){ratio=halved;reasons.push('halved by Dragon Blight');}
+}for(var _i117=0,_ref24=
+[['Esper Wing',4],['Super Luck',2]];_i117<_ref24.length;_i117++){var _ref22=_ref24[_i117];var name=_ref22[0];var bonus=_ref22[1];if(value.tryAbility(name))add(bonus,name);}
+if(value.tryAbility('Merciless')&&target&&['psn','tox'].includes(target.status)){ratio=15;reasons.push('Merciless vs poisoned target');}
+var species=this.battle.dex.species.get(pokemon.speciesForme);
+var holderSpecies=toID(species.baseSpecies);
+var itemBonus={
+'Scope Lens':[4],'Razor Claw':[4],'Prism Scale':[2],
+'Leek':[2,['farfetchd','sirfetchd']],'Stick':[2,['farfetchd']],'Lucky Punch':[2,['chansey']]
+};
+for(var _name2 in itemBonus){
+var _itemBonus$_name=itemBonus[_name2],_bonus=_itemBonus$_name[0],holders=_itemBonus$_name[1];
+if((!holders||holders.includes(holderSpecies))&&value.tryItem(_name2))add(_bonus,_name2);
+}
+if(this.battle.hasPseudoWeather('Rainbow'))add(2,'Rainbow');
+var willCrit=move.willCrit;
+if(target){
+var immune=this.getCritImmunityAbilities(target);
+var source=(immune!=null&&immune.certain?immune.names.join(' or '):'')||(target.volatiles['shelter']?'Shelter':'')||(target.side.sideConditions['luckychant']?'Lucky Chant':'');
+if(source){willCrit=false;reasons.push("blocked by "+source);}else
+if(immune){reasons.push("possibly blocked by "+immune.names.join(' or ')+" ("+target.name+")");}
+}
+return{ratio:ratio,willCrit:willCrit,reasons:reasons};
+};_proto2.
+
+getCritImmunityAbilities=function getCritImmunityAbilities(target){
+if(target.volatiles['gastroacid'])return null;
+var data=this.getPokemonAbilityData(target,null);
+var known=[data.ability||data.baseAbility,data.ability2||data.baseAbility2].filter(Boolean).map(function(id){return toID(id);});
+var immuneNames=['Battle Armor','Shell Armor'];
+var certainName=immuneNames.find(function(name){return known.includes(toID(name));});
+if(certainName)return{names:[certainName],certain:true};
+var sets=[];
+for(var i=0;i<data.possibilities.length;i+=2){sets.push([data.possibilities[i],data.possibilities[i+1]].filter(Boolean).map(function(id){return toID(id);}));}
+if(known.length){
+var narrowed=sets.filter(function(set){return known.every(function(id){return set.includes(id);});});
+if(narrowed.length)sets=narrowed;
+}
+var names=immuneNames.filter(function(name){return sets.some(function(set){return set.includes(toID(name));});});
+if(!names.length)return null;
+return{names:names,certain:sets.every(function(set){return names.some(function(name){return set.includes(toID(name));});})};
+};_proto2.
+renderCritRatio=function renderCritRatio(move,pokemon,serverPokemon,foeActive){var _this14=this;
+if(move.category==='Status')return'';
+var noCrit=!!(move.ohko||move.damage);
+var base=this.critLabel(move.critRatio,noCrit?false:move.willCrit);
+var targets=foeActive.filter(function(active){return!!active;});
+var results=(targets.length?targets:[null]).map(function(target){
+var info=_this14.getMoveCritRatio(move,pokemon,serverPokemon,target);
+return{name:target==null?void 0:target.name,label:_this14.critLabel(info.ratio,noCrit?false:info.willCrit),reasons:info.reasons};
+});
+var shown=results[0];
+var title='Crit ratio (chance to crit)';
+if(results.some(function(result){return result.label!==shown.label||result.reasons.join()!==shown.reasons.join();})){title+=results.map(function(result){return"\n"+result.name+": "+result.label+(result.reasons.length?" ("+result.reasons.join(', ')+")":'');}).join('');}else
+if(shown.reasons.length){title+="\n"+base+": "+shown.reasons.join(', ');}
+var valueHTML=shown.label===base?shown.label:"<s style=\"opacity:0.6\">"+base+"</s> "+shown.label;
+return" <span title=\""+BattleLog.escapeHTML(title)+"\" style=\"display:inline-flex;flex-direction:column;justify-content:center;align-items:center;height:14px;margin-left:4px;vertical-align:top;font-weight:normal;white-space:nowrap;cursor:help;\"><span style=\"font-size:6pt;line-height:6px;opacity:0.7;margin-bottom: 2px;\">Crit Ratio</span><span style=\"font-size:7pt;line-height:8px;\">"+valueHTML+"</span></span>";
 };_proto2.
 
 getPPUseText=function getPPUseText(moveTrackRow,showKnown){
@@ -2330,8 +2487,8 @@ if(ppUsed===Infinity){return bullet+" "+move.name+" <small>(0/"+move.pp+")</smal
 if(ppUsed||moveName.startsWith('*')){return bullet+" "+move.name+" <small>("+(move.pp-ppUsed)+"/"+move.pp+")</small>";}
 return bullet+" "+move.name+" "+(showKnown?' <small>(revealed)</small>':'');
 };_proto2.
-ppUsed=function ppUsed(move,pokemon){for(var _i112=0,_pokemon$moveTrack2=
-pokemon.moveTrack;_i112<_pokemon$moveTrack2.length;_i112++){var _ref17=_pokemon$moveTrack2[_i112];var moveName=_ref17[0];var _ppUsed=_ref17[1];
+ppUsed=function ppUsed(move,pokemon){for(var _i119=0,_pokemon$moveTrack2=
+pokemon.moveTrack;_i119<_pokemon$moveTrack2.length;_i119++){var _ref25=_pokemon$moveTrack2[_i119];var moveName=_ref25[0];var _ppUsed=_ref25[1];
 if(moveName.startsWith('*'))moveName=moveName.substr(1);
 if(move.name===moveName)return _ppUsed;
 }
@@ -2427,9 +2584,9 @@ return value;
 renderItemChargePip=function renderItemChargePip(itemId,clientPokemon){var _clientPokemon$itemCh5;
 var chargeState=itemId?this.battle.dex.items.get(itemId).chargeState:undefined;
 if(!chargeState)return'';
-if(chargeState==='counter'){var _clientPokemon$itemCh,_clientPokemon$itemCh2,_ref18,_clientPokemon$itemCh3,_clientPokemon$itemCh4;
+if(chargeState==='counter'){var _clientPokemon$itemCh,_clientPokemon$itemCh2,_ref26,_clientPokemon$itemCh3,_clientPokemon$itemCh4;
 var count=(_clientPokemon$itemCh=clientPokemon==null||(_clientPokemon$itemCh2=clientPokemon.itemChargeInfo)==null?void 0:_clientPokemon$itemCh2.count)!=null?_clientPokemon$itemCh:0;
-var max=(_ref18=(_clientPokemon$itemCh3=clientPokemon==null||(_clientPokemon$itemCh4=clientPokemon.itemChargeInfo)==null?void 0:_clientPokemon$itemCh4.max)!=null?_clientPokemon$itemCh3:this.battle.dex.items.get(itemId).chargeMax)!=null?_ref18:0;
+var max=(_ref26=(_clientPokemon$itemCh3=clientPokemon==null||(_clientPokemon$itemCh4=clientPokemon.itemChargeInfo)==null?void 0:_clientPokemon$itemCh4.max)!=null?_clientPokemon$itemCh3:this.battle.dex.items.get(itemId).chargeMax)!=null?_ref26:0;
 var pips='';
 for(var i=0;i<max;i++)pips+="<i class=\"fa "+(i<count?'fa-circle':'fa-circle-o')+"\" style=\"color:#d99a2a;font-size:11px;\"></i> ";
 return" <span title=\"Absorbed "+count+"/"+max+"\" style=\"white-space:nowrap;\">"+pips+"<small style=\"opacity:0.8;\">"+count+"/"+max+"</small></span>";
@@ -2444,12 +2601,12 @@ var infoHTML=infoParts.length?" <small style=\"opacity:0.8;\">"+infoParts.join('
 return" <span title=\""+label+"\" style=\"white-space:nowrap;\"><i class=\"fa "+(charged?'fa-circle':'fa-circle-o')+"\" style=\"color:#d99a2a;font-size:11px;\"></i>"+infoHTML+"</span>";
 };_proto2.
 
-renderAbilityChargePip=function renderAbilityChargePip(abilityId,clientPokemon){var _clientPokemon$abilit,_clientPokemon$abilit2,_ref19,_clientPokemon$abilit3,_clientPokemon$abilit4;
+renderAbilityChargePip=function renderAbilityChargePip(abilityId,clientPokemon){var _clientPokemon$abilit,_clientPokemon$abilit2,_ref27,_clientPokemon$abilit3,_clientPokemon$abilit4;
 if(!abilityId||(clientPokemon==null?void 0:clientPokemon.abilityCharge)!==abilityId)return'';
 var chargeState=this.battle.dex.abilities.get(abilityId).chargeState;
 if(chargeState!=='counter')return'';
 var count=(_clientPokemon$abilit=clientPokemon==null||(_clientPokemon$abilit2=clientPokemon.abilityChargeInfo)==null?void 0:_clientPokemon$abilit2.count)!=null?_clientPokemon$abilit:0;
-var max=(_ref19=(_clientPokemon$abilit3=clientPokemon==null||(_clientPokemon$abilit4=clientPokemon.abilityChargeInfo)==null?void 0:_clientPokemon$abilit4.max)!=null?_clientPokemon$abilit3:this.battle.dex.abilities.get(abilityId).chargeMax)!=null?_ref19:0;
+var max=(_ref27=(_clientPokemon$abilit3=clientPokemon==null||(_clientPokemon$abilit4=clientPokemon.abilityChargeInfo)==null?void 0:_clientPokemon$abilit4.max)!=null?_clientPokemon$abilit3:this.battle.dex.abilities.get(abilityId).chargeMax)!=null?_ref27:0;
 if(!max)return'';
 var pips='';
 for(var i=0;i<max;i++)pips+="<i class=\"fa "+(i<count?'fa-circle':'fa-circle-o')+"\" style=\"color:#d99a2a;font-size:11px;\"></i> ";
@@ -2548,18 +2705,13 @@ var pips=Array.from({length:max},function(_,i){return"<i class=\"fa "+(i<stacks?
 return"<p style=\"display:flex;align-items:center;gap:4px;\">"+("<small>Stockpile:</small><span style=\"display:inline-flex;align-items:center;gap:2px;\">"+pips+"</span>")+("<small style=\"opacity:0.75;\">("+stacks+"/"+max+")</small></p>");
 };_proto2.
 
-
-
-
-
-
 renderTeraShellBadge=function renderTeraShellBadge(clientPokemon){
 if(!clientPokemon)return'';
 var hasTeraShell=toID(clientPokemon.ability)==='terashell'||toID(clientPokemon.ability2)==='terashell';
 if(!hasTeraShell)return'';
 var used=clientPokemon.teraShellUsed||[];
-var pips=BattleTooltips.TERA_SHELL_TYPES.map(function(type){
-var color=BattleTooltips.TERA_SHELL_TYPE_COLORS[type]||'#888';
+var pips=BattleTooltips.TERA_SHELL_TYPES.map(function(type){var _Dex$typeColors$type;
+var color=((_Dex$typeColors$type=Dex.typeColors[type])==null?void 0:_Dex$typeColors$type[0])||'#888';
 var isUsed=used.includes(type);
 var style=isUsed?'opacity:0.35;filter:saturate(0.6);':'';
 return"<span style=\"position:relative;display:inline-block;width:20px;height:20px;"+("border-radius:50%;overflow:hidden;background:"+
@@ -2568,6 +2720,15 @@ Dex.resourcePrefix+"sprites/types/Tera"+type+".png\" alt=\""+type+"\" ")+"style=
 
 }).join('');
 return"<p style=\"margin-bottom:2px;\"><small>Tera Shell:</small></p>"+("<p style=\"display:grid;grid-template-columns:repeat(9, 1fr);justify-items:center;gap:4px 2px;\">"+pips+"</p>");
+};_proto2.
+renderToxicTerrainBuildupBadge=function renderToxicTerrainBuildupBadge(clientPokemon){
+if(!(clientPokemon!=null&&clientPokemon.toxicTerrainBuildup))return'';
+var max=clientPokemon.toxicTerrainThreshold||3;
+var stacks=clientPokemon.toxicTerrainBuildup;
+var pips=Array.from({length:max},function(_,i){return"<i class=\"fa "+(i<stacks?'fa-circle':'fa-circle-o')+"\" style=\"color:#A040A0;font-size:11px;\"></i>";}).join('');
+return"<p style=\"display:flex;align-items:center;gap:4px;\">"+("<small>Toxic Terrain buildup:</small><span style=\"display:inline-flex;align-items:center;gap:2px;\">"+
+pips+"</span>")+("<small style=\"opacity:0.75;\">("+
+stacks+"/"+max+")</small></p>");
 };_proto2.
 renderWebArmorBadge=function renderWebArmorBadge(clientPokemon){
 if(!(clientPokemon!=null&&clientPokemon.webArmorBroken))return'';
@@ -2625,7 +2786,7 @@ serverPokemon,
 isActive,
 hidePossible,
 restricted)
-{var _this13=this;
+{var _this15=this;
 var text='';
 var abilityData=this.getPokemonAbilityData(clientPokemon,serverPokemon,restricted);
 var tier=this.battle.tier;
@@ -2634,7 +2795,7 @@ var hasSecondAbilitySlot=!!(abilityData0.ability2||abilityData0.baseAbility2);
 if(clientPokemon||serverPokemon){
 var status=(clientPokemon==null?void 0:clientPokemon.status)||(serverPokemon==null?void 0:serverPokemon.status)||'';
 var _abilityData=abilityData0;
-var nameOf=function(id){return id?_this13.battle.dex.abilities.get(id).name:'';};
+var nameOf=function(id){return id?_this15.battle.dex.abilities.get(id).name:'';};
 var esc=function(s){return BattleLog.escapeHTML(s);};
 var cur1=_abilityData.ability||_abilityData.baseAbility||'';
 var base1=_abilityData.baseAbility||cur1||'';
@@ -2692,8 +2853,8 @@ if(!possible.length)possible=sets;
 
 if(possible.length===1){
 var s=possible[0];
-var _out="<span class=\"abilityset-title set-known\">Ability Set:</span><br />";for(var _i114=0;_i114<
-s.length;_i114++){var id=s[_i114];_out+="<span class=\"ability-line\">"+boldIfRevealed(id)+this.renderAbilityChargePip(id,clientPokemon)+"</span><br />";}
+var _out="<span class=\"abilityset-title set-known\">Ability Set:</span><br />";for(var _i121=0;_i121<
+s.length;_i121++){var id=s[_i121];_out+="<span class=\"ability-line\">"+boldIfRevealed(id)+this.renderAbilityChargePip(id,clientPokemon)+"</span><br />";}
 if(status==='aura'&&cur2Name&&base2Name&&base2Name!==cur2Name){_out+="<span class=\"ability-line\"><small>"+esc(cur2Name)+" currently replaces "+esc(base2Name)+"</small></span><br />";}
 return _out;
 }
@@ -2705,8 +2866,8 @@ var setNum=_s+1;
 var setClass=setNum===1?'set-1':setNum===2?'set-2':'';
 var divider=_s>0?'border-left:1px solid #888888;padding-left:8px;':'';
 _out2+="<span style=\"display:block;flex:0 1 auto;"+divider+"\">";
-_out2+="<span class=\"abilityset-title "+setClass+"\">Set "+setNum+"</span><br />";for(var _i116=0,_possible$_s2=
-possible[_s];_i116<_possible$_s2.length;_i116++){var _id3=_possible$_s2[_i116];_out2+="<span class=\"ability-line\">"+boldIfRevealed(_id3)+"</span><br />";}
+_out2+="<span class=\"abilityset-title "+setClass+"\">Set "+setNum+"</span><br />";for(var _i123=0,_possible$_s2=
+possible[_s];_i123<_possible$_s2.length;_i123++){var _id3=_possible$_s2[_i123];_out2+="<span class=\"ability-line\">"+boldIfRevealed(_id3)+"</span><br />";}
 _out2+="</span>";
 }
 _out2+="</span>";
@@ -2729,7 +2890,7 @@ var serverPokemon;
 if(this.battle.myAllyPokemon){serverPokemon=this.battle.myAllyPokemon[ally.slot];}else
 if(this.battle.myPokemon){serverPokemon=this.battle.myPokemon[ally.slot];}
 return[ally.effectiveAbility(serverPokemon),ally.effectiveAbility2(serverPokemon)].filter(Boolean);
-};return BattleTooltips;}();BattleTooltips.STATUS_ICON_PATH=Dex.resourcePrefix+"sprites/status-is/";BattleTooltips.STATUS_ICON_FILE={brn:"Burn_IS.png",psn:"Poison_IS.png",tox:"Toxic_IS.png",slp:"Sleep_IS.png",par:"Paralysis_IS.png",frz:"Frozen_IS.png",aura:"Aura_IS.png",bubbleblight:"Bubbleblight_IS.png",dragonblight:"Dragonblight_IS.png",drowsy:"Drowsy_IS.png",fear:"Fear_IS.png",frostbite:"Frostbite_IS.png"};BattleTooltips.LONG_TAP_DELAY=500;BattleTooltips.LONG_CLICK_DELAY=700;BattleTooltips.longTapTimeout=0;BattleTooltips.elem=null;BattleTooltips.parentElem=null;BattleTooltips.isLocked=false;BattleTooltips.isPressed=false;BattleTooltips.KNOWN_FLAG_ICONS=new Set(['contact','binding','bind','bite','bomb','bullet','drain','explosive','fist','punch','powder','pulse','slicing','slice','sound','wind','airborne','aura','beam','breath','claw','crash','crush','dance','heal','kick','launch','light','lunar','magic','pierce','shadow','solar','spin','sweep','throw','weapon','wing','nonreflectable','nonmirror','nonsnatchable','bypasssubstitute']);BattleTooltips.incenseTypes={'Odd Incense':'Psychic','Rock Incense':'Rock','Rose Incense':'Grass','Sea Incense':'Water','Wave Incense':'Water'};BattleTooltips.orbUsers={'Latias':['Soul Dew'],'Latios':['Soul Dew'],'Dialga':['Adamant Crystal','Adamant Orb'],'Palkia':['Lustrous Globe','Lustrous Orb'],'Giratina':['Griseous Core','Griseous Orb'],'Venomicon':['Vile Vial']};BattleTooltips.orbTypes={'Soul Dew':['Psychic','Dragon'],'Adamant Crystal':['Steel','Dragon'],'Adamant Orb':['Steel','Dragon'],'Lustrous Globe':['Water','Dragon'],'Lustrous Orb':['Water','Dragon'],'Griseous Core':['Ghost','Dragon'],'Griseous Orb':['Ghost','Dragon'],'Vile Vial':['Poison','Flying']};BattleTooltips.noGemMoves=['Fire Pledge','Fling','Grass Pledge','Struggle','Water Pledge'];BattleTooltips.CRIT_CHANCES=['1/96','1/64','1/48','1/32','1/24','1/16','1/12','1/8','1/6','1/4','1/3','1/2','2/3','3/4','5/6','Always'];BattleTooltips.TERA_SHELL_TYPES=['Normal','Fire','Water','Electric','Grass','Ice','Fighting','Poison','Ground','Flying','Psychic','Bug','Rock','Ghost','Dragon','Dark','Steel','Fairy'];BattleTooltips.TERA_SHELL_TYPE_COLORS={Normal:'#A8A878',Fire:'#F08030',Water:'#6890F0',Electric:'#F8D030',Grass:'#78C850',Ice:'#98D8D8',Fighting:'#C03028',Poison:'#A040A0',Ground:'#E0C068',Flying:'#A890F0',Psychic:'#F85888',Bug:'#A8B820',Rock:'#B8A038',Ghost:'#705898',Dragon:'#7038F8',Dark:'#705848',Steel:'#B8B8D0',Fairy:'#EE99AC'};var
+};return BattleTooltips;}();BattleTooltips.STATUS_ICON_PATH=Dex.resourcePrefix+"sprites/status-is/";BattleTooltips.STATUS_ICON_FILE={brn:"Burn_IS.png",psn:"Poison_IS.png",tox:"Toxic_IS.png",slp:"Sleep_IS.png",par:"Paralysis_IS.png",frz:"Frozen_IS.png",aura:"Aura_IS.png",bubbleblight:"Bubbleblight_IS.png",dragonblight:"Dragonblight_IS.png",drowsy:"Drowsy_IS.png",fear:"Fear_IS.png",frostbite:"Frostbite_IS.png"};BattleTooltips.LONG_TAP_DELAY=500;BattleTooltips.LONG_CLICK_DELAY=700;BattleTooltips.longTapTimeout=0;BattleTooltips.elem=null;BattleTooltips.parentElem=null;BattleTooltips.isLocked=false;BattleTooltips.isPressed=false;BattleTooltips.KNOWN_FLAG_ICONS=new Set(['contact','binding','bind','bite','bomb','bullet','drain','explosive','fist','punch','powder','pulse','slicing','slice','sound','wind','airborne','aura','beam','breath','claw','crash','crush','dance','heal','kick','launch','light','lunar','magic','pierce','shadow','solar','spin','sweep','throw','weapon','wing','nonreflectable','nonmirror','nonsnatchable','bypasssubstitute']);BattleTooltips.incenseTypes={'Odd Incense':'Psychic','Rock Incense':'Rock','Rose Incense':'Grass','Sea Incense':'Water','Wave Incense':'Water'};BattleTooltips.orbUsers={'Latias':['Soul Dew'],'Latios':['Soul Dew'],'Dialga':['Adamant Crystal','Adamant Orb'],'Palkia':['Lustrous Globe','Lustrous Orb'],'Giratina':['Griseous Core','Griseous Orb'],'Venomicon':['Vile Vial']};BattleTooltips.orbTypes={'Soul Dew':['Psychic','Dragon'],'Adamant Crystal':['Steel','Dragon'],'Adamant Orb':['Steel','Dragon'],'Lustrous Globe':['Water','Dragon'],'Lustrous Orb':['Water','Dragon'],'Griseous Core':['Ghost','Dragon'],'Griseous Orb':['Ghost','Dragon'],'Vile Vial':['Poison','Flying']};BattleTooltips.noGemMoves=['Fire Pledge','Fling','Grass Pledge','Struggle','Water Pledge'];BattleTooltips.CRIT_CHANCES=['1/96','1/64','1/48','1/32','1/24','1/16','1/12','1/8','1/6','1/4','1/3','1/2','2/3','3/4','5/6','Always'];BattleTooltips.TERA_SHELL_TYPES=['Normal','Fire','Water','Electric','Grass','Ice','Fighting','Poison','Ground','Flying','Psychic','Bug','Rock','Ghost','Dragon','Dark','Steel','Fairy'];var
 
 
 BattleStatGuesser=function(){
@@ -3212,8 +3373,8 @@ while(getStat(stat,ev,nature)<origStats[stat]){ev+=4;}
 return ev;
 };
 var origSpread=Object.assign({evs:set.evs},origNature);
-var origLeftoverEVs=508;for(var _i118=0,_Dex$statNames2=
-Dex.statNames;_i118<_Dex$statNames2.length;_i118++){var _origSpread$evs;var stat=_Dex$statNames2[_i118];origLeftoverEVs-=((_origSpread$evs=origSpread.evs)==null?void 0:_origSpread$evs[stat])||0;}
+var origLeftoverEVs=508;for(var _i125=0,_Dex$statNames2=
+Dex.statNames;_i125<_Dex$statNames2.length;_i125++){var _origSpread$evs;var stat=_Dex$statNames2[_i125];origLeftoverEVs-=((_origSpread$evs=origSpread.evs)==null?void 0:_origSpread$evs[stat])||0;}
 
 if(origLeftoverEVs>4)return null;
 
@@ -3228,8 +3389,8 @@ var bestMinus=origNature.minus||'atk';
 var bestMinusMinEVs=origSpread.evs[bestMinus];
 var savedEVs=0;
 
-if(!minusTooLow){for(var _i120=0,_Dex$statNamesExceptH10=
-Dex.statNamesExceptHP;_i120<_Dex$statNamesExceptH10.length;_i120++){var _stat=_Dex$statNamesExceptH10[_i120];
+if(!minusTooLow){for(var _i127=0,_Dex$statNamesExceptH10=
+Dex.statNamesExceptHP;_i127<_Dex$statNamesExceptH10.length;_i127++){var _stat=_Dex$statNamesExceptH10[_i127];
 if(origStats[_stat]<origStats[bestMinus]){
 var minEVs=getMinEVs(_stat,{minus:_stat});
 if(minEVs>252)continue;
@@ -3241,8 +3402,8 @@ bestMinusMinEVs=minEVs;
 }
 }
 }
-if(!plusTooHigh){for(var _i122=0,_Dex$statNamesExceptH12=
-Dex.statNamesExceptHP;_i122<_Dex$statNamesExceptH12.length;_i122++){var _stat2=_Dex$statNamesExceptH12[_i122];
+if(!plusTooHigh){for(var _i129=0,_Dex$statNamesExceptH12=
+Dex.statNamesExceptHP;_i129<_Dex$statNamesExceptH12.length;_i129++){var _stat2=_Dex$statNamesExceptH12[_i129];
 
 if(_stat2!==origNature.plus&&origSpread.evs[_stat2]&&_stat2!==bestMinus){
 var _minEVs=getMinEVs(_stat2,{plus:_stat2});
@@ -3272,8 +3433,8 @@ if(bestPlus!==origNature.plus||bestMinus!==origNature.minus){
 newSpread.evs[bestPlus]=bestPlusMinEVs;
 newSpread.evs[bestMinus]=bestMinusMinEVs;
 if(origNature.plus&&origNature.plus!==bestPlus&&origNature.plus!==bestMinus){newSpread.evs[origNature.plus]=getMinEVs(origNature.plus,newSpread);}
-if(origNature.minus&&origNature.minus!==bestPlus&&origNature.minus!==bestMinus){newSpread.evs[origNature.minus]=getMinEVs(origNature.minus,newSpread);}for(var _i124=0,_Dex$statNames4=
-Dex.statNames;_i124<_Dex$statNames4.length;_i124++){var _stat3=_Dex$statNames4[_i124];if(!newSpread.evs[_stat3])delete newSpread.evs[_stat3];}
+if(origNature.minus&&origNature.minus!==bestPlus&&origNature.minus!==bestMinus){newSpread.evs[origNature.minus]=getMinEVs(origNature.minus,newSpread);}for(var _i131=0,_Dex$statNames4=
+Dex.statNames;_i131<_Dex$statNames4.length;_i131++){var _stat3=_Dex$statNames4[_i131];if(!newSpread.evs[_stat3])delete newSpread.evs[_stat3];}
 return Object.assign({},newSpread,{savedEVs:savedEVs});
 }else if(!plusTooHigh&&!minusTooLow){
 if(Math.floor(getStat(bestPlus,bestMinusMinEVs,newSpread)/11)<=Math.ceil(origStats[bestMinus]/9)){
@@ -3285,8 +3446,8 @@ newSpread.evs[origNature.plus]=getMinEVs(origNature.plus,newSpread);
 newSpread.evs[origNature.minus]=getMinEVs(origNature.minus,newSpread);
 savedEVs+=(origSpread.evs[origNature.plus]||0)-newSpread.evs[origNature.plus];
 savedEVs+=(origSpread.evs[origNature.minus]||0)-newSpread.evs[origNature.minus];
-if(savedEVs<0)return null;for(var _i126=0,_Dex$statNames6=
-Dex.statNames;_i126<_Dex$statNames6.length;_i126++){var _stat4=_Dex$statNames6[_i126];if(!newSpread.evs[_stat4])delete newSpread.evs[_stat4];}
+if(savedEVs<0)return null;for(var _i133=0,_Dex$statNames6=
+Dex.statNames;_i133<_Dex$statNames6.length;_i133++){var _stat4=_Dex$statNames6[_i133];if(!newSpread.evs[_stat4])delete newSpread.evs[_stat4];}
 return Object.assign({},newSpread,{savedEVs:savedEVs});
 }
 }

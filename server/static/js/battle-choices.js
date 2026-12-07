@@ -172,7 +172,7 @@ if(!choice){return"You do not need to manually choose to pass; the client handle
 var isLastChoice=this.choices.length+1>=this.requestLength();
 if(choice.choiceType==='move'){var _this$currentMoveRequ;
 if(!choice.targetLoc&&this.request.targetable){var _this$currentMove;
-var choosableTargets=['normal','any','adjacentAlly','adjacentAllyOrSelf','adjacentFoe'];
+var choosableTargets=['normal','adjacentAlly','adjacentAllyOrSelf','adjacentFoe'];
 if(choosableTargets.includes((_this$currentMove=this.currentMove(choice))==null?void 0:_this$currentMove.target)){
 this.current=choice;
 return null;
@@ -210,7 +210,7 @@ if((_this$currentMoveRequ3=this.currentMoveRequest())!=null&&_this$currentMoveRe
 this.alreadySwitchingIn.push(choice.targetPokemon);
 }else if(choice.choiceType==='testfight'){
 if(isLastChoice){this.noCancel=true;}
-}else if(choice.choiceType==='shift'){if(this.index()===1){return"Only Pokémon not already in the center can shift to the center";}}
+}
 this.choices.push(this.stringChoice(choice));
 this.fillPasses();
 return null;
@@ -247,7 +247,7 @@ return moveRequest.moves;
 parseChoice=function parseChoice(choice){var index=arguments.length>1&&arguments[1]!==undefined?arguments[1]:this.choices.length;
 var request=this.request;
 if(request.requestType==='wait')throw new Error("It's not your turn to choose anything");
-if(choice==='shift'||choice==='testfight'){
+if(choice==='testfight'){
 if(request.requestType!=='move'){throw new Error("You must switch in a Pok\xE9mon, not move.");}
 return{choiceType:choice};
 }
@@ -375,7 +375,6 @@ return"move "+choice.move+this.moveSpecial(choice)+target;
 case'switch':
 case'team':
 return choice.choiceType+" "+choice.targetPokemon;
-case'shift':
 case'testfight':
 return choice.choiceType;
 }
@@ -414,7 +413,7 @@ battle.parseHealth(serverPokemon.condition,serverPokemon);
 if(request.requestType==='team'&&!request.chosenTeamSize){
 request.chosenTeamSize=1;
 if(battle.gameType==='doubles'){request.chosenTeamSize=2;}
-if(battle.gameType==='triples'||battle.gameType==='rotation'){request.chosenTeamSize=3;}for(var _i7=0,_request$side$pokemon4=
+if(battle.gameType==='rotation'){request.chosenTeamSize=3;}for(var _i7=0,_request$side$pokemon4=
 
 request.side.pokemon;_i7<_request$side$pokemon4.length;_i7++){var switchable=_request$side$pokemon4[_i7];if(toID(switchable.baseAbility)==='illusion'){request.chosenTeamSize=request.side.pokemon.length;}}
 if(request.maxChosenTeamSize){request.chosenTeamSize=request.maxChosenTeamSize;}

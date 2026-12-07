@@ -454,6 +454,7 @@ export class BattleTextParser {
 				switch (newSpeciesId) {
 				case 'greninjaash': id = 'battlebond'; break;
 				case 'mimikyubusted': id = 'disguise'; break;
+				case 'feraligatrmegabusted': id = 'disguise'; break;
 				case 'zygardecomplete': id = 'powerconstruct'; break;
 				case 'necrozmaultra': id = 'ultranecroziumz'; break;
 				case 'darmanitanzen': id = 'zenmode'; break;

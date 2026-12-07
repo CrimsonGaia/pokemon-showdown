@@ -1,6 +1,22 @@
 // Note: These are the rules that formats use
 import type { Learnset } from "../sim/dex-species";
 // The list of formats is stored in config/formats.js
+// Regulation tiers each ISL set allows; must stay in step with ISL_ALLOWED_TIERS in the client's battle-dex-search.ts.
+const ISL_TIER_ORDER = ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε', 'Reg λ', 'Reg ψ', 'Reg ν', 'Reg φ'];
+const ISL_ALLOWED_TIERS: { [set: string]: string[] } = {
+	alpha: ['Reg α'],
+	delta: ['Reg α', 'Reg Δ'],
+	iota: ['Reg ι'],
+	beta: ISL_TIER_ORDER.slice(0, 4),
+	zeta: ISL_TIER_ORDER.slice(0, 5),
+	gamma: ISL_TIER_ORDER.slice(0, 6),
+	theta: ISL_TIER_ORDER.slice(0, 7),
+	epsilon: ISL_TIER_ORDER.slice(0, 8),
+	lambda: ISL_TIER_ORDER.slice(0, 9),
+	psi: ISL_TIER_ORDER.slice(0, 10),
+	nu: ISL_TIER_ORDER.slice(0, 11),
+	phi: ISL_TIER_ORDER.slice(0, 12),
+};
 export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 	// Rulesets
 	standardag: {
@@ -30,7 +46,7 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 		name: 'Flat Rules',
 		desc: "The in-game Flat Rules: Adjust Level Down 50, Species Clause, Item Clause = 1, -Mythical, -Restricted Legendary, Bring 6 Pick 3-6 depending on game type.",
 		ruleset: ['Obtainable', 'Team Preview', 'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Adjust Level Down = 50', 'Picked Team Size = Auto', 'Cancel Mod'],
-		banlist: ['Mythical', 'Restricted Legendary', 'Greninja-Bond'],
+		banlist: ['Mythical', 'Restricted Mythical', 'Restricted Legendary', 'Greninja-Bond'],
 	},
 	limittworestricted: {
 		effectType: 'ValidatorRule',
@@ -283,7 +299,7 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 		onTeamPreview() {
 			this.add('clearpoke');
 			for (const pokemon of this.getAllPokemon()) {
-				let details = pokemon.details.replace(', shiny', '').replace(/(Zacian|Zamazenta)(?!-Crowned)/g, '$1-*'); // Hacked-in Crowned formes will be revealed
+				let details = pokemon.details.replace(', shiny', '').replace(', dull', '').replace(/(Zacian|Zamazenta)(?!-Crowned)/g, '$1-*'); // Hacked-in Crowned formes will be revealed
 				if (!this.ruleTable.has('speciesrevealclause')) { details = details.replace(/(Greninja|Gourgeist|Pumpkaboo|Xerneas|Silvally|Urshifu|Dudunsparce)(-[a-zA-Z?-]+)?/g, '$1-*'); }
 				this.add('poke', pokemon.side.id, details, '');
 			}
@@ -587,7 +603,7 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 			this.add('clearpoke');
 			for (const side of this.sides) {
 				for (const pokemon of side.pokemon) {
-					const details = pokemon.details.replace(', shiny', '').replace(/(Arceus|Greninja|Gourgeist|Pumpkaboo|Silvally|Urshifu)(-[a-zA-Z?-]+)?/g, '$1-*');
+					const details = pokemon.details.replace(', shiny', '').replace(', dull', '').replace(/(Arceus|Greninja|Gourgeist|Pumpkaboo|Silvally|Urshifu)(-[a-zA-Z?-]+)?/g, '$1-*');
 					this.add('poke', pokemon.side.id, details, '');
 				}
 				let buf = 'raw|';
@@ -929,6 +945,26 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 			}
 		},
 	},
+	// The same regulation tiers (FormatsData "Reg X") and allowed-tier map the teambuilder uses, so legality matches its lists.
+	isltier: {
+		effectType: 'ValidatorRule',
+		name: 'ISL Tier',
+		desc: "Only allows Pokémon whose regulation tier is part of this ISL regulation set",
+		hasValue: true,
+		onValidateRule(value) {
+			if (!ISL_ALLOWED_TIERS[this.dex.toID(value)]) throw new Error(`ISL Tier must be one of: ${Object.keys(ISL_ALLOWED_TIERS).join(', ')}`);
+			return value;
+		},
+		onValidateSet(set) {
+			const species = this.dex.species.get(set.species || set.name);
+			const allowed = ISL_ALLOWED_TIERS[this.dex.toID(this.ruleTable.valueRules.get('isltier'))];
+			// Male Combee and Salandit can never evolve, so they count as single-stage in ι.
+			if (allowed.includes('Reg ι') && !allowed.includes('Reg α') && ['Combee', 'Salandit'].includes(species.name) && set.gender === 'M') return;
+			const baseData = this.dex.data.FormatsData[this.dex.toID(species.baseSpecies)];
+			const tier = this.dex.data.FormatsData[species.id]?.tier || (species.baseSpecies !== species.name ? baseData?.tier : undefined);
+			if (!tier || !allowed.includes(tier)) return [`${set.species} is not part of this regulation set.`];
+		},
+	},
 	indigowhitelistnotransfer: {
 		effectType: 'ValidatorRule',
 		name: 'Indigo Whitelist No Transfer',
@@ -944,9 +980,9 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 				// Blueberry Dex 
 				"Doduo", "Dodrio", "Exeggcute", "Exeggutor", "Rhyhorn", "Rhydon", "Rhyperior", "Elekid", "Electabuzz", "Electivire", "Magby", "Magmar", "Magmortar", "Blitzle", "Zebstrika", "Smeargle", "Milcery", "Alcremie", "Trapinch", "Vibrava", "Flygon", "Pikipek", "Trumbeak", "Toucannon", "Tentacool", "Tentacruel", "Horsea", "Seadra", "Kingdra", "Cottonee", "Whimsicott", "Comfey", "Oddish", "Gloom", "Vileplume", "Bellossom", "Inkay", "Malamar", "Dewpider", "Araquanid", "Tyrogue", "Hitmonlee", "Hitmonchan", "Hitmontop", "Geodude", "Graveler", "Golem", "Drilbur", "Excadrill", "Espurr", "Meowstic", "Minior", "Cranidos", "Rampardos", "Shieldon", "Bastiodon", "Minccino", "Cinccino", "Skarmory", "Plusle", "Minun", "Scraggy", "Scrafty", "Golett", "Golurk", "Porygon", "Porygon2", "Porygon-Z", "Joltik", "Galvantula", "Beldum", "Metang", "Metagross", "Seel", "Dewgong", "Lapras", "Solosis", "Duosion", "Reuniclus", "Snubbull", "Granbull", "Vulpix", "Ninetales", "Duraludon", "Archaludon", "Hydrapple", "Bulbasaur", "Ivysaur", "Venusaur", "Charmander", "Charmeleon", "Charizard", "Squirtle", "Wartortle", "Blastoise", "Chikorita", "Bayleef", "Meganium", "Cyndaquil", "Quilava", "Typhlosion", "Totodile", "Croconaw", "Feraligatr", "Treecko", "Grovyle", "Sceptile", "Torchic", "Combusken", "Blaziken", "Mudkip", "Marshtomp", "Swampert", "Turtwig", "Grotle", "Torterra", "Chimchar", "Monferno", "Infernape", "Piplup", "Prinplup", "Empoleon", "Snivy", "Servine", "Serperior", "Tepig", "Pignite", "Emboar", "Oshawott", "Dewott", "Samurott", "Chespin", "Quilladin", "Chesnaught", "Fennekin", "Braixen", "Delphox", "Froakie", "Frogadier", "Greninja", "Rowlet", "Dartrix", "Decidueye", "Litten", "Torracat", "Incineroar", "Popplio", "Brionne", "Primarina", "Grookey", "Thwackey", "Rillaboom", "Scorbunny", "Raboot", "Cinderace", "Sobble", "Drizzile", "Inteleon", "Gouging Fire", "Raging Bolt", "Iron Crown", "Iron Boulder", "Terapagos", "Walking Wake", "Iron Leaves",
 				// Starstorm Dex new mons
-				"Obductit", "Obductrio", "Extraterrestrio", "Miltank-Paldea", "Probovine", "Pareinnha", "Hydranero", 
+				"Obductit", "Obductrio", "Extraterrestrio", "Paanecito", "Moveal", "Moveal-F", "Miltank-Paldea", "Probovine", "Bouffalant-Paldea", "Affrohm", "Bouffalancer", "Rhydon-Pallasanto", "Rhyvern", "Fabstract", "Hydranero", "Dabburreign",
 				// Starstorm Dex returning mons
-				"Nidoran-F", "Nidorina", "Nidoqueen", "Nidoran-M", "Nidorino", "Nidoking", "Marowak-Alola", "Staryu", "Starmie", "Smoochum", "Jynx", "Onix", "Steelix", "Mantyke", "Mantine", "Aron", "Lairon", "Aggron", "Lunatone", "Solrock", "Baltoy", "Claydol", "Lileep", "Cradily", "Anorith", "Armaldo", "Budew", "Roselia", "Roserade", "Mr. Mime-Galar", "Mr. Rime", "Carnivine", "Munna", "Musharna", "Audino", "Venipede", "Whirlipede", "Scolipede", "Yamask", "Yamask-Galar", "Cofagrigus", "Runerigus", "Trubbish", "Garbodor", "Vanillite", "Vanillish", "Vanilluxe", "Emolga", "Karrablast", "Escavalier", "Frillish", "Jellicent", "Ferroseed", "Ferrothorn", "Klink", "Klang", "Klinklang", "Shelmet", "Accelgor", "Genesect", "Binacle", "Barbaracle", "Bunnelby", "Diggersby", "Honedge", "Doublade", "Aegislash", "Heloptile", "Heliolisk", "Drampa", "Wimpod", "Golisopod", "Type: Null", "Silvally", "Blipbug", "Dottler", "Orbeetle", "Wooloo", "Dubwool", "Sizzlipede", "Centiskorch", "Clobbopus", "Grapploct",
+				"Nidoran-F", "Nidorina", "Nidoqueen", "Nidoran-M", "Nidorino", "Nidoking", "Marowak-Alola", "Staryu", "Starmie", "Smoochum", "Jynx", "Onix", "Steelix", "Remoraid", "Octillery", "Mantyke", "Mantine", "Aron", "Lairon", "Aggron", "Lunatone", "Solrock", "Baltoy", "Claydol", "Lileep", "Cradily", "Anorith", "Armaldo", "Budew", "Roselia", "Roserade", "Mr. Mime-Galar", "Mr. Rime", "Carnivine", "Munna", "Musharna", "Audino", "Venipede", "Whirlipede", "Scolipede", "Yamask", "Yamask-Galar", "Cofagrigus", "Runerigus", "Trubbish", "Garbodor", "Vanillite", "Vanillish", "Vanilluxe", "Emolga", "Karrablast", "Escavalier", "Frillish", "Jellicent", "Ferroseed", "Ferrothorn", "Klink", "Klang", "Klinklang", "Shelmet", "Accelgor", "Genesect", "Binacle", "Barbaracle", "Bunnelby", "Diggersby", "Honedge", "Doublade", "Aegislash", "Heloptile", "Heliolisk", "Drampa", "Wimpod", "Golisopod", "Type: Null", "Silvally", "Blipbug", "Dottler", "Orbeetle", "Wooloo", "Dubwool", "Sizzlipede", "Centiskorch", "Clobbopus", "Grapploct",
 			];
 			if (!svDex.includes(species.baseSpecies) && !svDex.includes(species.name)) { return [set.species + " is not available in Indigo Starstorm."]; }
 		},
@@ -961,147 +997,15 @@ export const Rulesets: import('../sim/dex-formats').FormatDataTable = {
 			if (species.num >= 10000 || species.num < 0) return;
 			const svDex = [
 				"Abomasnow", "Aipom", "Alcremie", "Alomomola", "Altaria", "Ambipom", "Amoonguss", "Ampharos", "Annihilape", "Appletun", "Applin", "Araquanid", "Arbok", "Arboliva", "Arcanine", "Arceus", "Archaludon", "Arctibax", "Ariados", "Armarouge", "Arrokuda", "Articuno", "Avalugg", "Axew", "Azelf", "Azumarill", "Azurill", "Bagon", "Banette", "Barboach", "Barraskewda", "Basculegion", "Basculin", "Bastiodon", "Baxcalibur", "Bayleef", "Beartic", "Beldum", "Bellibolt", "Bellossom", "Bellsprout", "Bergmite", "Bisharp", "Blastoise", "Blaziken", "Blissey", "Blitzle", "Bombirdier", "Bonsly", "Bounsweet", "Braixen", "Brambleghast", "Bramblin", "Braviary", "Breloom", "Brionne", "Bronzong", "Bronzor", "Brute Bonnet", "Bruxish", "Buizel", "Bulbasaur", "Cacnea", "Cacturne", "Calyrex", "Camerupt", "Capsakid", "Carbink", "Carkol", "Ceruledge", "Cetitan", "Cetoddle", "Chandelure", "Chansey", "Charcadet", "Charizard", "Charjabug", "Charmander", "Charmeleon", "Chesnaught", "Chespin", "Chewtle", "Chien-Pao", "Chikorita", "Chimchar", "Chimecho", "Chinchou", "Chingling", "Chi-Yu", "Cinccino", "Cinderace", "Clauncher", "Clawitzer", "Clefable", "Clefairy", "Cleffa", "Clodsire", "Cloyster", "Coalossal", "Cobalion", "Combee", "Combusken", "Comfey", "Conkeldurr", "Copperajah", "Corphish", "Corviknight", "Corvisquire", "Cosmoem", "Cosmog", "Cottonee", "Crabominable", "Crabrawler", "Cramorant", "Cranidos", "Crawdaunt", "Cresselia", "Croagunk", "Crocalor", "Croconaw", "Cryogonal", "Cubchoo", "Cufant", "Cutiefly", "Cyclizar", "Cyndaquil", "Dachsbun", "Darkrai", "Dartrix", "Decidueye", "Dedenne", "Deerling", "Deino", "Delibird", "Delphox", "Deoxys", "Dewgong", "Dewott", "Dewpider", "Dialga", "Diancie", "Diglett", "Dipplin", "Ditto", "Dodrio", "Doduo", "Dolliv", "Dondozo", "Donphan", "Dragalge", "Dragapult", "Dragonair", "Dragonite", "Drakloak", "Dratini", "Drednaw", "Dreepy", "Drifblim", "Drifloon", "Drilbur", "Drizzile", "Drowzee", "Ducklett", "Dudunsparce", "Dugtrio", "Dunsparce", "Duosion", "Duraludon", "Dusclops", "Dusknoir", "Duskull", "Eelektrik", "Eelektross", "Eevee", "Eiscue", "Ekans", "Electabuzz", "Electivire", "Electrode", "Elekid", "Emboar", "Empoleon", "Enamorus", "Entei", "Espathra", "Espeon", "Espurr", "Eternatus", "Excadrill", "Exeggcute", "Exeggutor", "Falinks", "Farigiraf", "Feebas", "Fennekin", "Feraligatr", "Fezandipiti", "Fidough", "Finizen", "Finneon", "Flaaffy", "Flabébé", "Flamigo", "Flapple", "Flareon", "Fletchinder", "Fletchling", "Flittle", "Floatzel", "Floette", "Floragato", "Florges", "Flutter Mane", "Flygon", "Fomantis", "Foongus", "Forretress", "Fraxure", "Frigibax", "Froakie", "Frogadier", "Froslass", "Frosmoth", "Fuecoco", "Furret", "Gabite", "Gallade", "Galvantula", "Garchomp", "Gardevoir", "Garganacl", "Gastly", "Gastrodon", "Gengar", "Geodude", "Gholdengo", "Gible", "Gimmighoul", "Girafarig", "Giratina", "Glaceon", "Glalie", "Glastrier", "Gligar", "Glimmet", "Glimmora", "Gliscor", "Gloom", "Gogoat", "Golduck", "Golem", "Golett", "Golurk", "Goodra", "Goomy", "Gothita", "Gothitelle", "Gothorita", "Gouging Fire", "Grafaiai", "Granbull", "Graveler", "Great Tusk", "Greavard", "Greedent", "Greninja", "Grimer", "Grimmsnarl", "Grookey", "Grotle", "Groudon", "Grovyle", "Growlithe", "Grubbin", "Grumpig", "Gulpin", "Gumshoos", "Gurdurr", "Gyarados", "Hakamo-o", "Happiny", "Hariyama", "Hatenna", "Hatterene", "Hattrem", "Haunter", "Hawlucha", "Haxorus", "Heatran", "Heracross", "Hippopotas", "Hippowdon", "Hitmonchan", "Hitmonlee", "Hitmontop", "Honchkrow", "Ho-Oh", "Hoopa", "Hoothoot", "Hoppip", "Horsea", "Houndoom", "Houndour", "Houndstone", "Hydrapple", "Hydreigon", "Hypno", "Igglybuff", "Illumise", "Impidimp", "Incineroar", "Indeedee", "Infernape", "Inkay", "Inteleon", "Iron Boulder", "Iron Bundle", "Iron Crown", "Iron Hands", "Iron Jugulis", "Iron Leaves", "Iron Moth", "Iron Thorns", "Iron Treads", "Iron Valiant", "Ivysaur", "Jangmo-o", "Jigglypuff", "Jirachi", "Jolteon", "Joltik", "Jumpluff", "Keldeo", "Kilowattrel", "Kingambit", "Kingdra", "Kirlia", "Klawf", "Kleavor", "Klefki", "Koffing", "Komala", "Kommo-o", "Koraidon", "Kricketot", "Kricketune", "Krokorok", "Krookodile", "Kubfu", "Kyogre", "Kyurem", "Lampent", "Landorus", "Lanturn", "Lapras", "Larvesta", "Larvitar", "Latias", "Latios", "Leafeon", "Leavanny", "Lechonk", "Lilligant", "Litleo", "Litten", "Litwick", "Lokix", "Lombre", "Lotad", "Lucario", "Ludicolo", "Lugia", "Lumineon", "Lunala", "Lurantis", "Luvdisc", "Luxio", "Luxray", "Lycanroc", "Mabosstiff", "Magby", "Magcargo", "Magearna", "Magikarp", "Magmar", "Magmortar", "Magnemite", "Magneton", "Magnezone", "Makuhita", "Malamar", "Mamoswine", "Manaphy", "Mandibuzz", "Mankey", "Mareanie", "Mareep", "Marill", "Marshtomp", "Maschiff", "Masquerain", "Maushold", "Medicham", "Meditite", "Meganium", "Meloetta", "Meowscarada", "Meowstic", "Meowth", "Mesprit", "Metagross", "Metang", "Mew", "Mewtwo", "Mienfoo", "Mienshao", "Mightyena", "Milcery", "Milotic", "Mimikyu", "Minccino", "Minior", "Minun", "Miraidon", "Misdreavus", "Mismagius", "Moltres", "Monferno", "Morgrem", "Morpeko", "Mudbray", "Mudkip", "Mudsdale", "Muk", "Munchlax", "Munkidori", "Murkrow", "Nacli", "Naclstack", "Necrozma", "Ninetales", "Noctowl", "Noibat", "Noivern", "Nosepass", "Numel", "Nuzleaf", "Nymble", "Oddish", "Ogerpon", "Oinkologne", "Okidogi", "Oranguru", "Oricorio", "Orthworm", "Oshawott", "Overqwil", "Pachirisu", "Palafin", "Palkia", "Palossand", "Passimian", "Pawmi", "Pawmo", "Pawmot", "Pawniard", "Pecharunt", "Pelipper", "Perrserker", "Persian", "Petilil", "Phanpy", "Phantump", "Phione", "Pichu", "Pignite", "Pikachu", "Pikipek", "Piloswine", "Pincurchin", "Pineco", "Piplup", "Plusle", "Politoed", "Poliwag", "Poliwhirl", "Poliwrath", "Poltchageist", "Polteageist", "Poochyena", "Popplio", "Porygon", "Porygon2", "Porygon-Z", "Primarina", "Primeape", "Prinplup", "Probopass", "Psyduck", "Pupitar", "Pyroar", "Quagsire", "Quaquaval", "Quaxly", "Quaxwell", "Quilava", "Quilladin", "Qwilfish", "Raboot", "Rabsca", "Raging Bolt", "Raichu", "Raikou", "Ralts", "Rampardos", "Rayquaza", "Regice", "Regidrago", "Regieleki", "Regigigas", "Regirock", "Registeel", "Rellor", "Reshiram", "Reuniclus", "Revavroom", "Rhydon", "Rhyhorn", "Rhyperior", "Ribombee", "Rillaboom", "Riolu", "Roaring Moon", "Rockruff", "Rolycoly", "Rookidee", "Rotom", "Rowlet", "Rufflet", "Sableye", "Salamence", "Salandit", "Salazzle", "Samurott", "Sandaconda", "Sandile", "Sandshrew", "Sandslash", "Sandygast", "Sandy Shocks", "Sawsbuck", "Scatterbug", "Sceptile", "Scizor", "Scorbunny", "Scovillain", "Scrafty", "Scraggy", "Scream Tail", "Scyther", "Seadra", "Seedot", "Seel", "Sentret", "Serperior", "Servine", "Seviper", "Sewaddle", "Shaymin", "Shelgon", "Shellder", "Shellos", "Shieldon", "Shiftry", "Shinx", "Shroodle", "Shroomish", "Shuppet", "Silicobra", "Sinistcha", "Sinistea", "Skarmory", "Skeledirge", "Skiddo", "Skiploom", "Skrelp", "Skuntank", "Skwovet", "Slaking", "Slakoth", "Sliggoo", "Slither Wing", "Slowbro", "Slowking", "Slowpoke", "Slugma", "Smeargle", "Smoliv", "Sneasel", "Sneasler", "Snivy", "Snom", "Snorlax", "Snorunt", "Snover", "Snubbull", "Sobble", "Solgaleo", "Solosis", "Spectrier", "Spewpa", "Spidops", "Spinarak", "Spiritomb", "Spoink", "Sprigatito", "Squawkabilly", "Squirtle", "Stantler", "Staraptor", "Staravia", "Starly", "Steenee", "Stonjourner", "Stunky", "Sudowoodo", "Suicune", "Sunflora", "Sunkern", "Surskit", "Swablu", "Swadloon", "Swalot", "Swampert", "Swanna", "Swinub", "Sylveon", "Tadbulb", "Talonflame", "Tandemaus", "Tarountula", "Tatsugiri", "Tauros", "Teddiursa", "Tentacool", "Tentacruel", "Tepig", "Terapagos", "Terrakion", "Thundurus", "Thwackey", "Timburr", "Ting-Lu", "Tinkatink", "Tinkaton", "Tinkatuff", "Toedscool", "Toedscruel", "Torchic", "Torkoal", "Tornadus", "Torracat", "Torterra", "Totodile", "Toucannon", "Toxapex", "Toxel", "Toxicroak", "Toxtricity", "Trapinch", "Treecko", "Trevenant", "Tropius", "Trumbeak", "Tsareena", "Turtwig", "Tynamo", "Typhlosion", "Tyranitar", "Tyrogue", "Umbreon", "Ursaluna", "Ursaring", "Urshifu", "Uxie", "Vaporeon", "Varoom", "Veluza", "Venomoth", "Venonat", "Venusaur", "Vespiquen", "Vibrava", "Victreebel", "Vigoroth", "Vikavolt", "Vileplume", "Virizion", "Vivillon", "Volbeat", "Volcanion", "Volcarona", "Voltorb", "Vullaby", "Vulpix", "Walking Wake", "Wartortle", "Wattrel", "Weavile", "Weepinbell", "Weezing", "Whimsicott", "Whiscash", "Wigglytuff", "Wiglett", "Wingull", "Wo-Chien", "Wooper", "Wugtrio", "Wyrdeer", "Yanma", "Yanmega", "Yungoos", "Zacian", "Zamazenta", "Zangoose", "Zapdos", "Zarude", "Zebstrika", "Zekrom", "Zoroark", "Zorua", "Zweilous",
-			// Starstorm Dex additions
-				"Obductit", "Obductrio", "Extraterrestrio", "Miltank-Paldea", "Probovine", "Pareinnha", "Hydranero", 
-			// Starstorm Dex returning mons
-				"Nidoran-F", "Nidorina", "Nidoqueen", "Nidoran-M", "Nidorino", "Nidoking", "Marowak-Alola", "Staryu", "Starmie", "Smoochum", "Jynx", "Onix", "Steelix", "Mantyke", "Mantine", "Aron", "Lairon", "Aggron", "Lunatone", "Solrock", "Baltoy", "Claydol", "Lileep", "Cradily", "Anorith", "Armaldo", "Budew", "Roselia", "Roserade", "Mr. Mime-Galar", "Mr. Rime", "Carnivine", "Munna", "Musharna", "Audino", "Venipede", "Whirlipede", "Scolipede", "Yamask", "Yamask-Galar", "Cofagrigus", "Runerigus", "Trubbish", "Garbodor", "Vanillite", "Vanillish", "Vanilluxe", "Emolga", "Karrablast", "Escavalier", "Frillish", "Jellicent", "Ferroseed", "Ferrothorn", "Klink", "Klang", "Klinklang", "Shelmet", "Accelgor", "Genesect", "Binacle", "Barbaracle", "Bunnelby", "Diggersby", "Honedge", "Doublade", "Aegislash", "Heloptile", "Heliolisk", "Drampa", "Wimpod", "Golisopod", "Type: Null", "Silvally", "Blipbug", "Dottler", "Orbeetle", "Wooloo", "Dubwool", "Sizzlipede", "Centiskorch", "Clobbopus", "Grapploct",
+			// Starstorm Dex new mons
+				"Obductit", "Obductrio", "Extraterrestrio", "Paanecito", "Moveal", "Moveal-F", "Miltank-Paldea", "Probovine", "Bouffalant-Paldea", "Affrohm", "Bouffalancer", "Rhydon-Pallasanto", "Rhyvern", "Fabstract", "Hydranero", "Dabburreign",
+				// Starstorm Dex returning mons
+				"Nidoran-F", "Nidorina", "Nidoqueen", "Nidoran-M", "Nidorino", "Nidoking", "Marowak-Alola", "Staryu", "Starmie", "Smoochum", "Jynx", "Onix", "Steelix", "Remoraid", "Octillery", "Mantyke", "Mantine", "Aron", "Lairon", "Aggron", "Lunatone", "Solrock", "Baltoy", "Claydol", "Lileep", "Cradily", "Anorith", "Armaldo", "Budew", "Roselia", "Roserade", "Mr. Mime-Galar", "Mr. Rime", "Carnivine", "Munna", "Musharna", "Audino", "Venipede", "Whirlipede", "Scolipede", "Yamask", "Yamask-Galar", "Cofagrigus", "Runerigus", "Trubbish", "Garbodor", "Vanillite", "Vanillish", "Vanilluxe", "Emolga", "Karrablast", "Escavalier", "Frillish", "Jellicent", "Ferroseed", "Ferrothorn", "Klink", "Klang", "Klinklang", "Shelmet", "Accelgor", "Genesect", "Binacle", "Barbaracle", "Bunnelby", "Diggersby", "Honedge", "Doublade", "Aegislash", "Heloptile", "Heliolisk", "Drampa", "Wimpod", "Golisopod", "Type: Null", "Silvally", "Blipbug", "Dottler", "Orbeetle", "Wooloo", "Dubwool", "Sizzlipede", "Centiskorch", "Clobbopus", "Grapploct",
 
 			];
 			if (!svDex.includes(species.baseSpecies) && !svDex.includes(species.name)) { return [set.species + " is not available in Pokémon Scarlet/Violet."]; }
 		},
 		onBegin() { this.add('rule', 'Indigo Starstorm Whitelist: Only Indigo Starstorm Pokémon allowed (including SV HOME transfers)'); },
-	},
-	firststageonly: {
-		effectType: 'ValidatorRule',
-		name: 'First Stage Only',
-		desc: "Only allows Pokémon that can evolve and are the first stage in their evolution line",
-		onValidateSet(set) {
-			const species = this.dex.species.get(set.species || set.name);
-			// Exclude CAP Pokémon
-			if (species.tags && species.tags.includes('CAP' as any)) { return [set.species + " is not allowed (CAP Pokémon)."]; }
-			if (species.prevo && this.dex.species.get(species.prevo).gen <= this.gen) { return [set.species + " isn't the first in its evolution family."]; }
-			// Check if species can evolve (has nfe property OR has evos array with entries)
-			const canEvolve = species.nfe || (species.evos && species.evos.length > 0);
-			if (!canEvolve) { return [set.species + " doesn't have an evolution family."]; }
-		},
-		onBegin() { this.add('rule', 'First Stage Only: Only first-stage Pokémon that can evolve are allowed'); },
-	},
-	secondstageonly: {
-		effectType: 'ValidatorRule',
-		name: 'Second Stage Only',
-		desc: "Only allows Pokémon that are second stage and can still evolve further",
-		onValidateSet(set) {
-			const species = this.dex.species.get(set.species || set.name);
-			// Exclude CAP Pokémon
-			if (species.tags && species.tags.includes('CAP' as any)) { return [set.species + " is not allowed (CAP Pokémon)."]; }
-			// Must have a pre-evolution
-			if (!species.prevo || this.dex.species.get(species.prevo).gen > this.gen) { return [set.species + " is not a second stage Pokémon."]; }
-			// Must be able to evolve further
-			const canEvolve = species.nfe || (species.evos && species.evos.length > 0);
-			if (!canEvolve) { return [set.species + " cannot evolve further."]; }
-		},
-		onBegin() { this.add('rule', 'Second Stage Only: Only second-stage Pokémon that can still evolve are allowed'); },
-	},
-	allsecondstage: {
-		effectType: 'ValidatorRule',
-		name: 'All Second Stage',
-		desc: "Only allows Pokémon that are second stage (have a pre-evolution)",
-		onValidateSet(set) {
-			const species = this.dex.species.get(set.species || set.name);
-			if (species.tags && species.tags.includes('CAP' as any)) { return [set.species + " is not allowed (CAP Pokémon)."]; }
-			if (species.tags) {
-				const specialTags = ['Restricted Legendary', 'Mythical', 'Paradox', 'Sub-Legendary'];
-				for (const tag of specialTags) { if (species.tags.includes(tag as any)) { return [set.species + " is not allowed (special category: " + tag + ")."]; } }
-			}
-			if (!species.prevo || this.dex.species.get(species.prevo).gen > this.gen) { return [set.species + " is not a second stage Pokémon."]; }
-		},
-		onBegin() {
-			this.add('rule', 'All Second Stage: Only second-stage Pokémon are allowed');
-		},
-	},
-	allthirdstage: {
-		effectType: 'ValidatorRule',
-		name: 'All Third Stage',
-		desc: "Only allows Pokémon that are third stage (have two pre-evolutions in their line)",
-		onValidateSet(set) {
-			const species = this.dex.species.get(set.species || set.name);
-			// Must have a pre-evolution
-			if (!species.prevo) return [set.species + " is not a third stage Pokémon."];
-			// That pre-evolution must also have a pre-evolution
-			const prevoSpecies = this.dex.species.get(species.prevo);
-			if (!prevoSpecies.prevo || prevoSpecies.prevo === species.name) {
-				return [set.species + " is not a third stage Pokémon."];
-			}
-		},
-		onBegin() {
-			this.add('rule', 'All Third Stage: Only third-stage Pokémon are allowed');
-		},
-	},
-	firstorsecondstage: {
-		effectType: 'ValidatorRule',
-		name: 'First or Second Stage',
-		desc: "Only allows Pokémon that are first or second stage and can still evolve",
-		onValidateSet(set) {
-			const species = this.dex.species.get(set.species || set.name);
-			if (species.tags && species.tags.includes('CAP' as any)) { return [set.species + " is not allowed (CAP Pokémon)."]; }
-			// Special exception for Phione
-			if (species.name === 'Phione') return;
-			// Check if species can evolve (has nfe property OR has evos array with entries)
-			const canEvolve = species.nfe || (species.evos && species.evos.length > 0);
-			if (!canEvolve) { return [set.species + " cannot evolve further."]; }
-		},
-		onBegin() {
-			this.add('rule', 'First or Second Stage: Only Pokémon that can still evolve are allowed');
-		},
-	},
-	singlestageonly: {
-		effectType: 'ValidatorRule',
-		name: 'Single Stage Only',
-		desc: "Only allows Pokémon that do not evolve and have no pre-evolutions, excluding special categories",
-		onValidateSet(set) {
-			const species = this.dex.species.get(set.species || set.name);
-			// Special exceptions for gender-locked Pokémon that cannot evolve
-			// Male Combee and Male Salandit cannot evolve (only females can)
-			if ((species.name === 'Combee' || species.name === 'Salandit') && set.gender === 'M') {
-				return; // Allow male Combee/Salandit
-			}
-			// Exclude special categories (Legendary, Mythical, Paradox, Sub-Legendary, CAP)
-			if (species.tags) {
-				const specialTags = ['Restricted Legendary', 'Mythical', 'Paradox', 'Sub-Legendary', 'CAP'];
-				for (const tag of specialTags) {
-					if (species.tags.includes(tag as any)) {
-						return [set.species + " is not allowed (special category: " + tag + ")."];
-					}
-				}
-			}
-			// Must not have a pre-evolution
-			if (species.prevo && this.dex.species.get(species.prevo).gen <= this.gen) {
-				return [set.species + " is not a single-stage Pokémon (has a pre-evolution)."];
-			}
-			// Must not be able to evolve (no nfe property and no evos array)
-			const canEvolve = species.nfe || (species.evos && species.evos.length > 0);
-			if (canEvolve) {
-				return [set.species + " is not a single-stage Pokémon (can evolve)."];
-			}
-		},
-		onBegin() {
-			this.add('rule', 'Single Stage Only: Only Pokémon that do not evolve are allowed (no special categories)');
-		},
-	},
-	paradoxallowed: {
-		effectType: 'ValidatorRule',
-		name: 'Paradox Allowed',
-		desc: "Allows Paradox Pokémon but excludes Restricted Paradox",
-		onValidateSet(set) {
-			const species = this.dex.species.get(set.species || set.name);
-			// Exclude Restricted Paradox only
-			if (species.tags && species.tags.includes('Restricted Paradox' as any)) {
-				return [set.species + " is not allowed (Restricted Paradox)."];
-			}
-		},
-		onBegin() {
-			this.add('rule', 'Paradox Allowed: Paradox Pokémon allowed except Restricted Paradox');
-		},
 	},
 	limitparadox: {
 		effectType: 'ValidatorRule',

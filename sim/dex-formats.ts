@@ -163,7 +163,7 @@ export class RuleTable extends Map<string, string> {
 	}
 	/** After a RuleTable has been filled out, resolve its hardcoded numeric properties */
 	resolveNumbers(format: Format, dex: ModdedDex) {
-		const gameTypeMinTeamSize = ['triples', 'rotation'].includes(format.gameType as 'triples') ? 3 :
+		const gameTypeMinTeamSize = format.gameType === 'rotation' ? 3 :
 			format.gameType === 'doubles' ? 2 :
 			1;
 		// NOTE: These numbers are pre-calculated here because they're hardcoded
@@ -204,7 +204,6 @@ export class RuleTable extends Map<string, string> {
 		if (this.valueRules.get('pickedteamsize') === 'Auto') {
 			this.pickedTeamSize = (
 				['doubles', 'rotation'].includes(format.gameType) ? 4 :
-				format.gameType === 'triples' ? 6 :
 				3
 			);
 		}
@@ -592,7 +591,8 @@ export class DexFormats {
 					if (parseInt(value) <= 0) { throw new Error(`In rule "${ruleSpec}", "${value}" must be positive.`); }
 				}
 				const oldValue = ruleTable.valueRules.get(subformat.id);
-				if (oldValue === value) { if (!noWarn) { throw new Error(`Rule "${ruleSpec}" is redundant with existing rule "${subformat.id}=${value}"${ruleTable.blame(subformat.id)}.`); } } 
+				// Set length is a per-challenge choice, so a later Best Of always overrides the format's default.
+				if (oldValue === value) { if (!noWarn && subformat.id !== 'bestof') { throw new Error(`Rule "${ruleSpec}" is redundant with existing rule "${subformat.id}=${value}"${ruleTable.blame(subformat.id)}.`); } } 
 				else if (repealAndReplace) {
 					if (oldValue === undefined) {
 						if (subformat.mutuallyExclusiveWith && ruleTable.valueRules.has(subformat.mutuallyExclusiveWith)) {
@@ -602,7 +602,7 @@ export class DexFormats {
 						} else { throw new Error(`Rule "${ruleSpec}" is not replacing anything (it should not have "!!")`); }
 					}
 				} else {
-					if (oldValue !== undefined) { throw new Error(`Rule "${ruleSpec}" conflicts with "${subformat.id}=${oldValue}"${ruleTable.blame(subformat.id)} (Use "!! ${ruleSpec}" to override "${subformat.id}=${oldValue}".)`); }
+					if (oldValue !== undefined && subformat.id !== 'bestof') { throw new Error(`Rule "${ruleSpec}" conflicts with "${subformat.id}=${oldValue}"${ruleTable.blame(subformat.id)} (Use "!! ${ruleSpec}" to override "${subformat.id}=${oldValue}".)`); }
 					if (subformat.mutuallyExclusiveWith && ruleTable.valueRules.has(subformat.mutuallyExclusiveWith)) {
 						const oldRule = `"${subformat.mutuallyExclusiveWith}=${ruleTable.valueRules.get(subformat.mutuallyExclusiveWith)}"`;
 						throw new Error(`Format can't simultaneously have "${ruleSpec}" and ${oldRule}${ruleTable.blame(subformat.mutuallyExclusiveWith)} (Use "!! ${ruleSpec}" to override ${oldRule}.)`);

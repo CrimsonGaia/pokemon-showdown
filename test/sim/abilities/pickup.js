@@ -91,19 +91,4 @@ describe('Pickup', () => {
 		assert.holdsItem(battle.p1.active[0]);
 	});
 
-	it('should not pick up items from non-adjacent allies and enemies', () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples' });
-		battle.setPlayer('p1', { team: [
-			{ species: 'Ambipom', ability: 'pickup', moves: ['protect'] },
-			{ species: 'Regirock', ability: 'sturdy', moves: ['curse'] },
-			{ species: 'Arcanine', ability: 'flashfire', item: 'normalgem', moves: ['extremespeed'] },
-		] });
-		battle.setPlayer('p2', { team: [
-			{ species: 'Arcanine', ability: 'flashfire', item: 'firegem', moves: ['flamecharge'] },
-			{ species: 'Aggron', ability: 'sturdy', moves: ['rest'] },
-			{ species: 'Magikarp', ability: 'swiftswim', moves: ['splash'] },
-		] });
-		battle.makeChoices('move protect, move curse, move extremespeed 2', 'move flamecharge 2, move rest, move splash');
-		assert.false.holdsItem(battle.p1.active[0]);
-	});
 });

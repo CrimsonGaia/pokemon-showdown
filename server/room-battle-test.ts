@@ -106,9 +106,10 @@ export class TestBattle extends RoomBattle {
 		const slot = player.slot;
 		this[slot] = player;
 		if (playerOpts) {
+			player.trainer = playerOpts.trainer || '';
 			const options: AnyObject = {
 				name: player.name,
-				avatar: realUser ? `${realUser.avatar}` : '',
+				avatar: player.trainer || (realUser ? `${realUser.avatar}` : ''),
 				team: playerOpts.team || undefined,
 				rating: Math.round(playerOpts.rating || 0),
 			};
@@ -231,7 +232,7 @@ export class TestBattle extends RoomBattle {
 			if (!player.active) {
 				player.active = true;
 				this.timer.checkActivity();
-				this.room.add(`|player|${player.slot}|${user.name}|${user.avatar}|`);
+				this.room.add(`|player|${player.slot}|${user.name}|${player.trainer || user.avatar}|`);
 				Chat.runHandlers('onBattleJoin', player.slot, user, this.room);
 			}
 		}

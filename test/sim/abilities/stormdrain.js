@@ -34,23 +34,6 @@ describe('Storm Drain', () => {
 		assert.statStage(battle.p1.active[0], 'spa', 1);
 	});
 
-	it('should redirect single-target Water-type attacks to the user if it is a valid target', () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples' });
-		battle.setPlayer('p1', { team: [
-			{ species: 'Gastrodon', ability: 'stormdrain', moves: ['sleeptalk'] },
-			{ species: 'Azumarill', ability: 'thickfat', moves: ['aquajet'] },
-			{ species: 'Azumarill', ability: 'thickfat', moves: ['aquajet'] },
-		] });
-		battle.setPlayer('p2', { team: [
-			{ species: 'Azumarill', ability: 'thickfat', moves: ['aquajet'] },
-			{ species: 'Azumarill', ability: 'thickfat', moves: ['aquajet'] },
-			{ species: 'Azumarill', ability: 'thickfat', moves: ['aquajet'] },
-		] });
-		battle.makeChoices('move sleeptalk, move aquajet 1, move aquajet 1', 'move aquajet 3, move aquajet 3, move aquajet 2');
-		assert.statStage(battle.p1.active[0], 'spa', 3);
-		assert.false.fullHP(battle.p1.active[2]);
-		assert.false.fullHP(battle.p2.active[0]);
-	});
 
 	it('should redirect to the fastest Pokemon with the ability', () => {
 		battle = common.createBattle({ gameType: 'doubles' });

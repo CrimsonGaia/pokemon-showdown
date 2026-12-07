@@ -6,7 +6,7 @@
  * @license MIT
  */
 import { Dex, type ModdedDex, toID, type ID } from "./battle-dex";
-export type SearchType = ( 'pokemon' | 'type' | 'tier' | 'move' | 'flag' | 'tag' | 'item' | 'ability' | 'egggroup' | 'category' | 'article' | 'itemclass' | 'guardaction' | 'weak' | 'resist' | 'immune' | 'typecount' );
+export type SearchType = ( 'pokemon' | 'type' | 'tier' | 'move' | 'flag' | 'tag' | 'item' | 'ability' | 'egggroup' | 'category' | 'article' | 'itemclass' | 'guardaction' | 'weak' | 'resist' | 'immune' | 'typecount' | 'range' );
 export type SearchRow = ( [SearchType, ID, number?, number?] | ['sortpokemon' | 'sortmove' | 'sortitem', ''] | ['header' | 'html', string] );
 type SearchFilter = [string, string];
 /** ID, SearchType, index (if alias), offset (if offset alias) */
@@ -40,27 +40,13 @@ export class DexSearch {
 		resist: 15,
 		immune: 16,
 		typecount: 17,
+		range: 18,
 	};
 	/** Header display order for the bucket concat step: Guard Action, Flags, Tags and Abilities show above Moves. */
 	static displayOrder = [1, 2, 3, 12, 10, 13, 6, 4, 5, 7, 8, 9, 11];
-	static typeName = {
-		pokemon: 'Pok\u00e9mon',
-		type: 'Type',
-		tier: 'Tiers',
-		move: 'Moves',
-		flag: 'Flags',
-		tag: 'Tags',
-		item: 'Items',
-		ability: 'Abilities',
-		egggroup: 'Egg group',
-		category: 'Category',
-		article: 'Article',
-		itemclass: 'Item Class',
-		guardaction: 'Guard Action',
-		weak: 'Weaknesses',
-		resist: 'Resistances',
-		immune: 'Immunities',
-		typecount: 'Type Count',
+	static typeName = { 
+		pokemon: 'Pok\u00e9mon', type: 'Type', tier: 'Tiers', move: 'Moves', flag: 'Flags', tag: 'Tags', item: 'Items', ability: 'Abilities', egggroup: 'Egg group', category: 'Category', article: 'Article', 
+		itemclass: 'Item Class', guardaction: 'Guard Action', weak: 'Weaknesses', resist: 'Resistances', immune: 'Immunities', typecount: 'Type Count', range: 'Range',
 	};
 	firstPokemonColumn: 'Tier' | 'Number' = 'Number';
 	/**
@@ -75,16 +61,16 @@ export class DexSearch {
 	getTypedSearch(searchType: SearchType | '', format = '' as ID, speciesOrSet: ID | Dex.PokemonSet = '' as ID) {
 		if (!searchType) return null;
 		switch (searchType) {
-		case 'pokemon': return new BattlePokemonSearch('pokemon', format, speciesOrSet);
-		case 'item': return new BattleItemSearch('item', format, speciesOrSet);
-		case 'move': return new BattleMoveSearch('move', format, speciesOrSet);
-		case 'flag': return new BattleFlagSearch('flag', format, speciesOrSet);
-		case 'tag': return new BattleTagSearch('tag', format, speciesOrSet);
-		case 'guardaction': return new BattleGuardActionSearch('guardaction', format, speciesOrSet);
-		case 'tier': return new BattleTierSearch('tier', format, speciesOrSet);
-		case 'ability': return new BattleAbilitySearch('ability', format, speciesOrSet);
-		case 'type': return new BattleTypeSearch('type', format, speciesOrSet);
-		case 'category': return new BattleCategorySearch('category', format, speciesOrSet);
+			case 'pokemon': return new BattlePokemonSearch('pokemon', format, speciesOrSet);
+			case 'item': return new BattleItemSearch('item', format, speciesOrSet);
+			case 'move': return new BattleMoveSearch('move', format, speciesOrSet);
+			case 'flag': return new BattleFlagSearch('flag', format, speciesOrSet);
+			case 'tag': return new BattleTagSearch('tag', format, speciesOrSet);
+			case 'guardaction': return new BattleGuardActionSearch('guardaction', format, speciesOrSet);
+			case 'tier': return new BattleTierSearch('tier', format, speciesOrSet);
+			case 'ability': return new BattleAbilitySearch('ability', format, speciesOrSet);
+			case 'type': return new BattleTypeSearch('type', format, speciesOrSet);
+			case 'category': return new BattleCategorySearch('category', format, speciesOrSet);
 		}
 		return null;
 	}
@@ -146,10 +132,7 @@ export class DexSearch {
 	}
 	/** "fireweak" / "fire imm" / "weakfire" style queries; needs the whole type/flag name plus part of the matchup word. */
 	getMatchupRows(query: string): SearchRow[] {
-		const words: [string, string][] = [
-			['weakness', 'weak'], ['weak', 'weak'], ['resistance', 'resist'], ['resists', 'resist'], ['resist', 'resist'],
-			['immunity', 'immune'], ['immune', 'immune'],
-		];
+		const words: [string, string][] = [['weakness', 'weak'], ['weak', 'weak'], ['resistance', 'resist'], ['resists', 'resist'], ['resist', 'resist'], ['immunity', 'immune'], ['immune', 'immune'],];
 		const found: { [key: string]: SearchRow } = {};
 		const order = DexSearch.matchupKinds;
 		const subjects = DexSearch.getMatchupSubjects();
@@ -168,15 +151,21 @@ export class DexSearch {
 	}
 	/** "monotype"/"mono type"/"dualtype"/"dual type" style queries and aliases (Pokemon search only). */
 	getTypeCountRows(query: string): SearchRow[] {
-		const aliases: [string, '1' | '2'][] = [
-			['monotype', '1'], ['mono', '1'], ['singletype', '1'], ['onetype', '1'],
-			['dualtype', '2'], ['dual', '2'], ['twotype', '2'], ['multitype', '2'],
-		];
+		const aliases: [string, '1' | '2'][] = [['monotype', '1'], ['mono', '1'], ['singletype', '1'], ['onetype', '1'], ['dualtype', '2'], ['dual', '2'], ['twotype', '2'], ['multitype', '2'],];
 		const found: { [value: string]: SearchRow } = {};
-		for (const [word, value] of aliases) {
-			if (word.length >= query.length && word.startsWith(query)) found[value] = ['typecount', value as ID, 0, 0];
-		}
+		for (const [word, value] of aliases) { if (word.length >= query.length && word.startsWith(query)) found[value] = ['typecount', value as ID, 0, 0]; }
 		return Object.keys(found).sort().map(key => found[key]);
+	}
+	/** "range", "all foes", "user" style queries: move target filters (move search only). */
+	getRangeRows(query: string): SearchRow[] {
+		if (query.length < 2) return [];
+		const rangeQuery = query.startsWith('range') ? query.slice(5) : null;
+		const rows: SearchRow[] = [];
+		for (const [id, label] of Dex.moveRangeLabels) {
+			const labelId = toID(label);
+			if (rangeQuery !== null ? labelId.startsWith(rangeQuery) : labelId.startsWith(query)) rows.push(['range', id as ID, 0, query.length]);
+		}
+		return rows;
 	}
 	// region FIlters
 	addFilter(entry: SearchFilter | SearchRow): boolean {
@@ -218,7 +207,13 @@ export class DexSearch {
 			return true;
 		} else if (this.typedSearch.searchType === 'move') {
 			if (type === this.sortCol) this.sortCol = null;
-			if (!['type', 'category', 'flag', 'pokemon'].includes(type)) return false;
+			if (!['type', 'category', 'flag', 'pokemon', 'range'].includes(type)) return false;
+			if (type === 'range') {
+				const rangeId = Dex.moveRangeLabels.find(([id]) => toID(id) === toID(entry[1]))?.[0];
+				if (!rangeId) return false;
+				entry[1] = rangeId;
+				if (this.filters?.some(filter => filter[0] === type && filter[1] === rangeId)) return true;
+			}
 			if (type === 'type') entry[1] = this.capitalizeFirst(entry[1]);
 			if (type === 'category') entry[1] = this.capitalizeFirst(entry[1]);
 			if (type === 'flag') entry[1] = toID(entry[1]);
@@ -238,9 +233,6 @@ export class DexSearch {
 			}
 			if (!this.filters) this.filters = [];
 			this.results = null;
-			// Toggle: clicking an already-active class chip again removes it (back to unfiltered),
-			// matching how clicking the same filter chip elsewhere is expected to behave - previously
-			// this branch only ever no-op'd on a repeat click instead of removing the filter.
 			for (let i = 0; i < this.filters.length; i++) {
 				const filter = this.filters[i];
 				if (filter[0] === type && filter[1] === entry[1]) {
@@ -331,11 +323,6 @@ export class DexSearch {
 		// i represents the location of the search index we're looking at
 		let i = DexSearch.getClosest(query);
 		this.exactMatch = (BattleSearchIndex[i][0] === query);
-		// Even with output buffer buckets, we make multiple passes through
-		// the search index. searchPasses is a queue of which pass we're on:
-		// [passType, i, query]
-		// By doing an alias pass after the normal pass, we ensure that
-		// mid-word matches only display after start matches.
 		let passType: SearchPassType | '' = '';
 		/**
 		 * pass types:
@@ -427,7 +414,7 @@ export class DexSearch {
 			let typeIndex = DexSearch.typeTable[type];
 			// For performance, with a query length of 1, we only fill the first bucket
 			if (query.length === 1 && typeIndex !== (searchType ? searchTypeIndex : 1)) continue;
-						// For pokemon queries, accept types/tier/abilities/moves/eggroups/flags/tags/guard actions as filters
+			// For pokemon queries, accept types/tier/abilities/moves/eggroups/flags/tags/guard actions as filters
 			if (searchType === 'pokemon' && (typeIndex === 5 || (typeIndex > 7 && typeIndex !== 10 && typeIndex !== 12 && typeIndex !== 13))) continue;
 			// For move queries, accept types/categories/flags as filters
 			if (searchType === 'move' && ((typeIndex !== 8 && typeIndex !== 10 && typeIndex > 4) || typeIndex === 3)) continue;
@@ -437,6 +424,8 @@ export class DexSearch {
 			if (searchType === 'item' && typeIndex !== searchTypeIndex && typeIndex !== 11) continue;
 			// For ability queries, don't accept anything else as a filter
 			if (searchType === 'ability' && typeIndex !== searchTypeIndex) continue;
+			// For guard action queries, don't accept anything else as a filter
+			if (searchType === 'guardaction' && typeIndex !== searchTypeIndex) continue;
 			// Query was a type name followed 'type'; only show types
 			if (qFilterType === 'type' && typeIndex !== 2) continue;
 			// For flag queries, accept flags/moves as filters
@@ -497,9 +486,7 @@ export class DexSearch {
 			topbuf = topbuf.concat(bufs[topbufIndex]);
 			bufs[topbufIndex] = [];
 		}
-		// An exact flag/tag name match is unambiguous and shouldn't get buried under a flood of
-		// unrelated alias matches in the home-type bucket (e.g. Mega Evolution aliases burying the
-		// "Mega" tag itself) - promote it ahead of the home-type dump below.
+		// An exact flag/tag name match is unambiguous and shouldn't get buried under a flood of unrelated alias matches in the home-type bucket (e.g. Mega Evolution aliases burying the "Mega" tag itself)
 		for (const exactIdx of [10, 13]) {
 			if (exactIdx === searchTypeIndex) continue;
 			const table = exactIdx === 10 ? BattleFlags : BattleTags;
@@ -522,17 +509,17 @@ export class DexSearch {
 			for (const tierName of BattlePokemonSearch.ISL_TIER_ORDER) {
 				if (!allowed.has(tierName)) continue;
 				const normalizedTier = toID(tierName);
-				if (
-					normalizedQuery === 'tier' ||
-					normalizedQuery === 'tiers' ||
-					normalizedTier.startsWith(normalizedQuery)
-				) { matches.push(['tier', tierName as ID, 0, Math.min(normalizedQuery.length, tierName.length)]); }
+				if (normalizedQuery === 'tier' || normalizedQuery === 'tiers' || normalizedTier.startsWith(normalizedQuery)) { matches.push(['tier', tierName as ID, 0, Math.min(normalizedQuery.length, tierName.length)]); }
 			}
 			if (matches.length) { topbuf = [['header', 'Tiers'], ...matches, ...topbuf]; }
 		}
 		if (searchType === 'pokemon') {
 			const typeCountRows = this.getTypeCountRows(originalQuery);
 			if (typeCountRows.length) { topbuf = [...topbuf, ...typeCountRows]; }
+		}
+		if (searchType === 'move') {
+			const rangeRows = this.getRangeRows(originalQuery);
+			if (rangeRows.length) { topbuf = [...topbuf, ['header', 'Range'], ...rangeRows]; }
 		}
 		if (instafilter && count < 20) { bufs.push(this.instafilter(searchType, instafilter[0], instafilter[1])); }
 		const orderedBufs = DexSearch.displayOrder.map(idx => bufs[idx]).concat(bufs.slice(14));
@@ -564,8 +551,6 @@ export class DexSearch {
 					break;
 				case 'flag': {
 					if (fId === 'infusible') {
-						// Infusible Slots are a species-level stat, not a learnable move flag - section
-						// by slot count instead of the usual single "X Pok\u00e9mon" bucket.
 						const bySlotCount: { [count: number]: ID[] } = {};
 						for (const id in BattlePokedex) {
 							const slots = this.dex.species.get(id).infusibleSlots || 0;
@@ -583,19 +568,18 @@ export class DexSearch {
 					buf.push(['header', `${flagName} Pok\u00e9mon`]);
 					const movePokemon = (typeof BattleFlagPokemonIndex !== 'undefined' && BattleFlagPokemonIndex[fId]) || null;
 					if (movePokemon) {
-						const ids = Object.keys(movePokemon).sort((a, b) =>
-							movePokemon[b] - movePokemon[a] || this.dex.species.get(a).num - this.dex.species.get(b).num);
+						const ids = Object.keys(movePokemon).sort((a, b) => movePokemon[b] - movePokemon[a] || this.dex.species.get(a).num - this.dex.species.get(b).num);
 						for (const id of ids) { (illegal && id in illegal ? illegalBuf : buf).push(['pokemon', id as ID]); }
 					}
 					break;
 				}
 				case 'tag': {
-					const tagName = (BattleTags && BattleTags[fId] && BattleTags[fId].name) || (fId.charAt(0).toUpperCase() + fId.slice(1));
+					const megaLetter = /^mega([xyzaq])$/.exec(fId);
+					const tagName = megaLetter ? `Mega ${megaLetter[1].toUpperCase()}` : (BattleTags && BattleTags[fId] && BattleTags[fId].name) || (fId.charAt(0).toUpperCase() + fId.slice(1));
 					buf.push(['header', `${tagName} Pok\u00e9mon`]);
 					for (let id in BattlePokedex) {
 						const species = this.dex.species.get(id);
-						const hasTag = fId === 'mega' ? isMegaSpecies(species) :(species.tags || []).some(tag => toID(tag) === fId);
-						if (hasTag) { (illegal && id in illegal ? illegalBuf : buf).push(['pokemon', id as ID]); }
+						if (speciesHasTag(species, fId)) { (illegal && id in illegal ? illegalBuf : buf).push(['pokemon', id as ID]); }
 					}
 					break;
 				}
@@ -626,16 +610,16 @@ export class DexSearch {
 			}
 		} else if (searchType === 'item') {
 			switch (fType) {
-			case 'itemclass' as any:
-			const classId = BattleItemSearch.normalizeItemClass(fId === 'berries' ? 'berry' : fId);
-			const className = BattleItemSearch.itemClassNames[classId] || classId;
-			buf.push(['header', `${className} items`]);
-			for (let id in BattleItems) {
-				const item = this.dex.items.get(id);
-				const itemClasses = BattleItemSearch.prototype.getItemClass(item);
-				if (itemClasses.includes(classId)) { buf.push(['item', id as ID]); }
-			}
-			break;
+				case 'itemclass' as any:
+				const classId = BattleItemSearch.normalizeItemClass(fId === 'berries' ? 'berry' : fId);
+				const className = BattleItemSearch.itemClassNames[classId] || classId;
+				buf.push(['header', `${className} items`]);
+				for (let id in BattleItems) {
+					const item = Dex.items.get(id);
+					const itemClasses = BattleItemSearch.prototype.getItemClass(item);
+					if (itemClasses.includes(classId)) { (illegal && id in illegal ? illegalBuf : buf).push(['item', id as ID]); }
+				}
+				break;
 			}
 		}
 		return [...buf, ...illegalBuf];
@@ -669,9 +653,7 @@ abstract class BattleTypedSearch<T extends SearchType> {
 	// `species` is the second of two base filters. It constrains results to things that species can use, and affects the default sort.
 	species = '' as ID;
 	set: Dex.PokemonSet | null = null;
-	protected formatType: 'doubles' | 'bdsp' | 'bdspdoubles' | 'rs' | 'bw1' | 'letsgo' | 'metronome' | 'natdex' | 'nfe' |
-		'ssdlc1' | 'ssdlc1doubles' | 'predlc' | 'predlcdoubles' | 'predlcnatdex' | 'svdlc1' | 'svdlc1doubles' |
-		'svdlc1natdex' | 'stadium' | 'lc' | 'indigostarstorm' | null = null;
+	protected formatType: 'doubles' | 'bdsp' | 'bdspdoubles' | 'rs' | 'bw1' | 'letsgo' | 'metronome' | 'natdex' | 'nfe' | 'ssdlc1' | 'ssdlc1doubles' | 'predlc' | 'predlcdoubles' | 'predlcnatdex' | 'svdlc1' | 'svdlc1doubles' | 'svdlc1natdex' | 'stadium' | 'lc' | 'indigostarstorm' | null = null;
 	isDoubles = false;
 	// Cached copy of what the results list would be with only base filters (i.e. with an empty `query` and `filters`)
 	baseResults: SearchRow[] | null = null;
@@ -764,7 +746,6 @@ abstract class BattleTypedSearch<T extends SearchType> {
 			results = [...this.baseResults];
 			illegalResults = null;
 		}
-		if (this.defaultFilter) { results = this.defaultFilter(results); }
 		if (sortCol) {
 			results = results.filter(([rowType]) => rowType === this.searchType);
 			results = this.sort(results, sortCol, reverseSort);
@@ -824,13 +805,9 @@ abstract class BattleTypedSearch<T extends SearchType> {
 			console.log('[DEBUG canLearn] learnset for', learnsetid, ':', learnset ? Object.keys(learnset).slice(0, 5) : 'undefined');
 			if (learnset && moveid in learnset) { console.log('[DEBUG canLearn] Move found!', moveid, 'data:', learnset[moveid], 'checking for genChar:', genChar); }
 			const eggMovesOnly = this.eggMovesOnly(learnsetid, speciesid);
-			// Prevo/base-forme-exclusive move (see build-indexes) - only counts for the species that
-			// directly owns this learnset entry, not one reached by walking up via nextLearnsetid.
-			const isExclusiveElsewhere = learnset && moveid in learnset &&
-				learnset[moveid].includes('x') && learnsetid !== speciesid;
-			if (learnset && (moveid in learnset) && !isExclusiveElsewhere && (!this.format.startsWith('tradebacks') ? learnset[moveid].includes(genChar) :
-				learnset[moveid].includes(genChar) || (learnset[moveid].includes(`${gen + 1}`) && move.gen === gen)) && (!eggMovesOnly || (learnset[moveid].includes('e') && this.dex.gen === 9))
-			) { return true; }
+			// Prevo/base-forme-exclusive move 
+			const isExclusiveElsewhere = learnset && moveid in learnset && learnset[moveid].includes('x') && learnsetid !== speciesid;
+			if (learnset && (moveid in learnset) && !isExclusiveElsewhere && (!this.format.startsWith('tradebacks') ? learnset[moveid].includes(genChar) : learnset[moveid].includes(genChar) || (learnset[moveid].includes(`${gen + 1}`) && move.gen === gen)) && (!eggMovesOnly || (learnset[moveid].includes('e') && this.dex.gen === 9))) { return true; }
 			learnsetid = this.nextLearnsetid(learnsetid, speciesid, true);
 		}
 		return false;
@@ -865,15 +842,26 @@ abstract class BattleTypedSearch<T extends SearchType> {
 	abstract getDefaultResults(): SearchRow[];
 	abstract getBaseResults(): SearchRow[];
 	abstract filter(input: SearchRow, filters: string[][]): boolean;
-	defaultFilter?(input: SearchRow[]): SearchRow[];
 	abstract sort(input: SearchRow[], sortCol: string, reverseSort?: boolean): SearchRow[];
 }
 //region Pokemon Search
 // Species#isMega only knows Mega/Mega-X/Mega-Y, missing this fork's Mega-Z/Q/A, Stellar and per-forme Megas.
 function isMegaSpecies(species: Dex.Species) { return !!(species.isMega || (species.tags || []).includes('Mega') || /mega/i.test(species.forme || '')); }
+// A Mega's letter comes from its forme name; a plain "Mega" forme is X, same as the server.
+function megaLetterOf(species: Dex.Species) {
+	const match = /Mega(?:-([XYZAQ]))?(?:-|$)/.exec(species.forme || '');
+	return match ? match[1] || 'X' : '';
+}
+/** Matches a species against a tag filter value, including "Mega" and "Mega X/Y/Z/A/Q". */
+function speciesHasTag(species: Dex.Species, tagId: string) {
+	if (tagId === 'mega') return isMegaSpecies(species);
+	const letter = /^mega([xyzaq])$/.exec(tagId);
+	if (letter) return megaLetterOf(species) === letter[1].toUpperCase();
+	return (species.tags || []).some(tag => toID(tag) === tagId);
+}
 class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 	override sortRow: SearchRow = ['sortpokemon', ''];
-	static readonly ISL_TIER_ORDER = ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε', 'Reg λ', 'Reg ψ', 'Reg ν', 'Reg φ'];
+	static readonly ISL_TIER_ORDER = Dex.islRegulations.map(reg => reg.tier);
 	private static readonly ISL_FORMAT_ALIASES: {[k: string]: string} = {
 		rega: 'Reg α', regalpha: 'Reg α', alpha: 'Reg α',
 		regd: 'Reg Δ', regdelta: 'Reg Δ', delta: 'Reg Δ',
@@ -913,20 +901,10 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		regulationsetnu: 'Reg ν',
 		regulationsetphi: 'Reg φ',
 	};
-	private static readonly ISL_ALLOWED_TIERS: {[k: string]: string[]} = {
-		'Reg α': ['Reg α'],
-		'Reg Δ': ['Reg α', 'Reg Δ'],
-		'Reg ι': ['Reg ι'],
-		'Reg β': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β'],
-		'Reg ζ': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ'],
-		'Reg γ': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ'],
-		'Reg Θ': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ'],
-		'Reg ε': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε'],
-		'Reg λ': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε', 'Reg λ'],
-		'Reg ψ': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε', 'Reg λ', 'Reg ψ'],
-		'Reg ν': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε', 'Reg λ', 'Reg ψ', 'Reg ν'],
-		'Reg φ': ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε', 'Reg λ', 'Reg ψ', 'Reg ν', 'Reg φ'],
-	};
+	private static readonly ISL_ALLOWED_TIERS: {[k: string]: string[]} = Dex.islRegulations.reduce((map, reg) => {
+		map[reg.tier] = reg.allows;
+		return map;
+	}, {} as {[k: string]: string[]});
 	getAllowedISLTiers(format: ID): Set<string> {
 		const normalized = toID(format);
 		const currentTier = BattlePokemonSearch.ISL_FORMAT_ALIASES[normalized];
@@ -968,16 +946,7 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		const dex = this.dex;
 		let table = BattleTeambuilderTable;
 		if (isVGCOrBS) { table = table[`gen${dex.gen}vgc`]; } 
-		else if (
-			table[`gen${dex.gen}doubles`] && 
-			this.formatType !== 'ssdlc1doubles' && this.formatType !== 'predlcdoubles' &&
-			this.formatType !== 'svdlc1doubles' && this.formatType !== 'indigostarstorm' &&
-			!this.formatType?.includes('natdex') && ( 
-				format.includes('doubles') || format.includes('triples') ||
-				format === 'freeforall' || format.startsWith('ffa') ||
-				format === 'partnersincrime' 
-			)
-		) {
+		else if (table[`gen${dex.gen}doubles`] && this.formatType !== 'ssdlc1doubles' && this.formatType !== 'predlcdoubles' && this.formatType !== 'svdlc1doubles' && this.formatType !== 'indigostarstorm' && !this.formatType?.includes('natdex') && ( format.includes('doubles'))) {
 			table = table[`gen${dex.gen}doubles`];
 			isDoublesOrBS = true;
 		}
@@ -1049,19 +1018,14 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 				if (sp.num === 0) return false;
 				if (sp.num >= 10000 || sp.num < 0) return true;
 				if (sp.isNonstandard === 'Past') return false;
+				const tier = this.getTier(sp);
+				if (tier === 'Illegal' || tier === 'Unreleased') return false;
 				return true;
 			});
 			// Build results: special categories first, then reverse tier order
 			const allowedTiersFinal = this.getAllowedISLTiers(format);
 			const reversedTiers = BattlePokemonSearch.ISL_TIER_ORDER.filter(t => allowedTiersFinal.has(t)).reverse();
-			const specialSectionsFinal = [
-				'Restricted Mythical Pokémon',
-				'Restricted Legendary Pokémon',
-				'Restricted Paradox Pokémon',
-				'Mythical Pokémon',
-				'Legendary Pokémon',
-				'Paradox Pokémon',
-			];
+			const specialSectionsFinal = ['Restricted Mythical Pokémon', 'Restricted Legendary Pokémon', 'Restricted Paradox Pokémon', 'Mythical Pokémon', 'Legendary Pokémon', 'Paradox Pokémon',];
 			const finalSectionOrder = [...specialSectionsFinal, ...reversedTiers];
 			const bySection: {[k: string]: SearchRow[]} = Object.create(null);
 			for (const s of finalSectionOrder) bySection[s] = [];
@@ -1129,8 +1093,6 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		return results;
 	}
 	// Infusible Slots are a species-level stat, not a tier - group by slot count instead of the
-	// usual tier-based header sections whenever the Infusible flag filter is active.
-	// Types-only multiplier (flags: 1.5x / 2/3x) plus, for immunity, the ability that grants it.
 	private getMatchupInfo(species: Dex.Species, subject: { id: string, name: string, isType: boolean }): { mult: number, immuneAbility: string | null } {
 		let mult = 1;
 		for (const defType of species.types) {
@@ -1258,8 +1220,7 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 				if (filterType === 'weak' ? info.mult <= 1 : filterType === 'resist' ? !(info.mult > 0 && info.mult < 1) : !(info.mult === 0 || info.immuneAbility)) return false;
 				break;
 			}
-			case 'tag': if (value === 'Mega') { if (!isMegaSpecies(species)) return false; }
-				else { if (!species.tags || !species.tags.includes(value)) return false; }
+			case 'tag': if (!speciesHasTag(species, toID(value))) return false;
 				break;
 			case 'guardaction': if (!species.guardAction || !species.guardAction.includes(value)) return false;
 				break;
@@ -1271,20 +1232,11 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		const sortOrder = reverseSort ? -1 : 1;
 		if (sortCol === 'tier') {
 			const tierOrder = ['Reg α', 'Reg Δ', 'Reg ι', 'Reg β', 'Reg ζ', 'Reg γ', 'Reg Θ', 'Reg ε', 'Reg λ', 'Reg ψ', 'Reg ν', 'Reg φ'];
-			const categoryOrder = [
-				'Restricted Legendary',
-				'Restricted Mythical',
-				'Restricted Paradox',
-				'Legendary',
-				'Mythical',
-				'Paradox',
-			];
+			const categoryOrder = ['Restricted Legendary', 'Restricted Mythical', 'Restricted Paradox', 'Legendary', 'Mythical', 'Paradox',];
 			const getCategoryPriority = (species: Dex.Species): number => {
 				const base = this.dex.species.get(species.baseSpecies || species.name);
 				const tags = base.tags || [];
-				for (let i = 0; i < categoryOrder.length; i++) {
-					if (tags.includes(categoryOrder[i])) return i;
-				}
+				for (let i = 0; i < categoryOrder.length; i++) { if (tags.includes(categoryOrder[i])) return i; }
 				return categoryOrder.length; // Non-special categories have lowest priority
 			};
 			return results.sort(([rowType1, id1], [rowType2, id2]) => {
@@ -1356,7 +1308,6 @@ class BattleAbilitySearch extends BattleTypedSearch<'ability'> {
 			abilitySet = [['header', "Ability Set 1"]];
 			if (a0) abilitySet.push(['ability', toID(a0)]);
 			if (a1) abilitySet.push(['ability', toID(a1)]);
-
 			if (aH || aS) {
 				abilitySet.push(['header', "Ability Set 2"]);
 				if (aH) abilitySet.push(['ability', toID(aH)]);
@@ -1395,12 +1346,7 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 	getTable() { return BattleItems; }
 	override sortRow: SearchRow = ['sortitem', ''];
 	getDefaultResults(): SearchRow[] {
-		let table: any = BattleTeambuilderTable;
-		if ((this.formatType as any) === 'indigostarstorm') { table = table['gen9indigostarstorm']; } 
-		else if (this.formatType === 'natdex') { table = table[`gen${this.dex.gen}natdex`]; } 
-		else if (this.formatType?.endsWith('doubles')) { table = table[`gen${this.dex.gen}doubles`]; } 
-		else if (this.dex.gen < 9) { table = table[`gen${this.dex.gen}`]; } 
-		else { table = table['gen9'] || table; }
+		const table: any = BattleTeambuilderTable['gen9indigostarstorm'];
 		if (!table || (!table.items && !table.itemSet)) return [];
 		if (!table.itemSet) {
 			table.itemSet = table.items.map((r: any) => {
@@ -1414,106 +1360,22 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 			const forcedForme = (item as any).forcedForme || '';
 			return !!((item as any).onMemory || /^Silvally-/.test(forcedForme) || (item as any).onDrive || /^Genesect-/.test(forcedForme));
 		};
-		const isNonstandardItem = (item: Dex.Item) => !!(item as any).isNonstandard;
 		const isExcludedItem = (item: Dex.Item) => {
 			if (!item?.exists) return true;
 			const id = item.id || '';
 			const name = item.name || '';
-			if (isNonstandardItem(item)) return true;
+			if (item.isNonstandard) return true;
 			if (isSpeciesSpecificLegacyItem(item)) return true;
 			if ((item as any).isGem || id.endsWith('gem') || /\bGem\b/i.test(name)) return true;
 			if ( id.endsWith('fossil') || id.startsWith('fossilized') || /\bFossil\b/i.test(name) || /\bFossilized\b/i.test(name)) return true;
 			if (id.endsWith('incense') || /\bIncense\b/i.test(name)) return true;
 			return false;
 		};
-		const isISL = (this.formatType as any) === 'indigostarstorm' || this.dex?.modid === 'gen9indigostarstorm' ||
-			(this.format || '').includes('isl') || (this.format || '').includes('indigostarstorm');
-		console.log('[ITEM SEARCH BRANCH]', {
-			format: this.format,
-			formatType: this.formatType,
-			dexModid: this.dex?.modid,
-			isISL,
-		});
-		if (!isISL) {
-			const baseResults: SearchRow[] = table.itemSet;
-			const results: SearchRow[] = [];
-			let inUselessSection = false;
-			for (const row of baseResults) {
-				if (row[0] === 'header') {
-					inUselessSection = row[1] === 'Useless items';
-					if (inUselessSection) continue;
-					results.push(row);
-					continue;
-				}
-				if (inUselessSection) continue;
-				if (row[0] !== 'item') {
-					results.push(row);
-					continue;
-				}
-				const item = this.dex.items.get(row[1]);
-				if (isExcludedItem(item)) continue;
-				results.push(row);
-			}
-			const typeboostRows: SearchRow[] = [];
-			const speciesSpecificRows: SearchRow[] = [];
-			const megaStoneRows: SearchRow[] = [];
-			const sweetRows: SearchRow[] = [];
-			const pokeballRows: SearchRow[] = [];
-			const flingRows: SearchRow[] = [];
-			const nouseRows: SearchRow[] = [];
-			for (let id in BattleItems) {
-				const item = this.dex.items.get(id);
-				if (isExcludedItem(item)) continue;
-				const row: SearchRow = ['item', item.id];
-				const itemClasses = this.getItemClass(item);
-				if (itemClasses.includes('typeboost')) typeboostRows.push(row);
-				else if (itemClasses.includes('megastone')) megaStoneRows.push(row);
-				else if (itemClasses.includes('species')) speciesSpecificRows.push(row);
-				else if (itemClasses.includes('sweets')) sweetRows.push(row);
-				else if (itemClasses.includes('pokeball')) pokeballRows.push(row);
-			}
-			typeboostRows.sort((a, b) => this.dex.items.get(a[1]).name.localeCompare(this.dex.items.get(b[1]).name));
-			speciesSpecificRows.sort((a, b) => this.dex.items.get(a[1]).name.localeCompare(this.dex.items.get(b[1]).name));
-			megaStoneRows.sort((a, b) => this.dex.items.get(a[1]).name.localeCompare(this.dex.items.get(b[1]).name));
-			sweetRows.sort((a, b) => this.dex.items.get(a[1]).name.localeCompare(this.dex.items.get(b[1]).name));
-			pokeballRows.sort((a, b) => this.dex.items.get(a[1]).name.localeCompare(this.dex.items.get(b[1]).name));
-			if (typeboostRows.length) {
-				results.push(['header', 'Type Boost']);
-				for (const row of typeboostRows) results.push(row);
-			}
-			if (speciesSpecificRows.length) {
-				results.push(['header', 'Pokémon-specific Items']);
-				for (const row of speciesSpecificRows) results.push(row);
-			}
-			if (megaStoneRows.length) {
-				results.push(['header', 'Mega Stones']);
-				for (const row of megaStoneRows) results.push(row);
-			}
-			if (sweetRows.length) {
-				results.push(['header', 'Alcremie Sweets']);
-				for (const row of sweetRows) results.push(row);
-			}
-			if (pokeballRows.length) {
-				results.push(['header', 'Poké Balls']);
-				for (const row of pokeballRows) results.push(row);
-			}
-			if (nouseRows.length) {
-				results.push(['header', 'No Battle Effect']);
-				for (const row of nouseRows) results.push(row);
-			}
-			if (flingRows.length) {
-				results.push(['header', 'Fling Only']);
-				for (const row of flingRows) results.push(row);
-			}
-			return results;
-		}
-		// ISL: use itemSet as the candidate source and filter by actual ISL item data,
-		// but do NOT require an explicit mod Items entry just to display inherited items.
 		const legalItems: Dex.Item[] = [];
 		const seen = new Set<ID>();
 		for (const row of table.itemSet as SearchRow[]) {
 			if (row[0] !== 'item') continue;
-			const item = this.dex.items.get(row[1]);
+			const item = Dex.items.get(row[1]);
 			if (!item?.exists) continue;
 			if (seen.has(item.id)) continue;
 			if (isExcludedItem(item)) continue;
@@ -1569,22 +1431,16 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 					if (!bucket.tags.length) continue; // skip Unsorted and TM/TR/HM during tag matching
 					let denied = false;
 					let allowed = bucket.tags.length === 0;
-
 					for (const tag of bucket.tags) {
 						if (tag.startsWith('!')) {
 							if (itemTags.includes(tag.slice(1))) {
 								denied = true;
 								break;
 							}
-						} else {
-							if (itemTags.includes(tag)) {
-								allowed = true;
-							}
-						}
+						} 
+						else { if (itemTags.includes(tag)) { allowed = true; } }
 					}
-
 					if (denied || !allowed) continue;
-
 					if (!bucket.rows) bucket.rows = [];
 					bucket.rows.push(['item', item.id]);
 					used.add(item.id);
@@ -1599,7 +1455,7 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 			let rows: SearchRow[] = [];
 			if (bucket.label === 'Uncategorized items') { rows = unsortedRows; } 
 			else { rows = ((bucket as any).rows || []) as SearchRow[]; }
-			rows.sort((a, b) => this.dex.items.get(a[1]).name.localeCompare(this.dex.items.get(b[1]).name));
+			rows.sort((a, b) => Dex.items.get(a[1]).name.localeCompare(Dex.items.get(b[1]).name));
 			if (rows.length) {
 				results.push(['header', bucket.label]);
 				results.push.apply(results, rows);
@@ -1609,8 +1465,10 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 	}
 	getBaseResults(): SearchRow[] {
 		if (!this.species) return this.getDefaultResults();
-		const speciesName = this.dex.species.get(this.species).name;
-		const results = this.getDefaultResults();
+		const species = Dex.species.get(this.species);
+		const speciesName = species.name;
+		let results = this.getDefaultResults();
+		if (!species.nfe) results = results.filter(row => row[1] !== 'eviolite');
 		const speciesSpecific: SearchRow[] = [];
 		const abilitySpecific: SearchRow[] = [];
 		const abilityItem = {
@@ -1618,28 +1476,15 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 			quarkdrive: 'boosterenergy',
 			// poisonheal: 'toxicorb',
 			// toxicboost: 'toxicorb',
-			// flareboost: 'flameorb',
 		}[toID(this.set?.ability) as string];
 		for (const row of results) {
 			if (row[0] !== 'item') continue;
-			const item = this.dex.items.get(row[1]);
+			const item = Dex.items.get(row[1]);
 			if (item.itemUser?.includes(speciesName)) speciesSpecific.push(row);
 			if (abilityItem === item.id) abilitySpecific.push(row);
 		}
-		if (speciesSpecific.length) {
-			return [
-				['header', speciesName + '-only'],
-				...speciesSpecific,
-				...results,
-			];
-		}
-		if (abilitySpecific.length) {
-			return [
-				['header', `Specific to ${this.set!.ability!}`],
-				...abilitySpecific,
-				...results,
-			];
-		}
+		if (speciesSpecific.length) { return [['header', speciesName + '-only'], ...speciesSpecific, ...results,]; }
+		if (abilitySpecific.length) { return [['header', `Specific to ${this.set!.ability!}`], ...abilitySpecific, ...results,]; }
 		return results;
 	}
 	static itemClassNames: {[k: string]: string} = {
@@ -1659,7 +1504,6 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 		species: 'Species-specific',
 		megastone: 'Mega Stone',
 		typeboost: 'Type Boost',
-		sweets: 'Sweets',
 		zcrystals: 'Z-Crystals',
 		evostones: 'Evo Stones',
 		weather: 'Weather',
@@ -1670,61 +1514,37 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 	static normalizeItemClass(tag: string) {
 		const id = toID(tag || '');
 		const aliases: {[k: string]: string} = {
-			tradeevolution: 'tradeevo',
-			tradeevo: 'tradeevo',
-			pokeball: 'pokeball',
-			pokeballs: 'pokeball',
+			tradeevolution: 'tradeevo', tradeevo: 'tradeevo',
+			pokeball: 'pokeball', pokeballs: 'pokeball',
 			speciesspecific: 'species',
-			typeplate: 'typeboost',
-			typeboost: 'typeboost',
-			type: 'typeboost',
-			plate: 'typeboost',
-			zcrystal: 'zcrystals',
-			zcrystals: 'zcrystals',
-			evostone: 'evostones',
-			evostones: 'evostones',
+			typeplate: 'typeboost', typeboost: 'typeboost', type: 'typeboost', plate: 'typeboost',
+			zcrystal: 'zcrystals', zcrystals: 'zcrystals',
+			evostone: 'evostones', evostones: 'evostones',
 			megastone: 'megastone',
 			statboost: 'statboost',
 			statuscure: 'statuscure',
-			sweets: 'sweets',
-			sweet: 'sweets',
-			alcremiesweet: 'sweets',
-			alcremiesweets: 'sweets',
-			fling: 'fling',
-			flingonly: 'fling',
-			nouse: 'nouse',
-			noeffect: 'nouse',
-			useless: 'nouse',
-			nada: 'nouse',
+			fling: 'fling', flingonly: 'fling',
+			nouse: 'nouse', noeffect: 'nouse', useless: 'nouse', nada: 'nouse',
 		};
 		return aliases[id] || id;
 	}
 	getItemClass(item: any) {
 		const raw = item?.itemClass;
 		let classIds: string[] = [];
-		if (Array.isArray(raw)) {
-			classIds = raw
-				.map((x: string) => BattleItemSearch.normalizeItemClass(x))
-				.filter((classId: string, i: number, arr: string[]) =>
-					!!BattleItemSearch.itemClassNames[classId] && arr.indexOf(classId) === i
-				)
-				.slice(0, 6);
-		} else if (typeof raw === 'string' && raw) {
+		if (Array.isArray(raw)) { classIds = raw.map((x: string) => BattleItemSearch.normalizeItemClass(x)).filter((classId: string, i: number, arr: string[]) => !!BattleItemSearch.itemClassNames[classId] && arr.indexOf(classId) === i).slice(0, 6); } 
+		else if (typeof raw === 'string' && raw) {
 			const classId = BattleItemSearch.normalizeItemClass(raw);
 			if (BattleItemSearch.itemClassNames[classId]) classIds = [classId];
 		}
-		return classIds;
-	}
-	override defaultFilter(results: SearchRow[]) {
-		if (this.species && !this.dex.species.get(this.species).nfe) {
-			results.splice(results.findIndex(row => row[1] === 'eviolite'), 1);
-			return results;
-		}
-		return results;
+		// Fragile/Volatile come from the flags the battle engine uses, not the hand-written class list.
+		classIds = classIds.filter(classId => classId !== 'fragile' && classId !== 'volatile');
+		if (item?.isVolatile) classIds.unshift('volatile');
+		if (item?.isFragile) classIds.unshift('fragile');
+		return classIds.slice(0, 6);
 	}
 	filter(row: SearchRow, filters: string[][]) {
 		if (row[0] !== 'item') return true;
-		const item = this.dex.items.get(row[1]);
+		const item = Dex.items.get(row[1]);
 		for (const [filterType, value] of filters) {
 			if (filterType === 'itemclass') {
 				const v = BattleItemSearch.normalizeItemClass(value === 'berries' ? 'berry' : value);
@@ -1737,18 +1557,10 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 	sort(results: SearchRow[], sortCol: string | null, reverseSort?: boolean): SearchRow[] { throw new Error("invalid sortcol"); }
 }
 //region Item Class Search
-// The picker shown when clicking "Class" in the item search's header row (renderItemSortRow,
-// search.js), same mechanism as clicking "Type"/"Category" in the move search header: BattleTypedSearch#getResults
-// swaps the whole results list to this search's getDefaultResults while sortCol === 'itemclass'.
-// Picking a class from it reaches DexSearch#addFilter's 'item' searchType branch (this doesn't
-// change which search is active - the item search's own sortCol just temporarily determines what
-// it's displaying), which already knows how to add/toggle an itemclass filter and resets sortCol
-// back to null so browsing returns to the normal item list afterward.
 class BattleItemClassSearch extends BattleTypedSearch<'itemclass'> {
 	getTable() { return BattleItemSearch.itemClassNames; }
 	getDefaultResults(reverseSort?: boolean): SearchRow[] {
-		const classIds = Object.keys(BattleItemSearch.itemClassNames)
-			.sort((a, b) => BattleItemSearch.itemClassNames[a].localeCompare(BattleItemSearch.itemClassNames[b]));
+		const classIds = Object.keys(BattleItemSearch.itemClassNames).sort((a, b) => BattleItemSearch.itemClassNames[a].localeCompare(BattleItemSearch.itemClassNames[b]));
 		const results: SearchRow[] = [];
 		for (const classId of classIds) results.push(['itemclass', classId as ID]);
 		if (reverseSort) results.reverse();
@@ -1833,9 +1645,6 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			if (learnset) {
 				for (let moveid in learnset) {
 					let learnsetEntry = learnset[moveid];
-					// Prevo/base-forme-exclusive move (see build-indexes) - only counts for the species
-					// that directly owns this learnset entry, not for an evolution/alt forme reached by
-					// walking up via nextLearnsetid below.
 					if (learnsetEntry.includes('x') && learnsetid !== species.id) continue;
 					const move = dex.moves.get(moveid);
 					const minGenCode: { [gen: number]: string } = { 6: 'p', 7: 'q', 8: 'g', 9: 'a' };
@@ -1861,19 +1670,8 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		const affinity: Scored[] = [];
 		const neutral: Scored[] = [];
 		const aversion: Scored[] = [];
-		const allMoveIds: ID[] = [
-			...moves.map(x => x as ID),
-			...sketchMoves.map(x => x as ID),
-		];
-		// Signature Moves (known by only this species' own evolutionary line), Rare Moves (known by 5 or
-		// fewer lines total), and Uncommon Moves (known by 10 or fewer) are precomputed at build time into
-		// moveFamilyCounts - see build-tools/build-indexes - since counting requires scanning every
-		// species' learnset.
-		// Only the vanilla and gen9indigostarstorm tables carry their own moveFamilyCounts (built from
-		// their own distinct learnsets); other sub-tables (predlc/dlc1, which only layer nonstandard-move
-		// exclusions on top of the vanilla learnsets) fall back to the vanilla counts.
-		const familyCounts: { [moveid: string]: number } =
-			(lsetTable as any).moveFamilyCounts || (BattleTeambuilderTable as any).moveFamilyCounts || {};
+		const allMoveIds: ID[] = [...moves.map(x => x as ID), ...sketchMoves.map(x => x as ID),];
+		const familyCounts: { [moveid: string]: number } = (lsetTable as any).moveFamilyCounts || (BattleTeambuilderTable as any).moveFamilyCounts || {};
 		const signatureIds: ID[] = [];
 		const extremelyrareIds: ID[] = [];
 		const rareIds: ID[] = [];
@@ -1981,12 +1779,6 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		}
 		return members;
 	}
-	// A move can be "Signature" (known by only one evolutionary line overall) while still only actually
-	// being learnable by some subset of that line's members - e.g. only Escavalier, not all of the
-	// Karrablast line, or only the middle stage of a 3-stage line onward, or only a couple of a branching
-	// line's final forms. The label names the earliest member that actually learns it (not necessarily
-	// the family's root), and falls back to listing learners individually if they aren't a single
-	// unbroken line from that point (e.g. two unrelated branches of a split evolution).
 	private getSignatureLabel(species: Dex.Species, moveid: ID): string {
 		// getDescendants is breadth-first, so `learners` stays ordered shallowest (most ancestral) first.
 		const familyMembers = this.getDescendants(this.getFamilyRoot(species));
@@ -2063,8 +1855,11 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		if (!filters) return true;
 		if (row[0] !== 'move') return true;
 		const move = this.dex.moves.get(row[1]);
+		const rangeValues = filters.filter(([filterType]) => filterType === 'range').map(([, value]) => value);
 		for (const [filterType, value] of filters) {
 			switch (filterType) {
+			case 'range': if (!rangeValues.includes(move.target)) return false;
+				break;
 			case 'type': {
 				const type2 = (move as any).type2 as string | undefined;
 				if (move.type !== value && type2 !== value) return false;
@@ -2085,12 +1880,9 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		switch (sortCol) {
 		case 'power':
 			let powerTable: { [id: string]: number | undefined } = {
-				return: 102, frustration: 102, spitup: 300, trumpcard: 200, naturalgift: 80, grassknot: 120,
-				lowkick: 120, gyroball: 150, electroball: 150, flail: 200, reversal: 200, present: 120,
-				wringout: 120, crushgrip: 120, heatcrash: 120, heavyslam: 120, fling: 130, magnitude: 150,
-				beatup: 24, punishment: 1020, psywave: 1250, nightshade: 1200, seismictoss: 1200,
-				dragonrage: 1140, sonicboom: 1120, superfang: 1350, endeavor: 1399, sheercold: 1501,
-				fissure: 1500, horndrill: 1500, guillotine: 1500,
+				return: 102, frustration: 102, spitup: 300, trumpcard: 200, naturalgift: 80, grassknot: 120, lowkick: 120, gyroball: 150, electroball: 150, flail: 200, reversal: 200, present: 120,
+				wringout: 120, crushgrip: 120, heatcrash: 120, heavyslam: 120, fling: 130, magnitude: 150, beatup: 24, punishment: 1020, psywave: 1250, nightshade: 1200, seismictoss: 1200,
+				dragonrage: 1140, sonicboom: 1120, superfang: 1350, endeavor: 1399, sheercold: 1501, fissure: 1500, horndrill: 1500, guillotine: 1500,
 			};
 			return results.sort(([rowType1, id1], [rowType2, id2]) => {
 				let move1 = this.dex.moves.get(id1);
@@ -2144,11 +1936,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 	class BattleCategorySearch extends BattleTypedSearch<'category'> {
 		getTable() { return { physical: 1, special: 1, status: 1 }; }
 		getDefaultResults(reverseSort?: boolean): SearchRow[] {
-			const results: SearchRow[] = [
-				['category', 'physical' as ID],
-				['category', 'special' as ID],
-				['category', 'status' as ID],
-			];
+			const results: SearchRow[] = [ ['category', 'physical' as ID], ['category', 'special' as ID], ['category', 'status' as ID],];
 			if (reverseSort) results.reverse();
 			return results;
 		}
@@ -2162,11 +1950,11 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		getDefaultResults(reverseSort?: boolean): SearchRow[] {
 			const results: SearchRow[] = [];
 			const seen = new Set<ID>();
-			for (const move of this.dex.moves.all()) {
-				if (move.guardActionCD === undefined || seen.has(move.id)) continue;
-				seen.add(move.id);
-				results.push(['guardaction', move.id]);
-			}
+			const add = (id: ID) => { if (id && !seen.has(id)) { seen.add(id); results.push(['guardaction', id]); } };
+			for (const move of this.dex.moves.all()) { if (move.guardActionCD !== undefined) add(move.id); }
+			for (const id in BattlePokedex) { for (const ga of (BattlePokedex[id] as any).guardAction || []) add(toID(ga)); }
+			for (const id in BattleAbilities) { const forced = (BattleAbilities[id] as any).forcedGuardAction; if (forced) add(toID(forced)); }
+			for (const id in BattleItems) { const forced = (BattleItems[id] as any).forcedGuardAction; if (forced) add(toID(forced)); }
 			results.sort((a, b) => (a[1] as string).localeCompare(b[1] as string));
 			if (reverseSort) results.reverse();
 			return results;
@@ -2198,12 +1986,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 	}
 	//region Flag Search
 	class BattleFlagSearch extends BattleTypedSearch<'flag'> {
-		static HIDDEN_FLAGS = new Set([
-			'allyanim', 'bypasssub', 'cantusetwice', 'charge', 'defrost', 'distance', 'failcopycat',
-			'failencore', 'failinstruct', 'failmefirst', 'failmimic', 'futuremove', 'gravity', 'infusible',
-			'metronome', 'mirror', 'mustpressure', 'noassist', 'noparentalbond', 'nonsky', 'nosketch',
-			'nosleeptalk', 'pledgecombo', 'protect', 'recharge', 'reflectable', 'snatch',
-		]);
+		static HIDDEN_FLAGS = new Set(['allyanim', 'bypasssub', 'cantusetwice', 'charge', 'defrost', 'distance', 'failcopycat', 'failencore', 'failinstruct', 'failmefirst', 'failmimic', 'futuremove', 'gravity', 'infusible', 'metronome', 'mirror', 'mustpressure', 'noassist', 'noparentalbond', 'nonsky', 'nosketch', 'nosleeptalk', 'pledgecombo', 'protect', 'recharge', 'reflectable', 'snatch',]);
 		getTable() { return BattleFlags; }
 		getDefaultResults(reverseSort?: boolean): SearchRow[] {
 			const seen: { [id: string]: 1 } = {};

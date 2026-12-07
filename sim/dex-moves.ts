@@ -4,25 +4,24 @@ import { assignMissingFields, BasicEffect, toID } from './dex-data';
 type SparseBoostsTable = import('./dex').Dex.SparseBoostsTable;
 /**
  * Describes the acceptable target(s) of a move.
- * adjacentAlly - Only relevant to Doubles or Triples, the move only targets an ally of the user.
+ * adjacentAlly - Only relevant to Doubles, the move only targets an ally of the user.
  * adjacentAllyOrSelf - The move can target the user or its ally.
- * adjacentFoe - The move can target a foe, but not (in Triples) a distant foe.
+ * adjacentFoe - The move can target a foe.
  * all - The move targets the field or all Pokémon at once.
  * allAdjacent - The move is a spread move that also hits the user's ally.
  * allAdjacentFoes - The move is a spread move.
  * allies - The move affects all active Pokémon on the user's team.
  * allySide - The move adds a side condition on the user's side.
  * allyTeam - The move affects all unfainted Pokémon on the user's team.
- * any - The move can hit any other active Pokémon, not just those adjacent.
  * foeSide - The move adds a side condition on the foe's side.
- * normal - The move can hit one adjacent Pokémon of your choice.
+ * normal - The move can hit one other Pokémon of your choice.
  * randomNormal - The move targets an adjacent foe at random.
  * scripted - The move targets the foe that damaged the user.
  * self - The move affects the user of the move.
  */
 export type MoveTarget =
 	'adjacentAlly' | 'adjacentAllyOrSelf' | 'adjacentFoe' | 'all' | 'allAdjacent' | 'allAdjacentFoes' |
-	'allies' | 'allySide' | 'allyTeam' | 'any' | 'foeSide' | 'normal' | 'randomNormal' | 'scripted' | 'self';
+	'allies' | 'allySide' | 'allyTeam' | 'foeSide' | 'normal' | 'randomNormal' | 'scripted' | 'self';
 export type MoveFlag = 0 | 1;
 export interface MoveFlags {
 	// Core Flags
@@ -173,7 +172,6 @@ export interface MoveData extends EffectData, MoveEventMethods, HitEffect {
 	target: MoveTarget;
 	flags: MoveFlags;
 	weaponmove?: boolean;
-	weaponmoveCallback?: (pokemon: Pokemon) => boolean;
 	weaponDamage?: number;
 	weaponDamageOnProtect?: boolean;
 	selfSwitch?: 'copyvolatile' | 'shedtail' | boolean;
@@ -357,7 +355,6 @@ export class DataMove extends BasicEffect implements Readonly<BasicEffect & Move
 	declare readonly multihit?: number | number[];
 	readonly flags: MoveFlags;
 	readonly weaponmove: boolean;
-	readonly weaponmoveCallback?: (pokemon: Pokemon) => boolean;
 	readonly weaponDamage: number;
 	readonly weaponDamageOnProtect: boolean;
 	/** Whether or not the user must switch after using this move. */
@@ -415,7 +412,6 @@ export class DataMove extends BasicEffect implements Readonly<BasicEffect & Move
 		this.noPPBoosts = !!data.noPPBoosts;
 		this.flags = data.flags || {};
 		this.weaponmove = !!data.weaponmove;
-		this.weaponmoveCallback = data.weaponmoveCallback || undefined;
 		this.weaponDamage = data.weaponDamage || 0;
 		this.weaponDamageOnProtect = data.weaponDamageOnProtect ?? true;
 		this.selfSwitch = (typeof data.selfSwitch === 'string' ? (data.selfSwitch as ID) : data.selfSwitch) || undefined;

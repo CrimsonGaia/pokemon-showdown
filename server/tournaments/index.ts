@@ -53,6 +53,7 @@ export class TournamentPlayer extends Rooms.RoomGamePlayer<Tournament> {
 		team: string,
 		hidden: boolean,
 		inviteOnly: boolean,
+		trainer?: string,
 	} | null;
 	isDisqualified: boolean;
 	isEliminated: boolean;
@@ -966,10 +967,10 @@ export class Tournament extends Rooms.RoomGame<TournamentPlayer> {
 
 		to.lastActionTime = Date.now();
 		from.pendingChallenge = {
-			to, team: ready.settings.team, hidden: ready.settings.hidden, inviteOnly: ready.settings.inviteOnly,
+			to, team: ready.settings.team, hidden: ready.settings.hidden, inviteOnly: ready.settings.inviteOnly, trainer: ready.settings.trainer,
 		};
 		to.pendingChallenge = {
-			from, team: ready.settings.team, hidden: ready.settings.hidden, inviteOnly: ready.settings.inviteOnly,
+			from, team: ready.settings.team, hidden: ready.settings.hidden, inviteOnly: ready.settings.inviteOnly, trainer: ready.settings.trainer,
 		};
 		from.sendRoom(`|tournament|update|${JSON.stringify({ challenging: to.name })}`);
 		to.sendRoom(`|tournament|update|${JSON.stringify({ challenged: from.name })}`);
@@ -1037,11 +1038,13 @@ export class Tournament extends Rooms.RoomGame<TournamentPlayer> {
 				team: challenge.team,
 				hidden: challenge.hidden,
 				inviteOnly: challenge.inviteOnly,
+				trainer: challenge.trainer,
 			}, {
 				user,
 				team: ready.settings.team,
 				hidden: ready.settings.hidden,
 				inviteOnly: ready.settings.inviteOnly,
+				trainer: ready.settings.trainer,
 			}],
 			rated: !Ladders.disabled && this.isRated,
 			challengeType: ready.challengeType,

@@ -60,6 +60,7 @@ export const Monitor = new class {
 	netRequests = new TimedCounter();
 	battles = new TimedCounter();
 	battlePreps = new TimedCounter();
+	teamStatuses = new TimedCounter();
 	groupChats = new TimedCounter();
 	tickets = new TimedCounter();
 
@@ -176,6 +177,7 @@ export const Monitor = new class {
 	clean() {
 		this.clearNetworkUse();
 		this.battlePreps.clear();
+		this.teamStatuses.clear();
 		this.battles.clear();
 		this.connections.clear();
 		IPTools.dnsblCache.clear();
@@ -235,6 +237,14 @@ export const Monitor = new class {
 		if (count < 120 && Punishments.isSharedIp(ip)) return false;
 		connection.popup('Due to high load, you are limited to 12 battles and team validations every 3 minutes.');
 		return true;
+	}
+
+	/**
+	 * Counts silent team validation status checks (the teambuilder's team list badges). Returns true if too many.
+	 */
+	countTeamStatus(ip: string) {
+		if (Config.noipchecks || Config.nothrottle) return false;
+		return this.teamStatuses.increment(ip, 3 * 60 * 1000)[0] > 240;
 	}
 
 	/**

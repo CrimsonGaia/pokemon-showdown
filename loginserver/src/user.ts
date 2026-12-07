@@ -10,6 +10,8 @@
 import * as bcrypt from 'bcryptjs';
 import { Config } from './config-loader';
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as gal from 'google-auth-library';
 import { SQL } from './database';
 import { ActionError, type ActionContext } from './server';
@@ -20,6 +22,32 @@ import {
 
 const SID_DURATION = 30 * 24 * 60 * 60;
 const LOGINTIME_INTERVAL = 24 * 60 * 60;
+
+// The game server keeps local ladders in config/ladders/*.tsv, which never reach the ladder table.
+async function hasLocalLadderWin(userid: string) {
+	if (!Config.pspath) return false;
+	const dir = path.join(Config.pspath, 'config', 'ladders');
+	let files: string[];
+	try {
+		files = (await fs.promises.readdir(dir)).filter(f => f.endsWith('.tsv'));
+	} catch {
+		return false;
+	}
+	for (const file of files) {
+		let data: string;
+		try {
+			data = await fs.promises.readFile(path.join(dir, file), 'utf8');
+		} catch {
+			continue;
+		}
+		// Columns: Elo, Username, W, L, T, Last update
+		for (const line of data.split('\n').slice(1)) {
+			const row = line.trim().split('\t');
+			if (row.length >= 3 && toID(row[1]) === userid && Number(row[2]) > 0) return true;
+		}
+	}
+	return false;
+}
 
 export class User {
 	name = 'Guest';
@@ -236,7 +264,7 @@ export class Session {
 					// should we update autoconfirmed status? check to see if it's been long enough
 					if (registertime && time() - registertime > (7 * 24 * 60 * 60)) {
 						const ladders = await ladder.selectOne(['formatid'])`WHERE userid = ${userid} AND w != 0`;
-						if (ladders) {
+						if (ladders || await hasLocalLadderWin(userid)) {
 							userType = '4';
 							void users.update(userid, { banstate: -10 });
 						}

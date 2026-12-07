@@ -1,56 +1,15 @@
-// NOTE: Duration: 0 means it lasts forever
-function explodeSilverPowder(battle: Battle, pokemon: Pokemon) {
-	const dampPokemon = battle.getAllActive().find(p => p.hasAbility('damp') && !battle.suppressingAbility(p));
-	if (dampPokemon) {
-		battle.add('cant', dampPokemon, 'ability: Damp', 'move: Silver Powder Explosion', `[of] ${pokemon}`);
-		return;
-	}
-	battle.add('-activate', pokemon, 'move: Silver Powder Explosion');
-	battle.add('-anim', pokemon, 'Silver Powder Explosion', pokemon);
-	const activeMove = {
-		id: battle.toID('Silver Powder Explosion'), name: 'Silver Powder Explosion', type: 'Bug',
-		category: 'Physical', effectType: 'Move', flags: { explosive: 1 }, isExternal: true,
-	} as ActiveMove;
-	const chain: {
-		kind: 'type' | 'flag' | 'special', label: string, defendingType: string, mod: number,
-		effectLabel?: string, immune?: boolean, rawMod?: number,
-	}[] = [];
-	let typeMod = pokemon.runEffectiveness(activeMove, chain);
-	const isFullyImmune = typeMod <= -99;
-	if (!isFullyImmune) typeMod = Math.max(-6, Math.min(typeMod, 6));
-	const multiplier = isFullyImmune ? 0 : typeMod === 0 ? 1 : Math.pow(2, typeMod);
-	const baseDamage = Math.max(1, Math.floor(pokemon.maxhp / 8));
-	const damage = isFullyImmune ? 0 : Math.max(1, Math.floor(baseDamage * multiplier));
-	const targetTypes = pokemon.getTypes();
-	const header = [
-		activeMove.name, activeMove.type, '', activeMove.category, 'explosive',
-		pokemon.name, pokemon.species.name, targetTypes[0] || '', targetTypes[1] || '', typeMod,
-	].join('~');
-	const entries = chain.map(e => [
-		e.kind, e.label, e.defendingType, e.mod, e.effectLabel || '', e.immune ? '1' : '',
-		e.rawMod !== undefined ? e.rawMod : '',
-	].join('~')).join(';');
-	const chainKwarg = ['[chain] ' + header + '##' + entries];
-	if (isFullyImmune) { battle.add('-resisted', pokemon, "It's immune...", ...chainKwarg); }
-	else if (multiplier > 1) {
-		let text: string;
-		if (multiplier >= Math.sqrt(4 * 5)) text = "It's supremely effective!";
-		else if (multiplier >= Math.sqrt(3 * 4)) text = "It's extremely effective!";
-		else if (multiplier >= Math.sqrt(2 * 3)) text = "It's severely effective!";
-		else if (multiplier >= Math.sqrt(1.5 * 2)) text = "It's super effective!";
-		else text = "It's very effective!";
-		battle.add('-supereffective', pokemon, text, ...chainKwarg);
-	} else if (multiplier < 1) {
-		let text: string;
-		if (multiplier <= Math.sqrt(0.2 * 0.25)) text = "It's ineffective...";
-		else if (multiplier <= Math.sqrt(0.25 * (1 / 3))) text = "It's barely effective...";
-		else if (multiplier <= Math.sqrt((1 / 3) * 0.5)) text = "It's hardly effective...";
-		else if (multiplier <= Math.sqrt(0.5 * (1 / 1.5))) text = "It's not very effective...";
-		else text = "It's mostly effective...";
-		battle.add('-resisted', pokemon, text, ...chainKwarg);
-	}
-	battle.damage(damage, pokemon, pokemon, activeMove);
+// Overdrive (Teravolt + Turboblaze both active): the Tao trio's holders switch to a cosmetic, battle-only '-Overdrive' forme (glowing tail). Same stats and ability; only the ability holders change.
+const OVERDRIVE_FORMES: { [speciesName: string]: string } = {
+	'Reshiram': 'Reshiram-Overdrive', 'Zekrom': 'Zekrom-Overdrive',
+	'Kyurem-White': 'Kyurem-White-Overdrive', 'Kyurem-Black': 'Kyurem-Black-Overdrive',
+};
+function applyOverdriveForme(battle: Battle, pokemon: Pokemon) {
+	const to = OVERDRIVE_FORMES[pokemon.species.name];
+	if (!to || pokemon.fainted) return;
+	if (!pokemon.hasAbility('teravolt') && !pokemon.hasAbility('turboblaze')) return;
+	pokemon.formeChange(to, battle.effect, false, '0', '[silent]');
 }
+// NOTE: Duration: 0 means it lasts forever
 export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 	// #region Status	
 	aura: {
@@ -84,10 +43,6 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			this.effectState.time = auraDuration;
 			this.effectState.ignoreNeutralizingGas = true; // Auras ignore Neutralizing Gas
 			this.effectState.oldAbility2 = target.getAbility(2).id;
-			// Announce the aura activating before swapping the ability in - the activation
-			// message should read as the cause, not a caption on an already-changed ability.
-			// When there's a named aura, its own flavor line below IS the activation message,
-			// so the generic status line stays silent (still needed to set the status itself).
 			if (auraName !== 'Aura') {
 				this.add('-status', target, 'aura', `[time]${this.effectState.time}`, '[silent]');
 				this.add('-message', `${target.name}'s aura ${auraName} has engulfed their surroundings!`);
@@ -97,8 +52,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			target.setAbility(auraAbility, source ?? null, this.effect, false, false, 2);
 		},
 		onSwitchIn(target) {
-			if (this.effectState.auraAbility) {
-				// Non-null sourceEffect so client receives |-ability|... [slot]2 on switch-in too
+			if (this.effectState.auraAbility) { 
 				target.setAbility(this.effectState.auraAbility, null, this.effect, false, false, 2);
 				this.add('-status', target, 'aura', `[time]${this.effectState.time}`, '[silent]');
 			}
@@ -115,10 +69,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		onEnd(target) {
 			if (this.effectState.auraAbility) {
 				const old = this.effectState.oldAbility2;
-				if (old && old !== 'noability') {
-					// Non-null sourceEffect so client receives restoration as |-ability|... [slot]2
-					target.setAbility(old, null, this.effect, false, false, 2);
-				}
+				if (old && old !== 'noability') { target.setAbility(old, null, this.effect, false, false, 2); }
 				else { target.clearAbility(2); }
 				if (this.effectState.auraName && this.effectState.auraName !== 'Aura') {
 					this.add('-end', target, 'aura');
@@ -155,10 +106,6 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 				return;
 			}
 		},
-		// No onEnd message here - bubbleblight has no natural expiration, so it only ever ends
-		// via cureStatus() (Lum Berry, Full Heal, Rest, etc.), which already announces the cure
-		// through the generic -curestatus path (using the 'end' text above). A second .add('-end',
-		// ...) here would print the same line twice.
 	},
 	brn: {
 		name: 'brn',
@@ -255,19 +202,12 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 				return false;
 			}
 		},
-		// Real onEffectiveness hook for the Dark half - see abilities.ts's Moss Armor for why this is
-		// a real hook rather than chainModify. The 'Shadow' check below is a pre-existing, unrelated
-		// bug (Shadow isn't a real type - this almost certainly meant move.flags?.shadow) and stays
-		// untouched either way, since a string that isn't a real type has no type-chart home to fold
-		// into regardless.
 		onEffectiveness(typeMod, target, type, move) {
 			if (!target || !move || move.category === 'Status') return;
 			if (type !== target.getTypes()[0]) return;
 			if (move.type === 'Dark') return typeMod + 1;
 		},
-		onSourceModifyDamage(damage, source, target, move) {
-			if (move && move.type === 'Shadow') return this.chainModify(2);
-		},
+		onSourceModifyDamage(damage, source, target, move) { if (move && move.type === 'Shadow') return this.chainModify(2); },
 	},
 	frz: {
 		name: 'frz',
@@ -445,10 +385,6 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		onResidual(pokemon) {
 			this.effectState.time--;
 			if (this.effectState.time <= 0) {
-				// clearStatus is silent and bypasses drowsy's own onSetStatus block (which would
-				// otherwise refuse this transition too) - setStatus then prints "fell asleep" via
-				// slp's own onStart if allowed, or nothing extra if blocked (e.g. by Uproar, which
-				// prints its own message).
 				pokemon.clearStatus();
 				pokemon.setStatus('slp');
 				return;
@@ -508,25 +444,22 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		noCopy: true,
 		onResidualOrder: 28,
 		onResidualSubOrder: 2,
-		onResidual(pokemon) {
-			if (pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) { pokemon.removeVolatile('baddreams'); }
-		},
-		onEnd(pokemon) {
-			if (pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) {
-				pokemon.trySetStatus('fear', this.effectState.source, this.effectState.sourceEffect);
-			}
-		},
+		onResidual(pokemon) { if (pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) { pokemon.removeVolatile('baddreams'); } },
+		onEnd(pokemon) { if (pokemon.status !== 'slp' && !pokemon.hasAbility('comatose') && !pokemon.hasAbility('dreamer')) { pokemon.trySetStatus('fear', this.effectState.source, this.effectState.sourceEffect); } },
 	},
 	charge: {
 		name: 'charge',
 		onStart(pokemon, source, effect) { 
-			if (effect && ['Electromorphosis', 'Wind Power'].includes(effect.name)) { this.add('-start', pokemon, 'Charge', this.activeMove!.name, '[from] ability: ' + effect.name); } 
+			if (effect && ['Electromorphosis', 'Wind Power'].includes(effect.name)) { this.add('-start', pokemon, 'Charge', this.activeMove!.name, '[from] ability: ' + effect.name); }
 			else { this.add('-start', pokemon, 'Charge'); }
+			if (['Bellibolt', 'Tadbulb'].includes(pokemon.species.name)) { pokemon.formeChange(pokemon.species.name + '-Charged', this.effect, false, '0', '[silent]'); }
 		},
 		onRestart(pokemon, source, effect) {
-			if (effect && ['Electromorphosis', 'Wind Power'].includes(effect.name)) { this.add('-start', pokemon, 'Charge', this.activeMove!.name, '[from] ability: ' + effect.name); } 
+			if (effect && ['Electromorphosis', 'Wind Power'].includes(effect.name)) { this.add('-start', pokemon, 'Charge', this.activeMove!.name, '[from] ability: ' + effect.name); }
 			else { this.add('-start', pokemon, 'Charge'); }
+			if (['Bellibolt', 'Tadbulb'].includes(pokemon.species.name)) { pokemon.formeChange(pokemon.species.name + '-Charged', this.effect, false, '0', '[silent]'); }
 		},
+		onCopy(pokemon) { if (['Bellibolt', 'Tadbulb'].includes(pokemon.species.name)) { pokemon.formeChange(pokemon.species.name + '-Charged', this.effect, false, '0', '[silent]'); } },
 		onBasePowerPriority: 9,
 		onBasePower(basePower, attacker, defender, move) {
 			if (move.type === 'Electric') {
@@ -536,15 +469,42 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		},
 		onMoveAborted(pokemon, target, move) { if (move.type === 'Electric' && move.id !== 'chargebeam' && move.id !== 'charge') { pokemon.removeVolatile('charge'); } },
 		onAfterMove(pokemon, target, move) { if (move.type === 'Electric' && move.id !== 'chargebeam' && move.id !== 'charge') { pokemon.removeVolatile('charge'); } },
-		onEnd(pokemon) { this.add('-end', pokemon, 'Charge', '[silent]'); },
+		onEnd(pokemon) {
+			this.add('-end', pokemon, 'Charge', '[silent]');
+			if (pokemon.species.forme === 'Charged' && ['Bellibolt', 'Tadbulb'].includes(pokemon.species.baseSpecies)) { pokemon.formeChange(pokemon.species.baseSpecies, this.effect, false, '0', '[silent]'); }
+		},
+	},
+	spooling: {
+		name: 'spooling',
+		noCopy: true,
+		onStart(pokemon) {
+			this.add('-start', pokemon, 'Spooling');
+			if (pokemon.species.id === 'mantinemegastellar') { pokemon.formeChange('Mantine-Mega-Stellar-Spooling', this.effect, false, '0', '[silent]'); }
+		},
+		onModifyAtkPriority: 5,
+		onModifyAtk(atk, attacker, defender, move) {
+			if ((move.type === 'Water' || move.flags['wind']) && attacker.hasAbility('teraformturbine')) {
+				this.debug('Spooling boost');
+				return this.chainModify(6144, 4096); // 1.5x
+			}
+		},
+		onModifySpAPriority: 5,
+		onModifySpA(atk, attacker, defender, move) {
+			if ((move.type === 'Water' || move.flags['wind']) && attacker.hasAbility('teraformturbine')) {
+				this.debug('Spooling boost');
+				return this.chainModify(6144, 4096); // 1.5x
+			}
+		},
+		onEnd(pokemon) {
+			this.add('-end', pokemon, 'Spooling', '[silent]');
+			if (pokemon.species.id === 'mantinemegastellarspooling') { pokemon.formeChange('Mantine-Mega-Stellar', this.effect, false, '0', '[silent]'); }
+		},
 	},
 	roundhousekickfocus: {
 		name: 'roundhousekickfocus',
 		duration: 1,
 		noCopy: true,
-		onStart(target) {
-			this.add('-message', `${target.name} is focusing to counter incoming attacks!`);
-		},
+		onStart(target) { this.add('-message', `${target.name} is focusing to counter incoming attacks!`); },
 		onSourceModifyDamage(damage, source, target, move) {
 			if (move.category !== 'Status') {
 				this.add('-activate', target, 'Roundhouse Kick');
@@ -603,21 +563,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 	},
 	curse: {
         name: 'Curse',
-	    onStart(target) {
-			this.add('-start', target, 'curse');
-			// Sky Attack (data/moves.ts) is meant to fail if the user gets cursed after its charge
-			// begins but before the attack itself goes off. It used to rely on a generic 'Update'
-			// event to catch this mid-turn, but that event is only ever broadcast from within the
-			// damage-dealing pipeline (sim/battle-actions.ts) - Curse is a Status move that deals
-			// no direct damage to the pokemon it curses, so that event never actually fired here.
-			// Interrupting directly from Curse's own onStart fires the instant it's applied,
-			// regardless of turn order/timing quirks.
-			if (target.volatiles['skyattack']) {
-				this.attrLastMove('[still]');
-				this.add('-message', `${target.name}'s Sky Attack was interrupted by Curse!`);
-				target.removeVolatile('skyattack');
-			}
-		},
+	    onStart(target) { this.add('-start', target, 'curse'); },
 	    onResidualOrder: 8,
 	    onResidualSubOrder: 3,
         onResidual(pokemon) { this.damage(pokemon.baseMaxhp / 5); },
@@ -650,14 +596,10 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		durationCallback(target, source) { return source?.hasItem('stardust') ? 6 : 3; },
 		onSideStart(target) {
 			this.add('-sidestart', target, 'move: Magic Dust');
-			for (const pokemon of target.active) {
-				if (pokemon && !pokemon.fainted && pokemon.hasType('Ghost')) pokemon.addVolatile('revealed', null, this.effect);
-			}
+			for (const pokemon of target.active) { if (pokemon && !pokemon.fainted && pokemon.hasType('Ghost')) pokemon.addVolatile('revealed', null, this.effect); }
 		},
 		onSideEnd(target) { this.add('-sideend', target, 'move: Magic Dust'); },
-		onSwitchIn(pokemon) {
-			if (pokemon.side === this.effectState.target && pokemon.hasType('Ghost')) pokemon.addVolatile('revealed', null, this.effect);
-		},
+		onSwitchIn(pokemon) { if (pokemon.side === this.effectState.target && pokemon.hasType('Ghost')) pokemon.addVolatile('revealed', null, this.effect); },
 		onSideResidual() {
 			if (this.field.terrain === 'mistyterrain') {
 				this.field.terrainState.duration = (this.field.terrainState.duration || 0) + 2;
@@ -679,8 +621,40 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			target.removeSideCondition('magicdust');
 		},
 		onSideEnd(target) { this.add('-sideend', target, 'move: Silver Dust'); },
-		onDamagingHit(damage, target, source, move) {  if (move.type === 'Fire' && target.side === this.effectState.target) { explodeSilverPowder(this, target); } },
-		onAfterMove(source, target, move) { if (source.side === this.effectState.target && move.type === 'Fire') { explodeSilverPowder(this, source); } },
+		onDamagingHit(damage, target, source, move) {
+			if (move.type !== 'Fire' || target.side !== this.effectState.target) return;
+			const dampPokemon = this.getAllActive().find(p => p.hasAbility('damp') && !this.suppressingAbility(p));
+			if (dampPokemon) {
+				this.add('cant', dampPokemon, 'ability: Damp', 'move: Silver Powder Explosion', `[of] ${target}`);
+				return;
+			}
+			this.add('-activate', target, 'move: Silver Powder Explosion');
+			this.add('-anim', target, 'Silver Powder Explosion', target);
+			const activeMove = {
+				id: this.toID('Silver Powder Explosion'), name: 'Silver Powder Explosion', type: 'Bug',
+				category: 'Physical', effectType: 'Move', flags: { explosive: 1 }, isExternal: true,
+			} as ActiveMove;
+			const { multiplier, isFullyImmune } = this.actions.runTypeEffectiveness(target, activeMove);
+			const baseDamage = Math.max(1, Math.floor(target.maxhp / 8));
+			this.damage(isFullyImmune ? 0 : Math.max(1, Math.floor(baseDamage * multiplier)), target, target, activeMove);
+		},
+		onAfterMove(source, target, move) {
+			if (source.side !== this.effectState.target || move.type !== 'Fire') return;
+			const dampPokemon = this.getAllActive().find(p => p.hasAbility('damp') && !this.suppressingAbility(p));
+			if (dampPokemon) {
+				this.add('cant', dampPokemon, 'ability: Damp', 'move: Silver Powder Explosion', `[of] ${source}`);
+				return;
+			}
+			this.add('-activate', source, 'move: Silver Powder Explosion');
+			this.add('-anim', source, 'Silver Powder Explosion', source);
+			const activeMove = {
+				id: this.toID('Silver Powder Explosion'), name: 'Silver Powder Explosion', type: 'Bug',
+				category: 'Physical', effectType: 'Move', flags: { explosive: 1 }, isExternal: true,
+			} as ActiveMove;
+			const { multiplier, isFullyImmune } = this.actions.runTypeEffectiveness(source, activeMove);
+			const baseDamage = Math.max(1, Math.floor(source.maxhp / 8));
+			this.damage(isFullyImmune ? 0 : Math.max(1, Math.floor(baseDamage * multiplier)), source, source, activeMove);
+		},
 		onSideResidual() { // Reduce Misty Terrain by 2 turns every turn - onSideResidual (not onResidual) so this only fires once per side, not once per active Pokemon
 			if (this.field.terrain === 'mistyterrain') {
 				this.field.terrainState.duration = Math.max(0, (this.field.terrainState.duration || 0) - 2);
@@ -747,9 +721,10 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		duration: 5,
 		onStart(pokemon, source) {
 			this.add('-activate', pokemon, 'move: ' + this.effectState.sourceEffect, `[of] ${source}`);
-			this.effectState.boundDivisor = source.hasItem('bindingband') ? 5 : 8;
-			this.effectState.boundDivisor = source.hasItem('gripclaw') ? 6 : 8;
-			this.effectState.boundDivisor = source.hasItem('silkscarf') ? 7 : 8;
+			if (source.hasItem('bindingband')) this.effectState.boundDivisor = 5;
+			else if (source.hasItem('gripclaw')) this.effectState.boundDivisor = 6;
+			else if (source.hasItem('silkscarf')) this.effectState.boundDivisor = 7;
+			else this.effectState.boundDivisor = 8;
 			// Flying-types become grounded when bound
 			if (pokemon.hasType('Flying') && !pokemon.volatiles['groundedbyaffliction']) {
 				pokemon.addVolatile('groundedbyaffliction');
@@ -1028,8 +1003,6 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 	superconductorairborne: {
 		name: 'Superconductor (Airborne)',
 		noCopy: true,
-		// No "ability:" prefix - that resolves to a real Ability effect client-side and triggers the
-		// ability-activation popup; this only needs to register as a plain volatile, silently.
 		onStart(pokemon) { this.add('-start', pokemon, 'Superconductor', '[silent]'); },
 		onEnd(pokemon) { this.add('-end', pokemon, 'Superconductor', '[silent]'); },
 	},
@@ -1108,7 +1081,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		onTrapPokemon(pokemon) {
 			if (!this.field.isWeather('eclipse')) return;
 			if (pokemon.isTrappedByOtherThan('shadowtag' as ID)) return;
-			if (pokemon.adjacentFoes().some(foe => !foe.hasAbility('eclipse') && foe.hasAbility(['illuminate', 'shadowtag', 'shadowshield', 'shadowwalker']))) {
+			if (pokemon.foes().some(foe => !foe.hasAbility('eclipse') && foe.hasAbility(['illuminate', 'shadowtag', 'shadowshield', 'shadowwalker']))) {
 				pokemon.trapped = false;
 				pokemon.clearShadowTagMoveLock();
 			}
@@ -1117,7 +1090,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		onMaybeTrapPokemon(pokemon) {
 			if (!this.field.isWeather('eclipse')) return;
 			if (pokemon.isTrappedByOtherThan('shadowtag' as ID)) return;
-			if (pokemon.adjacentFoes().some(foe => !foe.hasAbility('eclipse') && foe.hasAbility(['illuminate', 'shadowtag', 'shadowshield', 'shadowwalker']))) { pokemon.maybeTrapped = false; }
+			if (pokemon.foes().some(foe => !foe.hasAbility('eclipse') && foe.hasAbility(['illuminate', 'shadowtag', 'shadowshield', 'shadowwalker']))) { pokemon.maybeTrapped = false; }
 		},
 		onFieldEnd() {
 			this.add('-weather', 'none', '[silent]');
@@ -1477,6 +1450,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 				}
 				// Make Bug types airborne with windswept volatile
 				if (pokemon.hasType('Bug')) { pokemon.addVolatile('windswept'); }
+				pokemon.addVolatile('windburst');
 			}
 		},
 		onFieldResidualOrder: 1,
@@ -1485,6 +1459,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			this.add('-weather', 'Turbulent Winds','[upkeep]', '[duration] ' + this.field.weatherState.duration);
 			this.eachEvent('Weather');
 			for (const pokemon of this.getAllActive()) {
+				pokemon.addVolatile('windburst');
 				if (!this.field.suppressingWeather()) {
 					if (pokemon.hasAbility('windrider')) {
 						this.add('-message', `${pokemon.name}'s Wind Rider is triggered by Turbulent Winds!`);
@@ -1557,6 +1532,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			if (pokemon.hasType('Flying') && groundingEffects.includes(type)) { return false; }
 		},
 		onWeatherModifyDamage(damage, attacker, defender, move) { if (move.flags && (move.flags.wind)) { return this.chainModify(1.5); } },
+		onSwitchIn(pokemon) { if (pokemon.hasType('Bug') && !pokemon.volatiles['windswept']) { pokemon.addVolatile('windswept'); } },
 		onFieldStart(field, source, effect) {
 			this.add('-weather', 'DeltaStream', '[from] ability: ' + effect.name, `[of] ${source}`, '[duration] ' + this.field.weatherState.duration);
 			let dispelled = false;
@@ -1576,14 +1552,54 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			}
 			if (dispelled) { this.add('-message', 'Delta Stream overpowers, dispelling all Tailwinds!'); }
 			this.field.weatherState.stealthRockSuppressed = swept;
-			for (const pokemon of this.getAllActive()) {pokemon.addVolatile('windburst'); }
+			for (const pokemon of this.getAllActive()) {
+				if (!this.field.suppressingWeather()) {
+					if (pokemon.hasAbility('windrider')) {
+						this.add('-message', `${pokemon.name}'s Wind Rider is triggered by Delta Stream!`);
+						if (this.boost({ atk: 1 }, pokemon, pokemon)) { this.add('-activate', pokemon, 'ability: Wind Rider', '[from] Delta Stream'); }
+					}
+					if (pokemon.hasAbility('windpower')) {
+						this.add('-message', `${pokemon.name}'s Wind Power is triggered by Delta Stream!`);
+						if (!pokemon.volatiles['charge']) {
+							pokemon.addVolatile('charge');
+							this.add('-activate', pokemon, 'ability: Wind Power', '[from] Delta Stream');
+						}
+					}
+					if (pokemon.hasAbility('stormseye')) {
+						this.add('-message', `${pokemon.name}'s Storm's Eye is triggered by Delta Stream!`);
+						if (this.boost({ def: 1, spe: 1 }, pokemon, pokemon)) { this.add('-activate', pokemon, "ability: Storm's Eye", '[from] Delta Stream'); }
+					}
+				}
+				pokemon.addVolatile('windburst');
+				if (pokemon.hasType('Bug')) { pokemon.addVolatile('windswept'); }
+			}
 		},
 		onFieldResidualOrder: 1,
 		onFieldResidualSubOrder: 10,
 		onFieldResidual() {
 			this.add('-weather', 'DeltaStream', '[upkeep]', '[duration] ' + this.field.weatherState.duration);
 			this.eachEvent('Weather');
-			for (const pokemon of this.getAllActive()) { pokemon.addVolatile('windburst'); }
+			for (const pokemon of this.getAllActive()) {
+				if (!this.field.suppressingWeather()) {
+					if (pokemon.hasAbility('windrider')) {
+						this.add('-message', `${pokemon.name}'s Wind Rider is triggered by Delta Stream!`);
+						if (this.boost({ atk: 1 }, pokemon, pokemon)) { this.add('-activate', pokemon, 'ability: Wind Rider', '[from] Delta Stream'); }
+					}
+					if (pokemon.hasAbility('windpower')) {
+						this.add('-message', `${pokemon.name}'s Wind Power is triggered by Delta Stream!`);
+						if (!pokemon.volatiles['charge']) {
+							pokemon.addVolatile('charge');
+							this.add('-activate', pokemon, 'ability: Wind Power', '[from] Delta Stream');
+						}
+					}
+					if (pokemon.hasAbility('stormseye')) {
+						this.add('-message', `${pokemon.name}'s Storm's Eye is triggered by Delta Stream!`);
+						if (this.boost({ def: 1, spe: 1 }, pokemon, pokemon)) { this.add('-activate', pokemon, "ability: Storm's Eye", '[from] Delta Stream'); }
+					}
+				}
+				pokemon.addVolatile('windburst');
+				if (pokemon.hasType('Bug') && !pokemon.volatiles['windswept']) { pokemon.addVolatile('windswept'); }
+			}
 		},
 		onWeather(target) {
 			if (target.hasType('Fire')) { this.damage(target.baseMaxhp / 8); }
@@ -1702,8 +1718,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		onSwitchIn(pokemon) { if (pokemon.hasType('Ghost')) pokemon.addVolatile('revealed', null, this.effect); },
 		onSetStatus(status, target, source, effect) {
 			if (target.hasItem('spelltag')) return;
-			const blockedStatuses = ['brn', 'dragonblight', 'psn', 'tox'];
-			if (blockedStatuses.includes(status.id)) {
+			if (status.id && status.id !== 'aura') {
 				this.add('-activate', target, 'terrain: Misty Terrain');
 				return false;
 			}
@@ -1799,13 +1814,13 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			return 4;
 		},
 		onModifySpDPriority: 10,
-		onModifySpD(spd, pokemon) { if (pokemon.hasType('Steel')) { return this.modify(spd, 0.7); } },
-		onFieldStart(field, source, effect) {
-			if (effect?.effectType === 'Ability') { this.add('-terrain', 'Toxic Terrain', '[from] ability: ' + effect.name, `[of] ${source}`, '[duration] ' + this.field.terrainState.duration); } 
-			else { this.add('-terrain', 'Toxic Terrain', '[duration] ' + this.field.terrainState.duration); }
-			for (const pokemon of this.getAllActive()) { if ((pokemon as any).toxicTerrainCounter === undefined) { (pokemon as any).toxicTerrainCounter = 0; } }
+		onModifySpD(spd, pokemon) {
+			if (pokemon.hasType('Steel') && pokemon.isGroundedForTerrain() && !pokemon.isSemiInvulnerable()) { return this.modify(spd, 0.7); }
 		},
-		onSwitchIn(pokemon) { if ((pokemon as any).toxicTerrainCounter === undefined) { (pokemon as any).toxicTerrainCounter = 0; } },
+		onFieldStart(field, source, effect) {
+			if (effect?.effectType === 'Ability') { this.add('-terrain', 'Toxic Terrain', '[from] ability: ' + effect.name, `[of] ${source}`, '[duration] ' + this.field.terrainState.duration); }
+			else { this.add('-terrain', 'Toxic Terrain', '[duration] ' + this.field.terrainState.duration); }
+		},
 		onFieldResidualOrder: 27,
 		onFieldResidualSubOrder: 8,
 		onFieldResidual() {
@@ -1813,33 +1828,72 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			for (const pokemon of this.getAllActive()) {
 				if (!pokemon.isGroundedForTerrain() || pokemon.isSemiInvulnerable()) continue;
 				if (pokemon.hasType('Poison') || pokemon.hasType('Steel')) continue;
-				if (pokemon.hasType('Grass') || pokemon.hasType('Water')) { this.damage(pokemon.baseMaxhp / 8, pokemon); } 
+				if (pokemon.hasType('Grass') || pokemon.hasType('Water')) { this.damage(pokemon.baseMaxhp / 8, pokemon); }
 				else { this.damage(pokemon.baseMaxhp / 16, pokemon); }
-				if (pokemon.status) continue;
-				const typeMod = this.dex.getEffectiveness('Poison', pokemon);
-				let threshold = 3;
-				switch (typeMod) {
-					case 2: // 4x weak
-						threshold = 1;
-						break;
-					case 1: // 2x weak
-						threshold = 2;
-						break;
-					case 0: // neutral
-						threshold = 3;
-						break;
-					case -1: // resisted
-						threshold = 4;
-						break;
-					default: // -2 (4x resisted)
-						threshold = 5;
-						break;
+			}
+			for (const side of this.sides) {
+				for (const poke of side.pokemon) {
+					if (!poke.hp || poke.fainted) continue;
+					if (poke.hasType('Poison') || poke.hasType('Steel')) continue;
+					const typeMod = this.dex.getEffectiveness('Poison', poke);
+					const threshold = typeMod >= 2 ? 1 : typeMod === 1 ? 2 : typeMod === 0 ? 3 : typeMod === -1 ? 4 : 5;
+					const onTerrain = poke.isActive && this.field.isTerrain('toxicterrain') &&
+						poke.isGroundedForTerrain() && !poke.isSemiInvulnerable();
+					if (onTerrain) {
+						poke.toxicTerrainDrain = 0;
+						if (poke.status) continue;
+						const counter = (poke.toxicTerrainCounter || 0) + 1;
+						if (counter >= threshold) {
+							poke.toxicTerrainCounter = 0;
+							poke.trySetStatus('tox');
+						} else {
+							poke.toxicTerrainCounter = counter;
+						}
+						this.add('-toxicterrainbuildup', poke, `${poke.toxicTerrainCounter}/${threshold}`);
+					} else if (poke.toxicTerrainCounter) {
+						poke.toxicTerrainDrain = (poke.toxicTerrainDrain || 0) + 1;
+						if (poke.toxicTerrainDrain >= 2) {
+							poke.toxicTerrainCounter--;
+							poke.toxicTerrainDrain = 0;
+							this.add('-toxicterrainbuildup', poke, `${poke.toxicTerrainCounter}/${threshold}`);
+						}
+					}
 				}
-				(pokemon as any).toxicTerrainCounter++;
-				if ((pokemon as any).toxicTerrainCounter >= threshold) { if (pokemon.trySetStatus('tox')) { (pokemon as any).toxicTerrainCounter = 0; } }
 			}
 		},
-		onFieldEnd() { this.add('-terrain', 'none'); },
+		// Also ticked here (not just onFieldResidual) since the engine skips a Field effect's own residual on the turn its duration expires - this recovers that last tick.
+		onFieldEnd() {
+			for (const side of this.sides) {
+				for (const poke of side.pokemon) {
+					if (!poke.hp || poke.fainted) continue;
+					if (poke.hasType('Poison') || poke.hasType('Steel')) continue;
+					const typeMod = this.dex.getEffectiveness('Poison', poke);
+					const threshold = typeMod >= 2 ? 1 : typeMod === 1 ? 2 : typeMod === 0 ? 3 : typeMod === -1 ? 4 : 5;
+					const onTerrain = poke.isActive && this.field.isTerrain('toxicterrain') &&
+						poke.isGroundedForTerrain() && !poke.isSemiInvulnerable();
+					if (onTerrain) {
+						poke.toxicTerrainDrain = 0;
+						if (poke.status) continue;
+						const counter = (poke.toxicTerrainCounter || 0) + 1;
+						if (counter >= threshold) {
+							poke.toxicTerrainCounter = 0;
+							poke.trySetStatus('tox');
+						} else {
+							poke.toxicTerrainCounter = counter;
+						}
+						this.add('-toxicterrainbuildup', poke, `${poke.toxicTerrainCounter}/${threshold}`);
+					} else if (poke.toxicTerrainCounter) {
+						poke.toxicTerrainDrain = (poke.toxicTerrainDrain || 0) + 1;
+						if (poke.toxicTerrainDrain >= 2) {
+							poke.toxicTerrainCounter--;
+							poke.toxicTerrainDrain = 0;
+							this.add('-toxicterrainbuildup', poke, `${poke.toxicTerrainCounter}/${threshold}`);
+						}
+					}
+				}
+			}
+			this.add('-terrain', 'none');
+		},
 	},
 	//#region Other Field Effects
 	forestscurse: {
@@ -2071,7 +2125,7 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 				return this.chainModify(1.2);
 			}
 		},
-		onModifyCritRatio(critRatio, pokemon, target, move) { return critRatio + 1; },
+		onModifyCritRatio(critRatio, pokemon, target, move) { return critRatio + 2; },
 		onFieldEnd() { this.add('-fieldend', 'Rainbow'); },
 		onModifyMove(move, pokemon) {
 			if (move.secondaries) {
@@ -2145,8 +2199,16 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 			// [persistent] - tied to Teravolt and Turboblaze both being active simultaneously
 			// (added/removed by either ability's own switch/faint hooks), not a fixed duration.
 			this.add('-fieldstart', 'Overdrive', '[persistent]', `[from] ability: ${effect.name}`, `[of] ${source}`);
+			for (const p of this.getAllActive()) { applyOverdriveForme(this, p); }
 		},
-		onFieldEnd() { this.add('-fieldend', 'Overdrive'); },
+		// A Tao-trio holder that enters while Overdrive is up glows too (cosmetic forme, same stats / ability)
+		onAnySwitchIn(pokemon) { applyOverdriveForme(this, pokemon); },
+		onFieldEnd() {
+			for (const p of this.getAllActive()) {
+				if (p.species.forme.endsWith('Overdrive')) { p.formeChange(p.species.battleOnly as string, this.effect, false, '0', '[silent]'); }
+			}
+			this.add('-fieldend', 'Overdrive');
+		},
 	},
 	wildfyre: {
 		name: "Wildfyre",
@@ -2197,6 +2259,29 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
 		// This is here for moves that manually call this event like Perish Song
 		onInvulnerability: false,
 		onBeforeTurn(pokemon) { this.queue.cancelAction(pokemon); },
+	},
+	// Remoraid riding a Mantine (Tagalong)
+	hitchhiking: {
+		name: "Hitchhiking",
+		noCopy: true,
+		// Dodging moves is handled in BattleActions#hitStepInvulnerabilityEvent
+		onInvulnerability(target, source) { if (source !== target) return false; },
+		onDisableMove(pokemon) {
+			for (const moveSlot of pokemon.moveSlots) {
+				const slotMove = this.dex.moves.get(moveSlot.id);
+				const f = slotMove.flags;
+				const allowed = slotMove.category === 'Status' || !!(f['airborne'] || f['beam'] || f['breath'] || f['bullet'] || f['pulse'] || f['sound']);
+				if (!allowed) pokemon.disableMove(moveSlot.id);
+			}
+		},
+		onBeforeMovePriority: 5,
+		onBeforeMove(attacker, defender, move) {
+			const f = move.flags;
+			const allowed = move.category === 'Status' || !!(f['airborne'] || f['beam'] || f['breath'] || f['bullet'] || f['pulse'] || f['sound']);
+			if (attacker.usingGuardAction || allowed) return;
+			this.add('cant', attacker, 'move: Hitchhiking', move);
+			return false;
+		},
 	},
 	// Arceus and Silvally's actual typing is implemented here.
 	// Their true typing for all their formes is Normal, and it's only Multitype and RKS System, respectively, that changes their type,
@@ -2265,9 +2350,9 @@ export const Conditions: import('../sim/dex-conditions').ConditionDataTable = {
     		const wMod = (sp as any).sizeWeightModifier ?? 0.1;
    		 	const hMod = (sp as any).sizeHeightModifier ?? 0.1;
     		const baseWeighthg = Math.max(1, Math.round(sp.weighthg * (1 + (tiers * wMod))));
-    		const baseHeightmm = Math.max(10, Math.round((((sp as any).heightm || 0) * 1000) * (1 + (tiers * hMod))));
+    		const baseHeightcm = Math.max(1, Math.round((((sp as any).heightm || 0) * 100) * (1 + (tiers * hMod))));
     		pokemon.shapeMemoryWeightScale = baseWeighthg ? (pokemon.weighthg / baseWeighthg) : 1;
-    		pokemon.shapeMemoryHeightScale = baseHeightmm ? (pokemon.heightmm / baseHeightmm) : 1;
+    		pokemon.shapeMemoryHeightScale = baseHeightcm ? (pokemon.heightcm / baseHeightcm) : 1;
  		},
 	},
 	electricterrainairborne: {

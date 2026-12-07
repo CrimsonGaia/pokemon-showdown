@@ -31,7 +31,7 @@ export interface SpeciesData extends Partial<Species> {
 	baseStats: StatsTable;
 	eggGroups: string[];
 	weightkg: number;
-	sizeWeightModifier?: number; // Scale factor for each size tier, default is 1.1x
+	scaleFactor?: number; // Scale factor for each size tier, default is 1.1x
 	weapondurability?: number; // for canonical weapon holders, weapon moves will fail if this is 0
 	weaponrecovery?: number; // amount of turns before the weapon returns
 	infusibleSlots?: 1 | 2; // mostly for food based species. allows 1 of a preset list of moves each time certain species evolve
@@ -191,7 +191,7 @@ export class Species extends BasicEffect implements Readonly<BasicEffect & Speci
 	/** Weight (in integer multiples of 0.1kg). */
 	readonly weighthg: number;
 	/** Size weight modifier - percentage change per size tier (default 0.1 = 10%) */
-	readonly sizeWeightModifier: number;
+	readonly scaleFactor: number;
 	readonly weapondurability: number;
 	readonly weaponrecovery: number;
 	/** Height (in m). */
@@ -289,7 +289,7 @@ export class Species extends BasicEffect implements Readonly<BasicEffect & Speci
 		this.bst = this.baseStats.hp + this.baseStats.atk + this.baseStats.def + this.baseStats.spa + this.baseStats.spd + this.baseStats.spe;
 		this.weightkg = data.weightkg || 0;
 		this.weighthg = this.weightkg * 10;
-		this.sizeWeightModifier = data.sizeWeightModifier !== undefined ? data.sizeWeightModifier : 0.1;
+		this.scaleFactor = data.scaleFactor !== undefined ? data.scaleFactor : 0.1;
 		this.weapondurability = data.weapondurability || 0;
 		this.weaponrecovery = data.weaponrecovery || 0;
 		this.heightm = data.heightm || 0;
@@ -301,7 +301,8 @@ export class Species extends BasicEffect implements Readonly<BasicEffect & Speci
 		this.tags = data.tags || [];
 		this.unreleasedHidden = data.unreleasedHidden || false;
 		this.maxHP = data.maxHP || undefined;
-		this.isMega = !!(this.forme && ['Mega', 'Mega-X', 'Mega-Y'].includes(this.forme)) || undefined;
+		// Any Mega forme: every letter, Stellar Megas, and per-forme Megas like "Curly-Mega-X".
+		this.isMega = /(^|-)Mega(-[A-Z])?(-Stellar)?$/.test(this.forme) || undefined;
 		this.isPrimal = this.forme === 'Primal' || undefined;
 		this.battleOnly = data.battleOnly || (this.isMega || this.isPrimal ? this.baseSpecies : undefined);
 		this.changesFrom = data.changesFrom || (this.battleOnly !== this.baseSpecies ? this.battleOnly : this.baseSpecies);
@@ -403,7 +404,7 @@ export class DexSpecies {
 		if (species) return species;
 		const alias = this.dex.getAlias(id);
 		if (alias) {
-			if (this.dex.data.FormatsData.hasOwnProperty(id)) {
+			if (this.dex.data.FormatsData.hasOwnProperty(id) && !this.dex.data.Pokedex?.[id]?.isCosmeticForme) {
 				// special event ID
 				species = new Species({
 					...this.dex.data.Pokedex[alias],

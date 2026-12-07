@@ -84,6 +84,11 @@ export interface PokemonSet {
 	 */
 	shiny?: boolean;
 	/**
+	 * Cosmetic appearance variant. Regular is the default; dull and shiny
+	 * are Indigo Starstorm-only battle and teambuilder variants.
+	 */
+	appearance?: 'regular' | 'dull' | 'shiny';
+	/**
 	 * The pokeball this Pokemon is in. Like shininess, this property has no direct competitive effects, but has implications for
 	 * event legality. For example, any Rayquaza that knows V-Create must be sent out from a Cherish Ball.
 	 * TODO: actually support this in the validator, switching animations, and the teambuilder.
@@ -127,8 +132,9 @@ export const Teams = new class Teams {
 			if (set.jvs) { jvs = `|${getJv(set.jvs, 'hp')},${getJv(set.jvs, 'atk')},${getJv(set.jvs, 'def')},` + `${getJv(set.jvs, 'spa')},${getJv(set.jvs, 'spd')},${getJv(set.jvs, 'spe')}`; }
 			if (jvs === '|,,,,,') { buf += '|'; } 
 			else { buf += jvs; }
-			// shiny
-			if (set.shiny) { buf += '|S'; } 
+			// appearance
+			if (set.appearance === 'dull') { buf += '|D'; }
+			else if (set.appearance === 'shiny' || set.shiny) { buf += '|S'; }
 			else { buf += '|'; }
 			// level
 			if (set.level && set.level !== 100) { buf += `|${set.level}`; } 
@@ -242,10 +248,20 @@ export const Teams = new class Teams {
 				};
 			}
 			i = j + 1;
-			// shiny
+			// appearance
 			j = buf.indexOf('|', i);
 			if (j < 0) return null;
-			if (i !== j) set.shiny = true;
+			const appearance = buf.substring(i, j);
+			if (appearance === 'D') {
+				set.appearance = 'dull';
+				delete set.shiny;
+			} else if (appearance === 'S' || appearance) {
+				set.appearance = 'shiny';
+				set.shiny = true;
+			} else {
+				set.appearance = 'regular';
+				delete set.shiny;
+			}
 			i = j + 1;
 			// level
 			let setEnd = buf.indexOf(']', i);
@@ -304,7 +320,10 @@ export const Teams = new class Teams {
 		if (set.abilitySet) { out += `Ability Set: ${set.abilitySet}  \n`; }
 		// details
 		if (set.level && set.level !== 100) { out += `Level: ${set.level}  \n`; }
-		if (set.shiny) { out += `Shiny: Yes  \n`; }
+		const appearance = set.appearance || (set.shiny ? 'shiny' : 'regular');
+		if (appearance === 'dull') { out += `Colors: Dull  \n`; }
+		else if (appearance === 'shiny') { out += `Colors: Shiny  \n`; }
+		else { out += `Colors: Regular  \n`; }
 		if (set.pokeball) { out += `Pokeball: ${set.pokeball}  \n`; }
 		if (set.teraType) { out += `Tera Type: ${set.teraType}  \n`; }
 		if (set.size) { out += `Size: ${set.size}  \n`; }
@@ -370,7 +389,19 @@ export const Teams = new class Teams {
 		} else if (line.startsWith('Ability Set: ')) {
 			line = line.slice(13);
 			set.abilitySet = +line as 1 | 2;
-		} else if (line === 'Shiny: Yes') { set.shiny = true; } 
+		} else if (line === 'Colors: Dull' || line === 'Appearance: Dull') {
+			set.appearance = 'dull';
+			delete set.shiny;
+		} else if (line === 'Colors: Regular' || line === 'Appearance: Regular') {
+			set.appearance = 'regular';
+			delete set.shiny;
+		} else if (line === 'Colors: Shiny' || line === 'Appearance: Shiny' || line === 'Shiny: Yes' || line === 'Shiny') {
+			set.appearance = 'shiny';
+			set.shiny = true;
+		} else if (line === 'Shiny: No') {
+			set.appearance = 'regular';
+			delete set.shiny;
+		}
 		else if (line.startsWith('Level: ')) {
 			line = line.slice(7);
 			set.level = +line;

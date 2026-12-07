@@ -23,7 +23,7 @@ Check the test/ directory to see if a file already exists for the effect that yo
 	});
 
 To create the battle, use common.createBattle and pass in two arrays of teams. You can add additional flags as well:
-- gameType: 'doubles', 'triples', 'multi', 'freeforall', etc (tests default to singles)
+- gameType: 'doubles', 'rotation', 'multi', 'freeforall', etc (tests default to singles)
 - forceRandomChance: true, false (any RNG calls that use Battle#randomChance will default to true or false instead of calling RNG)
   - Examples include accuracy, critical hits, secondary effects, being fully paralyzed, Abilities like Flame Body, and successive Protects.
   - It won't control things like random targeting, sampling from a list (e.g. Metronome), or rolling variable durations (e.g. number of sleep turns).

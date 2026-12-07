@@ -57,20 +57,6 @@ DexSearch=function(){
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 function DexSearch(){var searchType=arguments.length>0&&arguments[0]!==undefined?arguments[0]:'';var formatid=arguments.length>1&&arguments[1]!==undefined?arguments[1]:'';var species=arguments.length>2&&arguments[2]!==undefined?arguments[2]:'';this.query='';this.dex=Dex;this.typedSearch=null;this.results=null;this.prependResults=null;this.exactMatch=false;this.firstPokemonColumn='Number';this.sortCol=null;this.reverseSort=false;this.filters=null;this.setType(searchType,formatid,species);}var _proto=DexSearch.prototype;_proto.
 getTypedSearch=function getTypedSearch(searchType){var format=arguments.length>1&&arguments[1]!==undefined?arguments[1]:'';var speciesOrSet=arguments.length>2&&arguments[2]!==undefined?arguments[2]:'';
 if(!searchType)return null;
@@ -146,10 +132,7 @@ return null;
 };_proto.
 
 getMatchupRows=function getMatchupRows(query){
-var words=[
-['weakness','weak'],['weak','weak'],['resistance','resist'],['resists','resist'],['resist','resist'],
-['immunity','immune'],['immune','immune']];
-
+var words=[['weakness','weak'],['weak','weak'],['resistance','resist'],['resists','resist'],['resist','resist'],['immunity','immune'],['immune','immune']];
 var found={};
 var order=DexSearch.matchupKinds;
 var subjects=DexSearch.getMatchupSubjects();for(var _i2=0;_i2<
@@ -168,15 +151,21 @@ return Object.keys(found).sort().map(function(key){return found[key];});
 };_proto.
 
 getTypeCountRows=function getTypeCountRows(query){
-var aliases=[
-['monotype','1'],['mono','1'],['singletype','1'],['onetype','1'],
-['dualtype','2'],['dual','2'],['twotype','2'],['multitype','2']];
-
+var aliases=[['monotype','1'],['mono','1'],['singletype','1'],['onetype','1'],['dualtype','2'],['dual','2'],['twotype','2'],['multitype','2']];
 var found={};for(var _i10=0;_i10<
-aliases.length;_i10++){var _ref3=aliases[_i10];var word=_ref3[0];var value=_ref3[1];
-if(word.length>=query.length&&word.startsWith(query))found[value]=['typecount',value,0,0];
-}
+aliases.length;_i10++){var _ref3=aliases[_i10];var word=_ref3[0];var value=_ref3[1];if(word.length>=query.length&&word.startsWith(query))found[value]=['typecount',value,0,0];}
 return Object.keys(found).sort().map(function(key){return found[key];});
+};_proto.
+
+getRangeRows=function getRangeRows(query){
+if(query.length<2)return[];
+var rangeQuery=query.startsWith('range')?query.slice(5):null;
+var rows=[];for(var _i12=0,_Dex$moveRangeLabels2=
+Dex.moveRangeLabels;_i12<_Dex$moveRangeLabels2.length;_i12++){var _ref4=_Dex$moveRangeLabels2[_i12];var id=_ref4[0];var label=_ref4[1];
+var labelId=toID(label);
+if(rangeQuery!==null?labelId.startsWith(rangeQuery):labelId.startsWith(query))rows.push(['range',id,0,query.length]);
+}
+return rows;
 };_proto.
 
 addFilter=function addFilter(entry){
@@ -212,13 +201,19 @@ var normalized=toID(raw);
 entry[1]=tierAliases[normalized]||raw;
 }
 if(!this.filters)this.filters=[];
-this.results=null;for(var _i12=0,_this$filters2=
-this.filters;_i12<_this$filters2.length;_i12++){var _filter=_this$filters2[_i12];if(_filter[0]===type&&_filter[1]===entry[1]){return true;}}
+this.results=null;for(var _i14=0,_this$filters2=
+this.filters;_i14<_this$filters2.length;_i14++){var _filter=_this$filters2[_i14];if(_filter[0]===type&&_filter[1]===entry[1]){return true;}}
 this.filters.push(entry.slice(0,2));
 return true;
 }else if(this.typedSearch.searchType==='move'){
 if(type===this.sortCol)this.sortCol=null;
-if(!['type','category','flag','pokemon'].includes(type))return false;
+if(!['type','category','flag','pokemon','range'].includes(type))return false;
+if(type==='range'){var _Dex$moveRangeLabels$,_this$filters3;
+var rangeId=(_Dex$moveRangeLabels$=Dex.moveRangeLabels.find(function(_ref5){var id=_ref5[0];return toID(id)===toID(entry[1]);}))==null?void 0:_Dex$moveRangeLabels$[0];
+if(!rangeId)return false;
+entry[1]=rangeId;
+if((_this$filters3=this.filters)!=null&&_this$filters3.some(function(filter){return filter[0]===type&&filter[1]===rangeId;}))return true;
+}
 if(type==='type')entry[1]=this.capitalizeFirst(entry[1]);
 if(type==='category')entry[1]=this.capitalizeFirst(entry[1]);
 if(type==='flag')entry[1]=toID(entry[1]);
@@ -238,9 +233,6 @@ entry[1]=classId;
 }
 if(!this.filters)this.filters=[];
 this.results=null;
-
-
-
 for(var i=0;i<this.filters.length;i++){
 var _filter2=this.filters[i];
 if(_filter2[0]===type&&_filter2[1]===entry[1]){
@@ -331,11 +323,6 @@ qFilterType='type';
 
 var i=DexSearch.getClosest(query);
 this.exactMatch=BattleSearchIndex[i][0]===query;
-
-
-
-
-
 var passType='';
 
 
@@ -438,6 +425,8 @@ if(searchType==='item'&&typeIndex!==searchTypeIndex&&typeIndex!==11)continue;
 
 if(searchType==='ability'&&typeIndex!==searchTypeIndex)continue;
 
+if(searchType==='guardaction'&&typeIndex!==searchTypeIndex)continue;
+
 if(qFilterType==='type'&&typeIndex!==2)continue;
 
 if(searchType==='flag'&&typeIndex!==10&&typeIndex!==4)continue;
@@ -496,11 +485,9 @@ if(nearMatch){topbuf=[['html',"<em>No exact match found. The closest matches alp
 if(topbufIndex>=0){
 topbuf=topbuf.concat(bufs[topbufIndex]);
 bufs[topbufIndex]=[];
-}for(var _i14=0,_ref5=
+}for(var _i16=0,_ref7=
 
-
-
-[10,13];_i14<_ref5.length;_i14++){var exactIdx=_ref5[_i14];
+[10,13];_i16<_ref7.length;_i16++){var exactIdx=_ref7[_i16];
 if(exactIdx===searchTypeIndex)continue;
 var table=exactIdx===10?BattleFlags:BattleTags;
 if(table!=null&&table[originalQuery]&&bufs[exactIdx].length){
@@ -518,21 +505,21 @@ if(((_this$typedSearch11=this.typedSearch)==null?void 0:_this$typedSearch11.sear
 var normalizedQuery=toID(query);
 var search=this.typedSearch;
 var allowed=search.getAllowedISLTiers(this.typedSearch.format);
-var matches=[];for(var _i16=0,_BattlePokemonSearch$2=
-BattlePokemonSearch.ISL_TIER_ORDER;_i16<_BattlePokemonSearch$2.length;_i16++){var tierName=_BattlePokemonSearch$2[_i16];
+var matches=[];for(var _i18=0,_BattlePokemonSearch$2=
+BattlePokemonSearch.ISL_TIER_ORDER;_i18<_BattlePokemonSearch$2.length;_i18++){var tierName=_BattlePokemonSearch$2[_i18];
 if(!allowed.has(tierName))continue;
 var normalizedTier=toID(tierName);
-if(
-normalizedQuery==='tier'||
-normalizedQuery==='tiers'||
-normalizedTier.startsWith(normalizedQuery))
-{matches.push(['tier',tierName,0,Math.min(normalizedQuery.length,tierName.length)]);}
+if(normalizedQuery==='tier'||normalizedQuery==='tiers'||normalizedTier.startsWith(normalizedQuery)){matches.push(['tier',tierName,0,Math.min(normalizedQuery.length,tierName.length)]);}
 }
 if(matches.length){topbuf=[['header','Tiers']].concat(matches,topbuf);}
 }
 if(searchType==='pokemon'){
 var typeCountRows=this.getTypeCountRows(originalQuery);
 if(typeCountRows.length){topbuf=[].concat(topbuf,typeCountRows);}
+}
+if(searchType==='move'){
+var rangeRows=this.getRangeRows(originalQuery);
+if(rangeRows.length){topbuf=[].concat(topbuf,[['header','Range']],rangeRows);}
 }
 if(instafilter&&count<20){bufs.push(this.instafilter(searchType,instafilter[0],instafilter[1]));}
 var orderedBufs=DexSearch.displayOrder.map(function(idx){return bufs[idx];}).concat(bufs.slice(14));
@@ -564,18 +551,16 @@ if(Dex.hasAbility(this.dex.species.get(_id),ability)){(illegal&&_id in illegal?i
 break;
 case'flag':{
 if(fId==='infusible'){
-
-
 var bySlotCount={};
 for(var _id2 in BattlePokedex){
 var slots=this.dex.species.get(_id2).infusibleSlots||0;
 if(!slots)continue;
 (bySlotCount[slots]||(bySlotCount[slots]=[])).push(_id2);
-}for(var _i18=0,_Object$keys$map$sort2=
-Object.keys(bySlotCount).map(Number).sort(function(a,b){return b-a;});_i18<_Object$keys$map$sort2.length;_i18++){var count=_Object$keys$map$sort2[_i18];
+}for(var _i20=0,_Object$keys$map$sort2=
+Object.keys(bySlotCount).map(Number).sort(function(a,b){return b-a;});_i20<_Object$keys$map$sort2.length;_i20++){var count=_Object$keys$map$sort2[_i20];
 buf.push(['header',count+" Infusible Slot"+(count===1?'':'s')+" Pok\xE9mon"]);
-var ids=bySlotCount[count].sort(function(a,b){return _this.dex.species.get(a).num-_this.dex.species.get(b).num;});for(var _i20=0;_i20<
-ids.length;_i20++){var _id3=ids[_i20];(illegal&&_id3 in illegal?illegalBuf:buf).push(['pokemon',_id3]);}
+var ids=bySlotCount[count].sort(function(a,b){return _this.dex.species.get(a).num-_this.dex.species.get(b).num;});for(var _i22=0;_i22<
+ids.length;_i22++){var _id3=ids[_i22];(illegal&&_id3 in illegal?illegalBuf:buf).push(['pokemon',_id3]);}
 }
 break;
 }
@@ -583,19 +568,18 @@ var flagName=BattleFlags&&BattleFlags[fId]&&BattleFlags[fId].name||fId.charAt(0)
 buf.push(['header',flagName+" Pok\xE9mon"]);
 var movePokemon=typeof BattleFlagPokemonIndex!=='undefined'&&BattleFlagPokemonIndex[fId]||null;
 if(movePokemon){
-var _ids=Object.keys(movePokemon).sort(function(a,b){return(
-movePokemon[b]-movePokemon[a]||_this.dex.species.get(a).num-_this.dex.species.get(b).num);});for(var _i22=0;_i22<
-_ids.length;_i22++){var _id4=_ids[_i22];(illegal&&_id4 in illegal?illegalBuf:buf).push(['pokemon',_id4]);}
+var _ids=Object.keys(movePokemon).sort(function(a,b){return movePokemon[b]-movePokemon[a]||_this.dex.species.get(a).num-_this.dex.species.get(b).num;});for(var _i24=0;_i24<
+_ids.length;_i24++){var _id4=_ids[_i24];(illegal&&_id4 in illegal?illegalBuf:buf).push(['pokemon',_id4]);}
 }
 break;
 }
 case'tag':{
-var tagName=BattleTags&&BattleTags[fId]&&BattleTags[fId].name||fId.charAt(0).toUpperCase()+fId.slice(1);
+var megaLetter=/^mega([xyzaq])$/.exec(fId);
+var tagName=megaLetter?"Mega "+megaLetter[1].toUpperCase():BattleTags&&BattleTags[fId]&&BattleTags[fId].name||fId.charAt(0).toUpperCase()+fId.slice(1);
 buf.push(['header',tagName+" Pok\xE9mon"]);
 for(var _id5 in BattlePokedex){
 var species=this.dex.species.get(_id5);
-var hasTag=fId==='mega'?isMegaSpecies(species):(species.tags||[]).some(function(tag){return toID(tag)===fId;});
-if(hasTag){(illegal&&_id5 in illegal?illegalBuf:buf).push(['pokemon',_id5]);}
+if(speciesHasTag(species,fId)){(illegal&&_id5 in illegal?illegalBuf:buf).push(['pokemon',_id5]);}
 }
 break;
 }
@@ -631,9 +615,9 @@ var classId=BattleItemSearch.normalizeItemClass(fId==='berries'?'berry':fId);
 var className=BattleItemSearch.itemClassNames[classId]||classId;
 buf.push(['header',className+" items"]);
 for(var _id9 in BattleItems){
-var item=this.dex.items.get(_id9);
+var item=Dex.items.get(_id9);
 var itemClasses=BattleItemSearch.prototype.getItemClass(item);
-if(itemClasses.includes(classId)){buf.push(['item',_id9]);}
+if(itemClasses.includes(classId)){(illegal&&_id9 in illegal?illegalBuf:buf).push(['item',_id9]);}
 }
 break;
 }
@@ -654,12 +638,10 @@ if(left>=BattleSearchIndex.length-1)left=BattleSearchIndex.length-1;else
 if(BattleSearchIndex[left+1][0]&&BattleSearchIndex[left][0]<query)left++;
 if(left&&BattleSearchIndex[left-1][0]===query)left--;
 return left;
-};return DexSearch;}();DexSearch.typeTable={pokemon:1,type:2,tier:3,move:4,item:5,ability:6,egggroup:7,category:8,article:9,flag:10,itemclass:11,guardaction:12,tag:13,weak:14,resist:15,immune:16,typecount:17};DexSearch.displayOrder=[1,2,3,12,10,13,6,4,5,7,8,9,11];DexSearch.typeName={pokemon:"Pok\xE9mon",type:'Type',tier:'Tiers',move:'Moves',flag:'Flags',tag:'Tags',item:'Items',ability:'Abilities',egggroup:'Egg group',category:'Category',article:'Article',itemclass:'Item Class',guardaction:'Guard Action',weak:'Weaknesses',resist:'Resistances',immune:'Immunities',typecount:'Type Count'};DexSearch.matchupKinds=['weak','resist','immune'];DexSearch.matchupSubjects=null;var
+};return DexSearch;}();DexSearch.typeTable={pokemon:1,type:2,tier:3,move:4,item:5,ability:6,egggroup:7,category:8,article:9,flag:10,itemclass:11,guardaction:12,tag:13,weak:14,resist:15,immune:16,typecount:17,range:18};DexSearch.displayOrder=[1,2,3,12,10,13,6,4,5,7,8,9,11];DexSearch.typeName={pokemon:"Pok\xE9mon",type:'Type',tier:'Tiers',move:'Moves',flag:'Flags',tag:'Tags',item:'Items',ability:'Abilities',egggroup:'Egg group',category:'Category',article:'Article',itemclass:'Item Class',guardaction:'Guard Action',weak:'Weaknesses',resist:'Resistances',immune:'Immunities',typecount:'Type Count',range:'Range'};DexSearch.matchupKinds=['weak','resist','immune'];DexSearch.matchupSubjects=null;var
 
 
 BattleTypedSearch=function(){
-
-
 
 
 
@@ -736,8 +718,8 @@ if(sortCol==='tier'){return[this.sortRow].concat(BattleTierSearch.prototype.getD
 if(sortCol==='itemclass'){return[this.sortRow].concat(BattleItemClassSearch.prototype.getDefaultResults.call(this,reverseSort));}
 if(!this.baseResults){this.baseResults=this.getBaseResults();}
 if(!this.baseIllegalResults){
-var legalityFilter={};for(var _i24=0,_this$baseResults2=
-this.baseResults;_i24<_this$baseResults2.length;_i24++){var _ref6=_this$baseResults2[_i24];var resultType=_ref6[0];var value=_ref6[1];if(resultType===this.searchType)legalityFilter[value]=1;}
+var legalityFilter={};for(var _i26=0,_this$baseResults2=
+this.baseResults;_i26<_this$baseResults2.length;_i26++){var _ref8=_this$baseResults2[_i26];var resultType=_ref8[0];var value=_ref8[1];if(resultType===this.searchType)legalityFilter[value]=1;}
 this.baseIllegalResults=[];
 this.illegalReasons={};
 for(var id in this.getTable()){
@@ -751,25 +733,24 @@ var results;
 var illegalResults;
 if(filters){
 results=[];
-illegalResults=[];for(var _i26=0,_this$baseResults4=
-this.baseResults;_i26<_this$baseResults4.length;_i26++){var result=_this$baseResults4[_i26];
+illegalResults=[];for(var _i28=0,_this$baseResults4=
+this.baseResults;_i28<_this$baseResults4.length;_i28++){var result=_this$baseResults4[_i28];
 if(this.filter(result,filters)){
 if(results.length&&result[0]==='header'&&results[results.length-1][0]==='header'){results[results.length-1]=result;}else
 {results.push(result);}
 }
 }
-if(results.length&&results[results.length-1][0]==='header'){results.pop();}for(var _i28=0,_this$baseIllegalResu2=
-this.baseIllegalResults;_i28<_this$baseIllegalResu2.length;_i28++){var _result=_this$baseIllegalResu2[_i28];if(this.filter(_result,filters)){illegalResults.push(_result);}}
+if(results.length&&results[results.length-1][0]==='header'){results.pop();}for(var _i30=0,_this$baseIllegalResu2=
+this.baseIllegalResults;_i30<_this$baseIllegalResu2.length;_i30++){var _result=_this$baseIllegalResu2[_i30];if(this.filter(_result,filters)){illegalResults.push(_result);}}
 }else{
 results=[].concat(this.baseResults);
 illegalResults=null;
 }
-if(this.defaultFilter){results=this.defaultFilter(results);}
 if(sortCol){
-results=results.filter(function(_ref7){var rowType=_ref7[0];return rowType===_this2.searchType;});
+results=results.filter(function(_ref9){var rowType=_ref9[0];return rowType===_this2.searchType;});
 results=this.sort(results,sortCol,reverseSort);
 if(illegalResults){
-illegalResults=illegalResults.filter(function(_ref8){var rowType=_ref8[0];return rowType===_this2.searchType;});
+illegalResults=illegalResults.filter(function(_ref10){var rowType=_ref10[0];return rowType===_this2.searchType;});
 illegalResults=this.sort(illegalResults,sortCol,reverseSort);
 }
 }
@@ -825,12 +806,8 @@ console.log('[DEBUG canLearn] learnset for',learnsetid,':',learnset?Object.keys(
 if(learnset&&moveid in learnset){console.log('[DEBUG canLearn] Move found!',moveid,'data:',learnset[moveid],'checking for genChar:',genChar);}
 var eggMovesOnly=this.eggMovesOnly(learnsetid,speciesid);
 
-
-var isExclusiveElsewhere=learnset&&moveid in learnset&&
-learnset[moveid].includes('x')&&learnsetid!==speciesid;
-if(learnset&&moveid in learnset&&!isExclusiveElsewhere&&(!this.format.startsWith('tradebacks')?learnset[moveid].includes(genChar):
-learnset[moveid].includes(genChar)||learnset[moveid].includes(""+(gen+1))&&move.gen===gen)&&(!eggMovesOnly||learnset[moveid].includes('e')&&this.dex.gen===9))
-{return true;}
+var isExclusiveElsewhere=learnset&&moveid in learnset&&learnset[moveid].includes('x')&&learnsetid!==speciesid;
+if(learnset&&moveid in learnset&&!isExclusiveElsewhere&&(!this.format.startsWith('tradebacks')?learnset[moveid].includes(genChar):learnset[moveid].includes(genChar)||learnset[moveid].includes(""+(gen+1))&&move.gen===gen)&&(!eggMovesOnly||learnset[moveid].includes('e')&&this.dex.gen===9)){return true;}
 learnsetid=this.nextLearnsetid(learnsetid,speciesid,true);
 }
 return false;
@@ -869,20 +846,21 @@ return true;
 
 
 
+function isMegaSpecies(species){return!!(species.isMega||(species.tags||[]).includes('Mega')||/mega/i.test(species.forme||''));}
 
-function isMegaSpecies(species){return!!(species.isMega||(species.tags||[]).includes('Mega')||/mega/i.test(species.forme||''));}var
+function megaLetterOf(species){
+var match=/Mega(?:-([XYZAQ]))?(?:-|$)/.exec(species.forme||'');
+return match?match[1]||'X':'';
+}
+
+function speciesHasTag(species,tagId){
+if(tagId==='mega')return isMegaSpecies(species);
+var letter=/^mega([xyzaq])$/.exec(tagId);
+if(letter)return megaLetterOf(species)===letter[1].toUpperCase();
+return(species.tags||[]).some(function(tag){return toID(tag)===tagId;});
+}var
 BattlePokemonSearch=function(_BattleTypedSearch2){function BattlePokemonSearch(){var _this3;for(var _len=arguments.length,args=new Array(_len),_key=0;_key<_len;_key++){args[_key]=arguments[_key];}_this3=_BattleTypedSearch2.call.apply(_BattleTypedSearch2,[this].concat(args))||this;_this3.
 sortRow=['sortpokemon',''];return _this3;}_inheritsLoose(BattlePokemonSearch,_BattleTypedSearch2);var _proto3=BattlePokemonSearch.prototype;_proto3.
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -968,16 +946,7 @@ var isDoublesOrBS=isVGCOrBS||((_this$formatType=this.formatType)==null?void 0:_t
 var dex=this.dex;
 var table=BattleTeambuilderTable;
 if(isVGCOrBS){table=table["gen"+dex.gen+"vgc"];}else
-if(
-table["gen"+dex.gen+"doubles"]&&
-this.formatType!=='ssdlc1doubles'&&this.formatType!=='predlcdoubles'&&
-this.formatType!=='svdlc1doubles'&&this.formatType!=='indigostarstorm'&&
-!((_this$formatType2=this.formatType)!=null&&_this$formatType2.includes('natdex'))&&(
-format.includes('doubles')||format.includes('triples')||
-format==='freeforall'||format.startsWith('ffa')||
-format==='partnersincrime'))
-
-{
+if(table["gen"+dex.gen+"doubles"]&&this.formatType!=='ssdlc1doubles'&&this.formatType!=='predlcdoubles'&&this.formatType!=='svdlc1doubles'&&this.formatType!=='indigostarstorm'&&!((_this$formatType2=this.formatType)!=null&&_this$formatType2.includes('natdex'))&&format.includes('doubles')){
 table=table["gen"+dex.gen+"doubles"];
 isDoublesOrBS=true;
 }else
@@ -1012,7 +981,7 @@ if(!table)table={};
 table.tierSet=[];
 }
 }
-table.tierSet=(table.tierSet||[]).filter(function(_ref9){var type=_ref9[0],id=_ref9[1];
+table.tierSet=(table.tierSet||[]).filter(function(_ref11){var type=_ref11[0],id=_ref11[1];
 if(type==='header'||type==='html'||type==='sortpokemon'||type==='sortmove'||type==='sortitem')return true;
 var sp=_this4.dex.species.get(id);
 if(!sp||!sp.exists)return false;
@@ -1042,31 +1011,26 @@ var nextTierIndex=BattlePokemonSearch.ISL_TIER_ORDER.indexOf(orderedTiers[ordere
 var end=nextTierIndex<BattlePokemonSearch.ISL_TIER_ORDER.length?(_slices$BattlePokemon=slices[BattlePokemonSearch.ISL_TIER_ORDER[nextTierIndex]])!=null?_slices$BattlePokemon:tierSet.length:tierSet.length;
 tierSet=tierSet.slice(start,end);
 
-tierSet=tierSet.filter(function(_ref10){var type=_ref10[0],id=_ref10[1];
+tierSet=tierSet.filter(function(_ref12){var type=_ref12[0],id=_ref12[1];
 if(type==='header')return true;
 var sp=_this4.dex.species.get(id);
 if(!sp||!sp.exists)return false;
 if(sp.num===0)return false;
 if(sp.num>=10000||sp.num<0)return true;
 if(sp.isNonstandard==='Past')return false;
+var tier=_this4.getTier(sp);
+if(tier==='Illegal'||tier==='Unreleased')return false;
 return true;
 });
 
 var allowedTiersFinal=this.getAllowedISLTiers(format);
 var reversedTiers=BattlePokemonSearch.ISL_TIER_ORDER.filter(function(t){return allowedTiersFinal.has(t);}).reverse();
-var specialSectionsFinal=[
-'Restricted Mythical Pokémon',
-'Restricted Legendary Pokémon',
-'Restricted Paradox Pokémon',
-'Mythical Pokémon',
-'Legendary Pokémon',
-'Paradox Pokémon'];
-
+var specialSectionsFinal=['Restricted Mythical Pokémon','Restricted Legendary Pokémon','Restricted Paradox Pokémon','Mythical Pokémon','Legendary Pokémon','Paradox Pokémon'];
 var finalSectionOrder=[].concat(specialSectionsFinal,reversedTiers);
-var bySection=Object.create(null);for(var _i30=0;_i30<
-finalSectionOrder.length;_i30++){var s=finalSectionOrder[_i30];bySection[s]=[];}
-var seen=new Set();for(var _i32=0,_tierSet2=
-tierSet;_i32<_tierSet2.length;_i32++){var row=_tierSet2[_i32];
+var bySection=Object.create(null);for(var _i32=0;_i32<
+finalSectionOrder.length;_i32++){var s=finalSectionOrder[_i32];bySection[s]=[];}
+var seen=new Set();for(var _i34=0,_tierSet2=
+tierSet;_i34<_tierSet2.length;_i34++){var row=_tierSet2[_i34];
 if(row[0]!=='pokemon')continue;
 var id=row[1];
 var sp=this.dex.species.get(id);
@@ -1087,25 +1051,25 @@ sectionKey=this.getTier(sp);
 if(!bySection[sectionKey])bySection[sectionKey]=[];
 bySection[sectionKey].push(['pokemon',sp.id]);
 }
-var _results=[];for(var _i34=0;_i34<
-finalSectionOrder.length;_i34++){var section=finalSectionOrder[_i34];
+var _results=[];for(var _i36=0;_i36<
+finalSectionOrder.length;_i36++){var section=finalSectionOrder[_i36];
 var bucket=bySection[section];
 if(!bucket||!bucket.length)continue;
-_results.push(['header',section]);for(var _i36=0;_i36<
-bucket.length;_i36++){var r=bucket[_i36];_results.push(r);}
+_results.push(['header',section]);for(var _i38=0;_i38<
+bucket.length;_i38++){var r=bucket[_i38];_results.push(r);}
 }
 return _results;
 }
 if(!(/^(battlestadium|vgc|doublesubers)/g.test(format)||format==='doubles'&&this.formatType==='natdex')){
-tierSet=tierSet.filter(function(_ref11){var type=_ref11[0],id=_ref11[1];
+tierSet=tierSet.filter(function(_ref13){var type=_ref13[0],id=_ref13[1];
 if(type==='header'&&id==='DUber by technicality')return false;
 if(type==='header'&&id==='Uber by technicality')return false;
 return true;
 });
 }
 
-var results=[];for(var _i38=0,_tierSet4=
-tierSet;_i38<_tierSet4.length;_i38++){var _row=_tierSet4[_i38];
+var results=[];for(var _i40=0,_tierSet4=
+tierSet;_i40<_tierSet4.length;_i40++){var _row=_tierSet4[_i40];
 var rowType=_row[0];
 if(rowType!=='pokemon'){results.push(_row);continue;}
 var _id10=_row[1];
@@ -1129,11 +1093,9 @@ results.push(['pokemon',_id10]);
 return results;
 };_proto3.
 
-
-
 getMatchupInfo=function getMatchupInfo(species,subject){
-var mult=1;for(var _i40=0,_species$types2=
-species.types;_i40<_species$types2.length;_i40++){var defType=_species$types2[_i40];
+var mult=1;for(var _i42=0,_species$types2=
+species.types;_i42<_species$types2.length;_i42++){var defType=_species$types2[_i42];
 var damageTaken=this.dex.types.get(defType).damageTaken;
 if(!damageTaken)continue;
 var val=subject.isType?damageTaken[subject.name]:damageTaken[subject.id];
@@ -1164,8 +1126,8 @@ if(!subject)return[];
 if(!this.baseResults)this.baseResults=this.getBaseResults();
 var kind=primary[0];
 var groups={};
-var seen=new Set();for(var _i42=0,_this$baseResults6=
-this.baseResults;_i42<_this$baseResults6.length;_i42++){var row=_this$baseResults6[_i42];
+var seen=new Set();for(var _i44=0,_this$baseResults6=
+this.baseResults;_i44<_this$baseResults6.length;_i44++){var row=_this$baseResults6[_i44];
 if(row[0]!=='pokemon')continue;
 var id=row[1];
 if(seen.has(id))continue;
@@ -1186,24 +1148,24 @@ if(!groups[key])groups[key]={header:header,order:order,rows:[]};
 groups[key].rows.push({row:row,num:species.num,name:species.name});
 }
 var out=[];
-var sorted=Object.keys(groups).map(function(key){return groups[key];}).sort(function(a,b){return a.order-b.order||(a.header<b.header?-1:a.header>b.header?1:0);});for(var _i44=0;_i44<
-sorted.length;_i44++){var group=sorted[_i44];
+var sorted=Object.keys(groups).map(function(key){return groups[key];}).sort(function(a,b){return a.order-b.order||(a.header<b.header?-1:a.header>b.header?1:0);});for(var _i46=0;_i46<
+sorted.length;_i46++){var group=sorted[_i46];
 out.push(['header',group.header]);
-group.rows.sort(function(a,b){return a.num-b.num||(a.name<b.name?-1:1);});for(var _i46=0,_group$rows2=
-group.rows;_i46<_group$rows2.length;_i46++){var entry=_group$rows2[_i46];out.push(entry.row);}
+group.rows.sort(function(a,b){return a.num-b.num||(a.name<b.name?-1:1);});for(var _i48=0,_group$rows2=
+group.rows;_i48<_group$rows2.length;_i48++){var entry=_group$rows2[_i48];out.push(entry.row);}
 }
 return out;
 };_proto3.
 getResults=function getResults(filters,sortCol,reverseSort){
-var primaryMatchup=filters==null?void 0:filters.find(function(_ref12){var type=_ref12[0];return DexSearch.matchupKinds.includes(type);});
+var primaryMatchup=filters==null?void 0:filters.find(function(_ref14){var type=_ref14[0];return DexSearch.matchupKinds.includes(type);});
 if(primaryMatchup&&!sortCol)return this.getMatchupResults(filters,primaryMatchup);
-var infusibleFilter=filters==null?void 0:filters.find(function(_ref13){var type=_ref13[0],value=_ref13[1];return type==='flag'&&toID(value)==='infusible';});
+var infusibleFilter=filters==null?void 0:filters.find(function(_ref15){var type=_ref15[0],value=_ref15[1];return type==='flag'&&toID(value)==='infusible';});
 if(infusibleFilter&&!sortCol){
 if(!this.baseResults)this.baseResults=this.getBaseResults();
 var otherFilters=filters.filter(function(f){return f!==infusibleFilter;});
 var bySlotCount={};
-var seen=new Set();for(var _i48=0,_this$baseResults8=
-this.baseResults;_i48<_this$baseResults8.length;_i48++){var row=_this$baseResults8[_i48];
+var seen=new Set();for(var _i50=0,_this$baseResults8=
+this.baseResults;_i50<_this$baseResults8.length;_i50++){var row=_this$baseResults8[_i50];
 if(row[0]!=='pokemon')continue;
 var id=row[1];
 if(seen.has(id))continue;
@@ -1214,8 +1176,8 @@ if(!this.filter(row,otherFilters))continue;
 seen.add(id);
 (bySlotCount[slots]||(bySlotCount[slots]=[])).push(row);
 }
-var results=[];for(var _i50=0,_Object$keys$map$sort4=
-Object.keys(bySlotCount).map(Number).sort(function(a,b){return b-a;});_i50<_Object$keys$map$sort4.length;_i50++){var count=_Object$keys$map$sort4[_i50];
+var results=[];for(var _i52=0,_Object$keys$map$sort4=
+Object.keys(bySlotCount).map(Number).sort(function(a,b){return b-a;});_i52<_Object$keys$map$sort4.length;_i52++){var count=_Object$keys$map$sort4[_i52];
 results.push(['header',count+" Infusible Slot"+(count===1?'':'s')]);
 results.push.apply(results,bySlotCount[count]);
 }
@@ -1226,8 +1188,8 @@ return _BattleTypedSearch2.prototype.getResults.call(this,filters,sortCol,revers
 filter=function filter(row,filters){var _BattleFlagPokemonInd;
 if(!filters)return true;
 if(row[0]!=='pokemon')return true;
-var species=this.dex.species.get(row[1]);for(var _i52=0;_i52<
-filters.length;_i52++){var _ref14=filters[_i52];var filterType=_ref14[0];var value=_ref14[1];
+var species=this.dex.species.get(row[1]);for(var _i54=0;_i54<
+filters.length;_i54++){var _ref16=filters[_i54];var filterType=_ref16[0];var value=_ref16[1];
 switch(filterType){
 case'type':if(species.types[0]!==value&&species.types[1]!==value)return false;
 break;
@@ -1258,8 +1220,7 @@ var info=this.getMatchupInfo(species,subject);
 if(filterType==='weak'?info.mult<=1:filterType==='resist'?!(info.mult>0&&info.mult<1):!(info.mult===0||info.immuneAbility))return false;
 break;
 }
-case'tag':if(value==='Mega'){if(!isMegaSpecies(species))return false;}else
-{if(!species.tags||!species.tags.includes(value))return false;}
+case'tag':if(!speciesHasTag(species,toID(value)))return false;
 break;
 case'guardaction':if(!species.guardAction||!species.guardAction.includes(value))return false;
 break;
@@ -1271,23 +1232,14 @@ sort=function sort(results,sortCol,reverseSort){var _this5=this;
 var sortOrder=reverseSort?-1:1;
 if(sortCol==='tier'){
 var tierOrder=['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ','Reg ε','Reg λ','Reg ψ','Reg ν','Reg φ'];
-var categoryOrder=[
-'Restricted Legendary',
-'Restricted Mythical',
-'Restricted Paradox',
-'Legendary',
-'Mythical',
-'Paradox'];
-
+var categoryOrder=['Restricted Legendary','Restricted Mythical','Restricted Paradox','Legendary','Mythical','Paradox'];
 var getCategoryPriority=function(species){
 var base=_this5.dex.species.get(species.baseSpecies||species.name);
 var tags=base.tags||[];
-for(var i=0;i<categoryOrder.length;i++){
-if(tags.includes(categoryOrder[i]))return i;
-}
+for(var i=0;i<categoryOrder.length;i++){if(tags.includes(categoryOrder[i]))return i;}
 return categoryOrder.length;
 };
-return results.sort(function(_ref15,_ref16){var rowType1=_ref15[0],id1=_ref15[1];var rowType2=_ref16[0],id2=_ref16[1];
+return results.sort(function(_ref17,_ref18){var rowType1=_ref17[0],id1=_ref17[1];var rowType2=_ref18[0],id2=_ref18[1];
 var species1=_this5.dex.species.get(id1);
 var species2=_this5.dex.species.get(id2);
 var cat1=getCategoryPriority(species1);
@@ -1303,13 +1255,13 @@ if(species1.num!==species2.num){return(species1.num-species2.num)*sortOrder;}
 return(species1.name<species2.name?-1:species1.name>species2.name?1:0)*sortOrder;
 });
 }else if(['hp','atk','def','spa','spd','spe'].includes(sortCol)){
-return results.sort(function(_ref17,_ref18){var rowType1=_ref17[0],id1=_ref17[1];var rowType2=_ref18[0],id2=_ref18[1];
+return results.sort(function(_ref19,_ref20){var rowType1=_ref19[0],id1=_ref19[1];var rowType2=_ref20[0],id2=_ref20[1];
 var stat1=_this5.dex.species.get(id1).baseStats[sortCol];
 var stat2=_this5.dex.species.get(id2).baseStats[sortCol];
 return(stat2-stat1)*sortOrder;
 });
 }else if(sortCol==='bst'){
-return results.sort(function(_ref19,_ref20){var rowType1=_ref19[0],id1=_ref19[1];var rowType2=_ref20[0],id2=_ref20[1];
+return results.sort(function(_ref21,_ref22){var rowType1=_ref21[0],id1=_ref21[1];var rowType2=_ref22[0],id2=_ref22[1];
 var base1=_this5.dex.species.get(id1).baseStats;
 var base2=_this5.dex.species.get(id2).baseStats;
 var bst1=base1.hp+base1.atk+base1.def+base1.spa+base1.spd+base1.spe;
@@ -1317,14 +1269,14 @@ var bst2=base2.hp+base2.atk+base2.def+base2.spa+base2.spd+base2.spe;
 return(bst2-bst1)*sortOrder;
 });
 }else if(sortCol==='name'){
-return results.sort(function(_ref21,_ref22){var rowType1=_ref21[0],id1=_ref21[1];var rowType2=_ref22[0],id2=_ref22[1];
+return results.sort(function(_ref23,_ref24){var rowType1=_ref23[0],id1=_ref23[1];var rowType2=_ref24[0],id2=_ref24[1];
 var name1=id1;
 var name2=id2;
 return(name1<name2?-1:name1>name2?1:0)*sortOrder;
 });
 }
 throw new Error("invalid sortcol");
-};return BattlePokemonSearch;}(BattleTypedSearch);BattlePokemonSearch.ISL_TIER_ORDER=['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ','Reg ε','Reg λ','Reg ψ','Reg ν','Reg φ'];BattlePokemonSearch.ISL_FORMAT_ALIASES={rega:'Reg α',regalpha:'Reg α',alpha:'Reg α',regd:'Reg Δ',regdelta:'Reg Δ',delta:'Reg Δ',regi:'Reg ι',regiota:'Reg ι',iota:'Reg ι',regb:'Reg β',regbeta:'Reg β',beta:'Reg β',regz:'Reg ζ',regzeta:'Reg ζ',zeta:'Reg ζ',regg:'Reg γ',reggamma:'Reg γ',gamma:'Reg γ',regth:'Reg Θ',regtheta:'Reg Θ',theta:'Reg Θ',rege:'Reg ε',regepsilon:'Reg ε',epsilon:'Reg ε',regl:'Reg λ',reglambda:'Reg λ',lambda:'Reg λ',regp:'Reg ψ',regpsi:'Reg ψ',psi:'Reg ψ',regn:'Reg ν',regnu:'Reg ν',nu:'Reg ν',regf:'Reg φ',regphi:'Reg φ',phi:'Reg φ',babyleague:'Reg α',nfeleague:'Reg Δ',singlestageonly:'Reg ι','2ndstageleague':'Reg β',betaparadox:'Reg ζ','3rdstageleague':'Reg γ',norestricted:'Reg Θ',norestrictedspecial:'Reg Θ',restrictedparadox:'Reg ε',onerestricted:'Reg ψ','onerestrictedmythical':'Reg ν',tworestricted:'Reg ν','tworestrictedmythical':'Reg φ',regulationsetalpha:'Reg α',regulationsetdelta:'Reg Δ',regulationsetiota:'Reg ι',regulationsetbeta:'Reg β',regulationsetzeta:'Reg ζ',regulationsetgamma:'Reg γ',regulationsettheta:'Reg Θ',regulationsetepsilon:'Reg ε',regulationsetlambda:'Reg λ',regulationsetpsi:'Reg ψ',regulationsetnu:'Reg ν',regulationsetphi:'Reg φ'};BattlePokemonSearch.ISL_ALLOWED_TIERS={'Reg α':['Reg α'],'Reg Δ':['Reg α','Reg Δ'],'Reg ι':['Reg ι'],'Reg β':['Reg α','Reg Δ','Reg ι','Reg β'],'Reg ζ':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ'],'Reg γ':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ'],'Reg Θ':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ'],'Reg ε':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ','Reg ε'],'Reg λ':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ','Reg ε','Reg λ'],'Reg ψ':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ','Reg ε','Reg λ','Reg ψ'],'Reg ν':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ','Reg ε','Reg λ','Reg ψ','Reg ν'],'Reg φ':['Reg α','Reg Δ','Reg ι','Reg β','Reg ζ','Reg γ','Reg Θ','Reg ε','Reg λ','Reg ψ','Reg ν','Reg φ']};var
+};return BattlePokemonSearch;}(BattleTypedSearch);BattlePokemonSearch.ISL_TIER_ORDER=Dex.islRegulations.map(function(reg){return reg.tier;});BattlePokemonSearch.ISL_FORMAT_ALIASES={rega:'Reg α',regalpha:'Reg α',alpha:'Reg α',regd:'Reg Δ',regdelta:'Reg Δ',delta:'Reg Δ',regi:'Reg ι',regiota:'Reg ι',iota:'Reg ι',regb:'Reg β',regbeta:'Reg β',beta:'Reg β',regz:'Reg ζ',regzeta:'Reg ζ',zeta:'Reg ζ',regg:'Reg γ',reggamma:'Reg γ',gamma:'Reg γ',regth:'Reg Θ',regtheta:'Reg Θ',theta:'Reg Θ',rege:'Reg ε',regepsilon:'Reg ε',epsilon:'Reg ε',regl:'Reg λ',reglambda:'Reg λ',lambda:'Reg λ',regp:'Reg ψ',regpsi:'Reg ψ',psi:'Reg ψ',regn:'Reg ν',regnu:'Reg ν',nu:'Reg ν',regf:'Reg φ',regphi:'Reg φ',phi:'Reg φ',babyleague:'Reg α',nfeleague:'Reg Δ',singlestageonly:'Reg ι','2ndstageleague':'Reg β',betaparadox:'Reg ζ','3rdstageleague':'Reg γ',norestricted:'Reg Θ',norestrictedspecial:'Reg Θ',restrictedparadox:'Reg ε',onerestricted:'Reg ψ','onerestrictedmythical':'Reg ν',tworestricted:'Reg ν','tworestrictedmythical':'Reg φ',regulationsetalpha:'Reg α',regulationsetdelta:'Reg Δ',regulationsetiota:'Reg ι',regulationsetbeta:'Reg β',regulationsetzeta:'Reg ζ',regulationsetgamma:'Reg γ',regulationsettheta:'Reg Θ',regulationsetepsilon:'Reg ε',regulationsetlambda:'Reg λ',regulationsetpsi:'Reg ψ',regulationsetnu:'Reg ν',regulationsetphi:'Reg φ'};BattlePokemonSearch.ISL_ALLOWED_TIERS=Dex.islRegulations.reduce(function(map,reg){map[reg.tier]=reg.allows;return map;},{});var
 
 
 BattleAbilitySearch=function(_BattleTypedSearch3){function BattleAbilitySearch(){return _BattleTypedSearch3.apply(this,arguments)||this;}_inheritsLoose(BattleAbilitySearch,_BattleTypedSearch3);var _proto4=BattleAbilitySearch.prototype;_proto4.
@@ -1332,7 +1284,7 @@ getTable=function getTable(){return BattleAbilities;};_proto4.
 getDefaultResults=function getDefaultResults(reverseSort){var _this6=this;
 var results=[];
 for(var id in BattleAbilities){results.push(['ability',id]);}
-results.sort(function(_ref23,_ref24){var type1=_ref23[0],id1=_ref23[1];var type2=_ref24[0],id2=_ref24[1];return _this6.dex.abilities.get(id1).name.localeCompare(_this6.dex.abilities.get(id2).name);});
+results.sort(function(_ref25,_ref26){var type1=_ref25[0],id1=_ref25[1];var type2=_ref26[0],id2=_ref26[1];return _this6.dex.abilities.get(id1).name.localeCompare(_this6.dex.abilities.get(id2).name);});
 if(reverseSort)results.reverse();
 return results;
 };_proto4.
@@ -1356,7 +1308,6 @@ if(this.formatType==='indigostarstorm'){
 abilitySet=[['header',"Ability Set 1"]];
 if(a0)abilitySet.push(['ability',toID(a0)]);
 if(a1)abilitySet.push(['ability',toID(a1)]);
-
 if(aH||aS){
 abilitySet.push(['header',"Ability Set 2"]);
 if(aH)abilitySet.push(['ability',toID(aH)]);
@@ -1380,8 +1331,8 @@ return abilitySet;
 filter=function filter(row,filters){
 if(!filters)return true;
 if(row[0]!=='ability')return true;
-var ability=this.dex.abilities.get(row[1]);for(var _i54=0;_i54<
-filters.length;_i54++){var _ref25=filters[_i54];var filterType=_ref25[0];var value=_ref25[1];switch(filterType){
+var ability=this.dex.abilities.get(row[1]);for(var _i56=0;_i56<
+filters.length;_i56++){var _ref27=filters[_i56];var filterType=_ref27[0];var value=_ref27[1];switch(filterType){
 case'pokemon':if(!Dex.hasAbility(this.dex.species.get(value),ability.name))return false;
 break;
 }
@@ -1394,13 +1345,8 @@ sort=function sort(results,sortCol,reverseSort){throw new Error("invalid sortcol
 BattleItemSearch=function(_BattleTypedSearch4){function BattleItemSearch(){var _this7;for(var _len2=arguments.length,args=new Array(_len2),_key2=0;_key2<_len2;_key2++){args[_key2]=arguments[_key2];}_this7=_BattleTypedSearch4.call.apply(_BattleTypedSearch4,[this].concat(args))||this;_this7.
 
 sortRow=['sortitem',''];return _this7;}_inheritsLoose(BattleItemSearch,_BattleTypedSearch4);var _proto5=BattleItemSearch.prototype;_proto5.getTable=function getTable(){return BattleItems;};_proto5.
-getDefaultResults=function getDefaultResults(){var _this$formatType5,_this$dex,_this$dex2,_this8=this;
-var table=BattleTeambuilderTable;
-if(this.formatType==='indigostarstorm'){table=table['gen9indigostarstorm'];}else
-if(this.formatType==='natdex'){table=table["gen"+this.dex.gen+"natdex"];}else
-if((_this$formatType5=this.formatType)!=null&&_this$formatType5.endsWith('doubles')){table=table["gen"+this.dex.gen+"doubles"];}else
-if(this.dex.gen<9){table=table["gen"+this.dex.gen];}else
-{table=table['gen9']||table;}
+getDefaultResults=function getDefaultResults(){
+var table=BattleTeambuilderTable['gen9indigostarstorm'];
 if(!table||!table.items&&!table.itemSet)return[];
 if(!table.itemSet){
 table.itemSet=table.items.map(function(r){
@@ -1414,111 +1360,27 @@ var isSpeciesSpecificLegacyItem=function(item){
 var forcedForme=item.forcedForme||'';
 return!!(item.onMemory||/^Silvally-/.test(forcedForme)||item.onDrive||/^Genesect-/.test(forcedForme));
 };
-var isNonstandardItem=function(item){return!!item.isNonstandard;};
 var isExcludedItem=function(item){
 if(!(item!=null&&item.exists))return true;
 var id=item.id||'';
 var name=item.name||'';
-if(isNonstandardItem(item))return true;
+if(item.isNonstandard)return true;
 if(isSpeciesSpecificLegacyItem(item))return true;
 if(item.isGem||id.endsWith('gem')||/\bGem\b/i.test(name))return true;
 if(id.endsWith('fossil')||id.startsWith('fossilized')||/\bFossil\b/i.test(name)||/\bFossilized\b/i.test(name))return true;
 if(id.endsWith('incense')||/\bIncense\b/i.test(name))return true;
 return false;
 };
-var isISL=this.formatType==='indigostarstorm'||((_this$dex=this.dex)==null?void 0:_this$dex.modid)==='gen9indigostarstorm'||
-(this.format||'').includes('isl')||(this.format||'').includes('indigostarstorm');
-console.log('[ITEM SEARCH BRANCH]',{
-format:this.format,
-formatType:this.formatType,
-dexModid:(_this$dex2=this.dex)==null?void 0:_this$dex2.modid,
-isISL:isISL
-});
-if(!isISL){
-var baseResults=table.itemSet;
-var _results2=[];
-var inUselessSection=false;for(var _i56=0;_i56<
-baseResults.length;_i56++){var row=baseResults[_i56];
-if(row[0]==='header'){
-inUselessSection=row[1]==='Useless items';
-if(inUselessSection)continue;
-_results2.push(row);
-continue;
-}
-if(inUselessSection)continue;
-if(row[0]!=='item'){
-_results2.push(row);
-continue;
-}
-var item=this.dex.items.get(row[1]);
-if(isExcludedItem(item))continue;
-_results2.push(row);
-}
-var typeboostRows=[];
-var speciesSpecificRows=[];
-var megaStoneRows=[];
-var sweetRows=[];
-var pokeballRows=[];
-var flingRows=[];
-var nouseRows=[];
-for(var id in BattleItems){
-var _item=this.dex.items.get(id);
-if(isExcludedItem(_item))continue;
-var _row2=['item',_item.id];
-var itemClasses=this.getItemClass(_item);
-if(itemClasses.includes('typeboost'))typeboostRows.push(_row2);else
-if(itemClasses.includes('megastone'))megaStoneRows.push(_row2);else
-if(itemClasses.includes('species'))speciesSpecificRows.push(_row2);else
-if(itemClasses.includes('sweets'))sweetRows.push(_row2);else
-if(itemClasses.includes('pokeball'))pokeballRows.push(_row2);
-}
-typeboostRows.sort(function(a,b){return _this8.dex.items.get(a[1]).name.localeCompare(_this8.dex.items.get(b[1]).name);});
-speciesSpecificRows.sort(function(a,b){return _this8.dex.items.get(a[1]).name.localeCompare(_this8.dex.items.get(b[1]).name);});
-megaStoneRows.sort(function(a,b){return _this8.dex.items.get(a[1]).name.localeCompare(_this8.dex.items.get(b[1]).name);});
-sweetRows.sort(function(a,b){return _this8.dex.items.get(a[1]).name.localeCompare(_this8.dex.items.get(b[1]).name);});
-pokeballRows.sort(function(a,b){return _this8.dex.items.get(a[1]).name.localeCompare(_this8.dex.items.get(b[1]).name);});
-if(typeboostRows.length){
-_results2.push(['header','Type Boost']);for(var _i58=0;_i58<
-typeboostRows.length;_i58++){var _row3=typeboostRows[_i58];_results2.push(_row3);}
-}
-if(speciesSpecificRows.length){
-_results2.push(['header','Pokémon-specific Items']);for(var _i60=0;_i60<
-speciesSpecificRows.length;_i60++){var _row4=speciesSpecificRows[_i60];_results2.push(_row4);}
-}
-if(megaStoneRows.length){
-_results2.push(['header','Mega Stones']);for(var _i62=0;_i62<
-megaStoneRows.length;_i62++){var _row5=megaStoneRows[_i62];_results2.push(_row5);}
-}
-if(sweetRows.length){
-_results2.push(['header','Alcremie Sweets']);for(var _i64=0;_i64<
-sweetRows.length;_i64++){var _row6=sweetRows[_i64];_results2.push(_row6);}
-}
-if(pokeballRows.length){
-_results2.push(['header','Poké Balls']);for(var _i66=0;_i66<
-pokeballRows.length;_i66++){var _row7=pokeballRows[_i66];_results2.push(_row7);}
-}
-if(nouseRows.length){
-_results2.push(['header','No Battle Effect']);for(var _i68=0;_i68<
-nouseRows.length;_i68++){var _row8=nouseRows[_i68];_results2.push(_row8);}
-}
-if(flingRows.length){
-_results2.push(['header','Fling Only']);for(var _i70=0;_i70<
-flingRows.length;_i70++){var _row9=flingRows[_i70];_results2.push(_row9);}
-}
-return _results2;
-}
-
-
 var legalItems=[];
-var seen=new Set();for(var _i72=0,_table$itemSet2=
-table.itemSet;_i72<_table$itemSet2.length;_i72++){var _row10=_table$itemSet2[_i72];
-if(_row10[0]!=='item')continue;
-var _item2=this.dex.items.get(_row10[1]);
-if(!(_item2!=null&&_item2.exists))continue;
-if(seen.has(_item2.id))continue;
-if(isExcludedItem(_item2))continue;
-seen.add(_item2.id);
-legalItems.push(_item2);
+var seen=new Set();for(var _i58=0,_table$itemSet2=
+table.itemSet;_i58<_table$itemSet2.length;_i58++){var row=_table$itemSet2[_i58];
+if(row[0]!=='item')continue;
+var item=Dex.items.get(row[1]);
+if(!(item!=null&&item.exists))continue;
+if(seen.has(item.id))continue;
+if(isExcludedItem(item))continue;
+seen.add(item.id);
+legalItems.push(item);
 }
 legalItems.sort(function(a,b){return a.name.localeCompare(b.name);});
 
@@ -1551,15 +1413,15 @@ var used=new Set();
 var results=[];
 var unsortedRows=[];
 for(var i=0;i<legalItems.length;i++){
-var _item3=legalItems[i];
-var itemTags=this.getItemClass(_item3);
+var _item=legalItems[i];
+var itemTags=this.getItemClass(_item);
 var matched=false;
-if(isTechnicalMachineItem(_item3)){
+if(isTechnicalMachineItem(_item)){
 var tmBucket=buckets.find(function(bucket){return bucket.label==='TM/TR/HM';});
 if(tmBucket){
 if(!tmBucket.rows)tmBucket.rows=[];
-tmBucket.rows.push(['item',_item3.id]);
-used.add(_item3.id);
+tmBucket.rows.push(['item',_item.id]);
+used.add(_item.id);
 matched=true;
 }
 }
@@ -1568,38 +1430,32 @@ for(var j=0;j<buckets.length;j++){
 var bucket=buckets[j];
 if(!bucket.tags.length)continue;
 var denied=false;
-var allowed=bucket.tags.length===0;for(var _i74=0,_bucket$tags2=
-
-bucket.tags;_i74<_bucket$tags2.length;_i74++){var tag=_bucket$tags2[_i74];
+var allowed=bucket.tags.length===0;for(var _i60=0,_bucket$tags2=
+bucket.tags;_i60<_bucket$tags2.length;_i60++){var tag=_bucket$tags2[_i60];
 if(tag.startsWith('!')){
 if(itemTags.includes(tag.slice(1))){
 denied=true;
 break;
 }
-}else{
-if(itemTags.includes(tag)){
-allowed=true;
+}else
+{if(itemTags.includes(tag)){allowed=true;}}
 }
-}
-}
-
 if(denied||!allowed)continue;
-
 if(!bucket.rows)bucket.rows=[];
-bucket.rows.push(['item',_item3.id]);
-used.add(_item3.id);
+bucket.rows.push(['item',_item.id]);
+used.add(_item.id);
 matched=true;
 break;
 }
 }
-if(!matched)unsortedRows.push(['item',_item3.id]);
+if(!matched)unsortedRows.push(['item',_item.id]);
 }
-for(var _i75=0;_i75<buckets.length;_i75++){
-var _bucket=buckets[_i75];
+for(var _i61=0;_i61<buckets.length;_i61++){
+var _bucket=buckets[_i61];
 var rows=[];
 if(_bucket.label==='Uncategorized items'){rows=unsortedRows;}else
 {rows=_bucket.rows||[];}
-rows.sort(function(a,b){return _this8.dex.items.get(a[1]).name.localeCompare(_this8.dex.items.get(b[1]).name);});
+rows.sort(function(a,b){return Dex.items.get(a[1]).name.localeCompare(Dex.items.get(b[1]).name);});
 if(rows.length){
 results.push(['header',_bucket.label]);
 results.push.apply(results,rows);
@@ -1609,8 +1465,10 @@ return results;
 };_proto5.
 getBaseResults=function getBaseResults(){var _this$set;
 if(!this.species)return this.getDefaultResults();
-var speciesName=this.dex.species.get(this.species).name;
+var species=Dex.species.get(this.species);
+var speciesName=species.name;
 var results=this.getDefaultResults();
+if(!species.nfe)results=results.filter(function(row){return row[1]!=='eviolite';});
 var speciesSpecific=[];
 var abilitySpecific=[];
 var abilityItem={
@@ -1618,31 +1476,17 @@ protosynthesis:'boosterenergy',
 quarkdrive:'boosterenergy'
 
 
-
-}[toID((_this$set=this.set)==null?void 0:_this$set.ability)];for(var _i77=0;_i77<
-results.length;_i77++){var _item$itemUser;var row=results[_i77];
+}[toID((_this$set=this.set)==null?void 0:_this$set.ability)];for(var _i63=0,_results3=
+results;_i63<_results3.length;_i63++){var _item$itemUser;var row=_results3[_i63];
 if(row[0]!=='item')continue;
-var item=this.dex.items.get(row[1]);
+var item=Dex.items.get(row[1]);
 if((_item$itemUser=item.itemUser)!=null&&_item$itemUser.includes(speciesName))speciesSpecific.push(row);
 if(abilityItem===item.id)abilitySpecific.push(row);
 }
-if(speciesSpecific.length){
-return[
-['header',speciesName+'-only']].concat(
-speciesSpecific,
-results);
-
-}
-if(abilitySpecific.length){
-return[
-['header',"Specific to "+this.set.ability]].concat(
-abilitySpecific,
-results);
-
-}
+if(speciesSpecific.length){return[['header',speciesName+'-only']].concat(speciesSpecific,results);}
+if(abilitySpecific.length){return[['header',"Specific to "+this.set.ability]].concat(abilitySpecific,results);}
 return results;
 };BattleItemSearch.
-
 
 
 
@@ -1670,62 +1514,38 @@ return results;
 normalizeItemClass=function normalizeItemClass(tag){
 var id=toID(tag||'');
 var aliases={
-tradeevolution:'tradeevo',
-tradeevo:'tradeevo',
-pokeball:'pokeball',
-pokeballs:'pokeball',
+tradeevolution:'tradeevo',tradeevo:'tradeevo',
+pokeball:'pokeball',pokeballs:'pokeball',
 speciesspecific:'species',
-typeplate:'typeboost',
-typeboost:'typeboost',
-type:'typeboost',
-plate:'typeboost',
-zcrystal:'zcrystals',
-zcrystals:'zcrystals',
-evostone:'evostones',
-evostones:'evostones',
+typeplate:'typeboost',typeboost:'typeboost',type:'typeboost',plate:'typeboost',
+zcrystal:'zcrystals',zcrystals:'zcrystals',
+evostone:'evostones',evostones:'evostones',
 megastone:'megastone',
 statboost:'statboost',
 statuscure:'statuscure',
-sweets:'sweets',
-sweet:'sweets',
-alcremiesweet:'sweets',
-alcremiesweets:'sweets',
-fling:'fling',
-flingonly:'fling',
-nouse:'nouse',
-noeffect:'nouse',
-useless:'nouse',
-nada:'nouse'
+fling:'fling',flingonly:'fling',
+nouse:'nouse',noeffect:'nouse',useless:'nouse',nada:'nouse'
 };
 return aliases[id]||id;
 };_proto5.
 getItemClass=function getItemClass(item){
 var raw=item==null?void 0:item.itemClass;
 var classIds=[];
-if(Array.isArray(raw)){
-classIds=raw.
-map(function(x){return BattleItemSearch.normalizeItemClass(x);}).
-filter(function(classId,i,arr){return(
-!!BattleItemSearch.itemClassNames[classId]&&arr.indexOf(classId)===i);}
-).
-slice(0,6);
-}else if(typeof raw==='string'&&raw){
+if(Array.isArray(raw)){classIds=raw.map(function(x){return BattleItemSearch.normalizeItemClass(x);}).filter(function(classId,i,arr){return!!BattleItemSearch.itemClassNames[classId]&&arr.indexOf(classId)===i;}).slice(0,6);}else
+if(typeof raw==='string'&&raw){
 var classId=BattleItemSearch.normalizeItemClass(raw);
 if(BattleItemSearch.itemClassNames[classId])classIds=[classId];
 }
-return classIds;
-};_proto5.
-defaultFilter=function defaultFilter(results){
-if(this.species&&!this.dex.species.get(this.species).nfe){
-results.splice(results.findIndex(function(row){return row[1]==='eviolite';}),1);
-return results;
-}
-return results;
+
+classIds=classIds.filter(function(classId){return classId!=='fragile'&&classId!=='volatile';});
+if(item!=null&&item.isVolatile)classIds.unshift('volatile');
+if(item!=null&&item.isFragile)classIds.unshift('fragile');
+return classIds.slice(0,6);
 };_proto5.
 filter=function filter(row,filters){
 if(row[0]!=='item')return true;
-var item=this.dex.items.get(row[1]);for(var _i79=0;_i79<
-filters.length;_i79++){var _ref26=filters[_i79];var filterType=_ref26[0];var value=_ref26[1];
+var item=Dex.items.get(row[1]);for(var _i65=0;_i65<
+filters.length;_i65++){var _ref28=filters[_i65];var filterType=_ref28[0];var value=_ref28[1];
 if(filterType==='itemclass'){
 var v=BattleItemSearch.normalizeItemClass(value==='berries'?'berry':value);
 var itemClasses=this.getItemClass(item);
@@ -1734,23 +1554,15 @@ if(!itemClasses.includes(v))return false;
 }
 return true;
 };_proto5.
-sort=function sort(results,sortCol,reverseSort){throw new Error("invalid sortcol");};return BattleItemSearch;}(BattleTypedSearch);BattleItemSearch.itemClassNames={fragile:'Fragile',"volatile":'Volatile',berry:'Berry',consumable:'Consumable',evolution:'Evolution',tradeevo:'Trade Evo',pokeball:'Poké Ball',healing:'Healing',statboost:'Stat Boost',statuscure:'Status Cure',resist:'Resist',reactive:'Reactive',utility:'Utility',species:'Species-specific',megastone:'Mega Stone',typeboost:'Type Boost',sweets:'Sweets',zcrystals:'Z-Crystals',evostones:'Evo Stones',weather:'Weather',terrain:'Terrain',fling:'Fling Only',nouse:'No Use'};var
-
-
-
-
-
-
-
+sort=function sort(results,sortCol,reverseSort){throw new Error("invalid sortcol");};return BattleItemSearch;}(BattleTypedSearch);BattleItemSearch.itemClassNames={fragile:'Fragile',"volatile":'Volatile',berry:'Berry',consumable:'Consumable',evolution:'Evolution',tradeevo:'Trade Evo',pokeball:'Poké Ball',healing:'Healing',statboost:'Stat Boost',statuscure:'Status Cure',resist:'Resist',reactive:'Reactive',utility:'Utility',species:'Species-specific',megastone:'Mega Stone',typeboost:'Type Boost',zcrystals:'Z-Crystals',evostones:'Evo Stones',weather:'Weather',terrain:'Terrain',fling:'Fling Only',nouse:'No Use'};var
 
 
 BattleItemClassSearch=function(_BattleTypedSearch5){function BattleItemClassSearch(){return _BattleTypedSearch5.apply(this,arguments)||this;}_inheritsLoose(BattleItemClassSearch,_BattleTypedSearch5);var _proto6=BattleItemClassSearch.prototype;_proto6.
 getTable=function getTable(){return BattleItemSearch.itemClassNames;};_proto6.
 getDefaultResults=function getDefaultResults(reverseSort){
-var classIds=Object.keys(BattleItemSearch.itemClassNames).
-sort(function(a,b){return BattleItemSearch.itemClassNames[a].localeCompare(BattleItemSearch.itemClassNames[b]);});
-var results=[];for(var _i81=0;_i81<
-classIds.length;_i81++){var classId=classIds[_i81];results.push(['itemclass',classId]);}
+var classIds=Object.keys(BattleItemSearch.itemClassNames).sort(function(a,b){return BattleItemSearch.itemClassNames[a].localeCompare(BattleItemSearch.itemClassNames[b]);});
+var results=[];for(var _i67=0;_i67<
+classIds.length;_i67++){var classId=classIds[_i67];results.push(['itemclass',classId]);}
 if(reverseSort)results.reverse();
 return results;
 };_proto6.
@@ -1759,9 +1571,9 @@ filter=function filter(row,filters){throw new Error("invalid filter");};_proto6.
 sort=function sort(results,sortCol,reverseSort){throw new Error("invalid sortcol");};return BattleItemClassSearch;}(BattleTypedSearch);var
 
 
-BattleMoveSearch=function(_BattleTypedSearch6){function BattleMoveSearch(){var _this9;for(var _len3=arguments.length,args=new Array(_len3),_key3=0;_key3<_len3;_key3++){args[_key3]=arguments[_key3];}_this9=_BattleTypedSearch6.call.apply(_BattleTypedSearch6,[this].concat(args))||this;_this9.
-sortRow=['sortmove',''];_this9.
-learnerLabels={};return _this9;}_inheritsLoose(BattleMoveSearch,_BattleTypedSearch6);var _proto7=BattleMoveSearch.prototype;_proto7.
+BattleMoveSearch=function(_BattleTypedSearch6){function BattleMoveSearch(){var _this8;for(var _len3=arguments.length,args=new Array(_len3),_key3=0;_key3<_len3;_key3++){args[_key3]=arguments[_key3];}_this8=_BattleTypedSearch6.call.apply(_BattleTypedSearch6,[this].concat(args))||this;_this8.
+sortRow=['sortmove',''];_this8.
+learnerLabels={};return _this8;}_inheritsLoose(BattleMoveSearch,_BattleTypedSearch6);var _proto7=BattleMoveSearch.prototype;_proto7.
 getTable=function getTable(){return BattleMovedex;};_proto7.
 getDefaultResults=function getDefaultResults(){
 var results=[];
@@ -1781,8 +1593,8 @@ return results;
 getFlagWeightsForTypes=function getFlagWeightsForTypes(types){
 var table=window.TypeAffinityAversion;
 var weights={};
-if(!table)return weights;for(var _i83=0;_i83<
-types.length;_i83++){var typeName=types[_i83];
+if(!table)return weights;for(var _i69=0;_i69<
+types.length;_i69++){var typeName=types[_i69];
 var entry=table[toID(typeName)];
 if(!entry)continue;
 
@@ -1811,7 +1623,7 @@ return score;
 
 
 
-getBaseResults=function getBaseResults(){var _this$formatType6,_this$formatType7,_lsetTable,_this10=this;
+getBaseResults=function getBaseResults(){var _this$formatType5,_this$formatType6,_lsetTable,_this9=this;
 if(!this.species)return this.getDefaultResults();
 var dex=this.dex;
 var species=dex.species.get(this.species);
@@ -1823,28 +1635,25 @@ var sketchMoves=[];
 var sketch=false;
 var gen=""+dex.gen;
 var lsetTable=BattleTeambuilderTable;
-if((_this$formatType6=this.formatType)!=null&&_this$formatType6.startsWith('predlc'))lsetTable=lsetTable['gen9predlc'];
-if((_this$formatType7=this.formatType)!=null&&_this$formatType7.startsWith('svdlc1'))lsetTable=lsetTable['gen9dlc1'];
+if((_this$formatType5=this.formatType)!=null&&_this$formatType5.startsWith('predlc'))lsetTable=lsetTable['gen9predlc'];
+if((_this$formatType6=this.formatType)!=null&&_this$formatType6.startsWith('svdlc1'))lsetTable=lsetTable['gen9dlc1'];
 if(this.formatType==='indigostarstorm')lsetTable=lsetTable['gen9indigostarstorm']||lsetTable;
 console.log('[DEBUG getMovesList] formatType:',this.formatType,'has learnsets?',!!((_lsetTable=lsetTable)!=null&&_lsetTable.learnsets));
 while(learnsetid){
 var learnset=lsetTable.learnsets[learnsetid];
 console.log('[DEBUG getMovesList] learnsetid:',learnsetid,'has learnset?',!!learnset,'move count:',learnset?Object.keys(learnset).length:0);
 if(learnset){
-for(var moveid in learnset){var _this$formatType8,_BattleTeambuilderTab,_this$formatType9,_BattleTeambuilderTab2,_this$formatType10,_BattleTeambuilderTab3;
+for(var moveid in learnset){var _this$formatType7,_BattleTeambuilderTab,_this$formatType8,_BattleTeambuilderTab2,_this$formatType9,_BattleTeambuilderTab3;
 var learnsetEntry=learnset[moveid];
-
-
-
 if(learnsetEntry.includes('x')&&learnsetid!==species.id)continue;
 var move=dex.moves.get(moveid);
 var minGenCode={6:'p',7:'q',8:'g',9:'a'};
 if(regionBornLegality&&!learnsetEntry.includes(minGenCode[dex.gen])){continue;}
 if(this.eggMovesOnly(learnsetid,species.id)&&(!learnsetEntry.includes('e')||dex.gen!==9)){continue;}
 if(this.formatType!=='natdex'&&move.isNonstandard==="Past"){continue;}
-if((_this$formatType8=this.formatType)!=null&&_this$formatType8.startsWith('dlc1')&&(_BattleTeambuilderTab=BattleTeambuilderTable['gen8dlc1'])!=null&&_BattleTeambuilderTab.nonstandardMoves.includes(moveid)){continue;}
-if((_this$formatType9=this.formatType)!=null&&_this$formatType9.includes('predlc')&&this.formatType!=='predlcnatdex'&&(_BattleTeambuilderTab2=BattleTeambuilderTable['gen9predlc'])!=null&&_BattleTeambuilderTab2.nonstandardMoves.includes(moveid)){continue;}
-if((_this$formatType10=this.formatType)!=null&&_this$formatType10.includes('svdlc1')&&this.formatType!=='svdlc1natdex'&&(_BattleTeambuilderTab3=BattleTeambuilderTable['gen9dlc1'])!=null&&_BattleTeambuilderTab3.nonstandardMoves.includes(moveid)){continue;}
+if((_this$formatType7=this.formatType)!=null&&_this$formatType7.startsWith('dlc1')&&(_BattleTeambuilderTab=BattleTeambuilderTable['gen8dlc1'])!=null&&_BattleTeambuilderTab.nonstandardMoves.includes(moveid)){continue;}
+if((_this$formatType8=this.formatType)!=null&&_this$formatType8.includes('predlc')&&this.formatType!=='predlcnatdex'&&(_BattleTeambuilderTab2=BattleTeambuilderTable['gen9predlc'])!=null&&_BattleTeambuilderTab2.nonstandardMoves.includes(moveid)){continue;}
+if((_this$formatType9=this.formatType)!=null&&_this$formatType9.includes('svdlc1')&&this.formatType!=='svdlc1natdex'&&(_BattleTeambuilderTab3=BattleTeambuilderTable['gen9dlc1'])!=null&&_BattleTeambuilderTab3.nonstandardMoves.includes(moveid)){continue;}
 if(moves.includes(moveid))continue;
 moves.push(moveid);
 if(moveid==='sketch')sketch=true;
@@ -1861,33 +1670,22 @@ var flagWeights=this.getFlagWeightsForTypes(species.types);
 var affinity=[];
 var neutral=[];
 var aversion=[];
-var allMoveIds=[].concat(
-moves.map(function(x){return x;}),
-sketchMoves.map(function(x){return x;}));
-
-
-
-
-
-
-
-
-var familyCounts=
-lsetTable.moveFamilyCounts||BattleTeambuilderTable.moveFamilyCounts||{};
+var allMoveIds=[].concat(moves.map(function(x){return x;}),sketchMoves.map(function(x){return x;}));
+var familyCounts=lsetTable.moveFamilyCounts||BattleTeambuilderTable.moveFamilyCounts||{};
 var signatureIds=[];
 var extremelyrareIds=[];
 var rareIds=[];
 var uncommonIds=[];
-var remainingIds=[];for(var _i85=0;_i85<
-allMoveIds.length;_i85++){var _familyCounts$id;var id=allMoveIds[_i85];
+var remainingIds=[];for(var _i71=0;_i71<
+allMoveIds.length;_i71++){var _familyCounts$id;var id=allMoveIds[_i71];
 var count=(_familyCounts$id=familyCounts[id])!=null?_familyCounts$id:1;
 if(count<=1)signatureIds.push(id);else
 if(count<=6)extremelyrareIds.push(id);else
 if(count<=12)rareIds.push(id);else
 if(count<=20)uncommonIds.push(id);else
 remainingIds.push(id);
-}for(var _i87=0;_i87<
-remainingIds.length;_i87++){var _id11=remainingIds[_i87];
+}for(var _i73=0;_i73<
+remainingIds.length;_i73++){var _id11=remainingIds[_i73];
 var _move=dex.moves.get(_id11);
 var score=this.getMoveAffinityScore(_move,flagWeights);
 var entry={id:_id11,score:score};
@@ -1902,8 +1700,8 @@ aversion.sort(function(a,b){return a.score-b.score||(a.id<b.id?-1:a.id>b.id?1:0)
 var out=[];
 if(signatureIds.length){
 var labelOrder=[];
-var labelGroups={};for(var _i89=0,_signatureIds$sort2=
-signatureIds.sort();_i89<_signatureIds$sort2.length;_i89++){var _id12=_signatureIds$sort2[_i89];
+var labelGroups={};for(var _i75=0,_signatureIds$sort2=
+signatureIds.sort();_i75<_signatureIds$sort2.length;_i75++){var _id12=_signatureIds$sort2[_i75];
 var label=void 0;
 try{label=this.getSignatureLabel(species,_id12);}
 catch(e){label=species.name+" Only";}
@@ -1918,8 +1716,8 @@ for(var j=0;j<ids.length;j++){out.push(['move',ids[j]]);}
 }
 }
 this.learnerLabels={};
-var labelLearners=function(ids,tier){for(var _i91=0;_i91<
-ids.length;_i91++){var _id13=ids[_i91];_this10.learnerLabels[_id13]={label:_this10.getLearnerLabel(_id13,lsetTable),tier:tier};}
+var labelLearners=function(ids,tier){for(var _i77=0;_i77<
+ids.length;_i77++){var _id13=ids[_i77];_this9.learnerLabels[_id13]={label:_this9.getLearnerLabel(_id13,lsetTable),tier:tier};}
 };
 if(extremelyrareIds.length){
 out.push(['header','Extremely Rare Moves']);
@@ -1973,24 +1771,18 @@ while(queue.length){
 var cur=queue.shift();
 if(visited.has(cur.id))continue;
 visited.add(cur.id);
-members.push(cur);for(var _i93=0,_ref28=
-cur.evos||[];_i93<_ref28.length;_i93++){var evoName=_ref28[_i93];
+members.push(cur);for(var _i79=0,_ref30=
+cur.evos||[];_i79<_ref30.length;_i79++){var evoName=_ref30[_i79];
 var evoSpecies=dex.species.get(evoName);
 if(evoSpecies.exists&&!visited.has(evoSpecies.id))queue.push(evoSpecies);
 }
 }
 return members;
 };_proto7.
-
-
-
-
-
-
-getSignatureLabel=function getSignatureLabel(species,moveid){var _this11=this;
+getSignatureLabel=function getSignatureLabel(species,moveid){var _this10=this;
 
 var familyMembers=this.getDescendants(this.getFamilyRoot(species));
-var learners=familyMembers.filter(function(m){return _this11.canLearn(m.id,moveid);});
+var learners=familyMembers.filter(function(m){return _this10.canLearn(m.id,moveid);});
 if(learners.length<=1){return(learners[0]||species).name+" Only";}
 var earliest=learners[0];
 var earliestDescendantIds=new Set(this.getDescendants(earliest).map(function(m){return m.id;}));
@@ -2032,8 +1824,8 @@ getLearnerLabel=function getLearnerLabel(moveid,lsetTable){
 var learners=this.getMoveLearnerIndex(lsetTable)[moveid]||[];
 var familyCounts={};
 var familyRoots={};
-var familyOrder=[];for(var _i95=0;_i95<
-learners.length;_i95++){var learner=learners[_i95];
+var familyOrder=[];for(var _i81=0;_i81<
+learners.length;_i81++){var learner=learners[_i81];
 var root=this.getFamilyRoot(learner);
 if(!familyCounts[root.id]){
 familyCounts[root.id]=0;
@@ -2062,9 +1854,12 @@ return labels.join(', ');
 filter=function filter(row,filters){
 if(!filters)return true;
 if(row[0]!=='move')return true;
-var move=this.dex.moves.get(row[1]);for(var _i97=0;_i97<
-filters.length;_i97++){var _ref29=filters[_i97];var filterType=_ref29[0];var value=_ref29[1];
+var move=this.dex.moves.get(row[1]);
+var rangeValues=filters.filter(function(_ref31){var filterType=_ref31[0];return filterType==='range';}).map(function(_ref32){var value=_ref32[1];return value;});for(var _i83=0;_i83<
+filters.length;_i83++){var _ref33=filters[_i83];var filterType=_ref33[0];var value=_ref33[1];
 switch(filterType){
+case'range':if(!rangeValues.includes(move.target))return false;
+break;
 case'type':{
 var type2=move.type2;
 if(move.type!==value&&type2!==value)return false;
@@ -2080,37 +1875,34 @@ break;
 }
 return true;
 };_proto7.
-sort=function sort(results,sortCol,reverseSort){var _this12=this;
+sort=function sort(results,sortCol,reverseSort){var _this11=this;
 var sortOrder=reverseSort?-1:1;
 switch(sortCol){
 case'power':
 var powerTable={
-"return":102,frustration:102,spitup:300,trumpcard:200,naturalgift:80,grassknot:120,
-lowkick:120,gyroball:150,electroball:150,flail:200,reversal:200,present:120,
-wringout:120,crushgrip:120,heatcrash:120,heavyslam:120,fling:130,magnitude:150,
-beatup:24,punishment:1020,psywave:1250,nightshade:1200,seismictoss:1200,
-dragonrage:1140,sonicboom:1120,superfang:1350,endeavor:1399,sheercold:1501,
-fissure:1500,horndrill:1500,guillotine:1500
+"return":102,frustration:102,spitup:300,trumpcard:200,naturalgift:80,grassknot:120,lowkick:120,gyroball:150,electroball:150,flail:200,reversal:200,present:120,
+wringout:120,crushgrip:120,heatcrash:120,heavyslam:120,fling:130,magnitude:150,beatup:24,punishment:1020,psywave:1250,nightshade:1200,seismictoss:1200,
+dragonrage:1140,sonicboom:1120,superfang:1350,endeavor:1399,sheercold:1501,fissure:1500,horndrill:1500,guillotine:1500
 };
-return results.sort(function(_ref30,_ref31){var rowType1=_ref30[0],id1=_ref30[1];var rowType2=_ref31[0],id2=_ref31[1];
-var move1=_this12.dex.moves.get(id1);
-var move2=_this12.dex.moves.get(id2);
+return results.sort(function(_ref34,_ref35){var rowType1=_ref34[0],id1=_ref34[1];var rowType2=_ref35[0],id2=_ref35[1];
+var move1=_this11.dex.moves.get(id1);
+var move2=_this11.dex.moves.get(id2);
 var pow1=move1.basePower||powerTable[id1]||(move1.category==='Status'?-1:1400);
 var pow2=move2.basePower||powerTable[id2]||(move2.category==='Status'?-1:1400);
 return(pow2-pow1)*sortOrder;
 });
 case'accuracy':
-return results.sort(function(_ref32,_ref33){var rowType1=_ref32[0],id1=_ref32[1];var rowType2=_ref33[0],id2=_ref33[1];
-var accuracy1=_this12.dex.moves.get(id1).accuracy||0;
-var accuracy2=_this12.dex.moves.get(id2).accuracy||0;
+return results.sort(function(_ref36,_ref37){var rowType1=_ref36[0],id1=_ref36[1];var rowType2=_ref37[0],id2=_ref37[1];
+var accuracy1=_this11.dex.moves.get(id1).accuracy||0;
+var accuracy2=_this11.dex.moves.get(id2).accuracy||0;
 if(accuracy1===true)accuracy1=101;
 if(accuracy2===true)accuracy2=101;
 return(accuracy2-accuracy1)*sortOrder;
 });
 case'crit':
-return results.sort(function(_ref34,_ref35){var _m1$critRatio,_m2$critRatio;var rowType1=_ref34[0],id1=_ref34[1];var rowType2=_ref35[0],id2=_ref35[1];
-var m1=_this12.dex.moves.get(id1);
-var m2=_this12.dex.moves.get(id2);
+return results.sort(function(_ref38,_ref39){var _m1$critRatio,_m2$critRatio;var rowType1=_ref38[0],id1=_ref38[1];var rowType2=_ref39[0],id2=_ref39[1];
+var m1=_this11.dex.moves.get(id1);
+var m2=_this11.dex.moves.get(id2);
 
 var c1=(_m1$critRatio=m1.critRatio)!=null?_m1$critRatio:4;
 var c2=(_m2$critRatio=m2.critRatio)!=null?_m2$critRatio:4;
@@ -2118,20 +1910,20 @@ if(c2!==c1)return(c2-c1)*sortOrder;
 return(id1<id2?-1:id1>id2?1:0)*sortOrder;
 });
 case'pp':
-return results.sort(function(_ref36,_ref37){var rowType1=_ref36[0],id1=_ref36[1];var rowType2=_ref37[0],id2=_ref37[1];
-var pp1=_this12.dex.moves.get(id1).pp||0;
-var pp2=_this12.dex.moves.get(id2).pp||0;
+return results.sort(function(_ref40,_ref41){var rowType1=_ref40[0],id1=_ref40[1];var rowType2=_ref41[0],id2=_ref41[1];
+var pp1=_this11.dex.moves.get(id1).pp||0;
+var pp2=_this11.dex.moves.get(id2).pp||0;
 return(pp2-pp1)*sortOrder;
 });
 case'flags:':
-return results.sort(function(_ref38,_ref39){var rowType1=_ref38[0],id1=_ref38[1];var rowType2=_ref39[0],id2=_ref39[1];
-var f1=Object.keys(_this12.dex.moves.get(id1).flags||{}).sort().join(',');
-var f2=Object.keys(_this12.dex.moves.get(id2).flags||{}).sort().join(',');
+return results.sort(function(_ref42,_ref43){var rowType1=_ref42[0],id1=_ref42[1];var rowType2=_ref43[0],id2=_ref43[1];
+var f1=Object.keys(_this11.dex.moves.get(id1).flags||{}).sort().join(',');
+var f2=Object.keys(_this11.dex.moves.get(id2).flags||{}).sort().join(',');
 if(f1!==f2)return(f1<f2?-1:1)*sortOrder;
 return(id1<id2?-1:id1>id2?1:0)*sortOrder;
 });
 case'name':
-return results.sort(function(_ref40,_ref41){var rowType1=_ref40[0],id1=_ref40[1];var rowType2=_ref41[0],id2=_ref41[1];
+return results.sort(function(_ref44,_ref45){var rowType1=_ref44[0],id1=_ref44[1];var rowType2=_ref45[0],id2=_ref45[1];
 var name1=id1;
 var name2=id2;
 return(name1<name2?-1:name1>name2?1:0)*sortOrder;
@@ -2144,11 +1936,7 @@ throw new Error("invalid sortcol");
 BattleCategorySearch=function(_BattleTypedSearch7){function BattleCategorySearch(){return _BattleTypedSearch7.apply(this,arguments)||this;}_inheritsLoose(BattleCategorySearch,_BattleTypedSearch7);var _proto8=BattleCategorySearch.prototype;_proto8.
 getTable=function getTable(){return{physical:1,special:1,status:1};};_proto8.
 getDefaultResults=function getDefaultResults(reverseSort){
-var results=[
-['category','physical'],
-['category','special'],
-['category','status']];
-
+var results=[['category','physical'],['category','special'],['category','status']];
 if(reverseSort)results.reverse();
 return results;
 };_proto8.
@@ -2161,12 +1949,12 @@ BattleGuardActionSearch=function(_BattleTypedSearch8){function BattleGuardAction
 getTable=function getTable(){return BattleMovedex;};_proto9.
 getDefaultResults=function getDefaultResults(reverseSort){
 var results=[];
-var seen=new Set();for(var _i99=0,_this$dex$moves$all2=
-this.dex.moves.all();_i99<_this$dex$moves$all2.length;_i99++){var move=_this$dex$moves$all2[_i99];
-if(move.guardActionCD===undefined||seen.has(move.id))continue;
-seen.add(move.id);
-results.push(['guardaction',move.id]);
-}
+var seen=new Set();
+var add=function(id){if(id&&!seen.has(id)){seen.add(id);results.push(['guardaction',id]);}};for(var _i85=0,_this$dex$moves$all2=
+this.dex.moves.all();_i85<_this$dex$moves$all2.length;_i85++){var move=_this$dex$moves$all2[_i85];if(move.guardActionCD!==undefined)add(move.id);}
+for(var id in BattlePokedex){for(var _i87=0,_ref47=BattlePokedex[id].guardAction||[];_i87<_ref47.length;_i87++){var ga=_ref47[_i87];add(toID(ga));}}
+for(var _id14 in BattleAbilities){var forced=BattleAbilities[_id14].forcedGuardAction;if(forced)add(toID(forced));}
+for(var _id15 in BattleItems){var _forced=BattleItems[_id15].forcedGuardAction;if(_forced)add(toID(_forced));}
 results.sort(function(a,b){return a[1].localeCompare(b[1]);});
 if(reverseSort)results.reverse();
 return results;
@@ -2199,16 +1987,11 @@ sort=function sort(results,sortCol,reverseSort){throw new Error("invalid sortcol
 
 BattleFlagSearch=function(_BattleTypedSearch10){function BattleFlagSearch(){return _BattleTypedSearch10.apply(this,arguments)||this;}_inheritsLoose(BattleFlagSearch,_BattleTypedSearch10);var _proto11=BattleFlagSearch.prototype;_proto11.
 
-
-
-
-
-
 getTable=function getTable(){return BattleFlags;};_proto11.
 getDefaultResults=function getDefaultResults(reverseSort){
 var seen={};
-var results=[];for(var _i101=0,_this$dex$moves$all4=
-this.dex.moves.all();_i101<_this$dex$moves$all4.length;_i101++){var move=_this$dex$moves$all4[_i101];
+var results=[];for(var _i89=0,_this$dex$moves$all4=
+this.dex.moves.all();_i89<_this$dex$moves$all4.length;_i89++){var move=_this$dex$moves$all4[_i89];
 if(!move.flags)continue;
 for(var flagId in move.flags){
 if(!move.flags[flagId])continue;
@@ -2234,8 +2017,8 @@ var seen={};
 var results=[];
 for(var id in BattlePokedex){
 var tags=BattlePokedex[id].tags;
-if(!tags)continue;for(var _i103=0;_i103<
-tags.length;_i103++){var tag=tags[_i103];
+if(!tags)continue;for(var _i91=0;_i91<
+tags.length;_i91++){var tag=tags[_i91];
 var tagId=toID(tag);
 if(seen[tagId])continue;
 seen[tagId]=1;

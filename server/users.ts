@@ -384,6 +384,8 @@ export class User extends Chat.MessageContext {
 		hidden: boolean,
 		inviteOnly: boolean,
 		special?: string,
+		/** Avatar from the team's Trainer (set by /utmtrainer), used instead of the account avatar in the next battle. */
+		trainer?: string,
 	};
 
 	isSysop: boolean;

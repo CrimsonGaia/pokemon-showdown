@@ -27,37 +27,7 @@ describe(`Ally Switch`, () => {
 		assert.species(wynaut, 'Wynaut');
 	});
 
-	it(`should not work if the user is in the center of a Triple Battle`, () => {
-		battle = common.gen(6).createBattle({ gameType: 'triples' }, [[
-			{ species: 'Primeape', moves: ['sleeptalk'] },
-			{ species: 'Wynaut', moves: ['allyswitch'] },
-			{ species: 'Shaymin', moves: ['sleeptalk'] },
-		], [
-			{ species: 'Murkrow', moves: ['sleeptalk'] },
-			{ species: 'Pichu', moves: ['sleeptalk'] },
-			{ species: 'Skrelp', moves: ['sleeptalk'] },
-		]]);
 
-		battle.makeChoices();
-		const wynaut = battle.p1.active[1];
-		assert.species(wynaut, 'Wynaut');
-	});
-
-	it(`should swap Pokemon on the edges of a Triple Battle`, () => {
-		battle = common.gen(6).createBattle({ gameType: 'triples' }, [[
-			{ species: 'Wynaut', moves: ['allyswitch'] },
-			{ species: 'Primeape', moves: ['sleeptalk'] },
-			{ species: 'Shaymin', moves: ['sleeptalk'] },
-		], [
-			{ species: 'Murkrow', moves: ['sleeptalk'] },
-			{ species: 'Pichu', moves: ['sleeptalk'] },
-			{ species: 'Skrelp', moves: ['sleeptalk'] },
-		]]);
-
-		battle.makeChoices();
-		const wynaut = battle.p1.active[2];
-		assert.species(wynaut, 'Wynaut');
-	});
 
 	it(`should not work in formats where you do not control allies`, () => {
 		battle = common.createBattle([[

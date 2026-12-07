@@ -202,9 +202,15 @@ export class BattleLog {
 		case 'bigerror':
 			this.message('<div class="broadcast-red">' + BattleLog.escapeHTML(args[1]).replace(/\|/g, '<br />') + '</div>');
 			return;
-		case 'pm':
+		case 'pm': {
+			const notice = BattleLog.pmNoticeHTML(args[3]);
+			if (notice) {
+				divHTML = `<span class="message-pm"><i style="cursor:pointer" data-href="user-${BattleLog.escapeHTML(args[1], true)}">(PM with ${BattleLog.escapeHTML(args[1].replace(/^[^A-Za-z0-9]/, ''))})</i> ${notice}</span>`;
+				break;
+			}
 			divHTML = `<strong data-href="user-${BattleLog.escapeHTML(args[1])}"> ${BattleLog.escapeHTML(args[1])}:</strong> <span class="message-pm"><i style="cursor:pointer" data-href="user-${BattleLog.escapeHTML(args[1], true)}">(Private to ${BattleLog.escapeHTML(args[2])})</i> ${BattleLog.parseMessage(args[3])} </span>`;
 			break;
+		}
 		case 'askreg':
 			this.addDiv('chat', '<div class="broadcast-blue"><b>Register an account to protect your ladder rating!</b><br /><button name="register" value="' + BattleLog.escapeHTML(args[1]) + '"><b>Register</b></button></div>');
 			return;
@@ -1311,6 +1317,12 @@ export class BattleLog {
 				`${timestamp}<strong${colorStyle}>${clickableName}:</strong> <em>${BattleLog.parseMessage(message)}</em>`,
 			];
 		}
+	}
+	/** A PM that's really a server notice (/nonotify, /raw, /log) as display HTML; '' for an ordinary message. */
+	static pmNoticeHTML(message: string) {
+		if (message.startsWith('/nonotify ') || message.startsWith('/raw ')) return this.sanitizeHTML(message.slice(message.indexOf(' ') + 1));
+		if (message.startsWith('/log ')) return this.escapeHTML(message.slice(5));
+		return '';
 	}
 	static parseMessage(str: string, isTrusted = false) {
 		// Don't format console commands (>>).

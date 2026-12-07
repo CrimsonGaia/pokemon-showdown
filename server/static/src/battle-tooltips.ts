@@ -469,6 +469,11 @@ export class BattleTooltips {
 		$wrapper.html(innerHTML).appendTo(document.body);
 		BattleTooltips.elem = $wrapper.find('.tooltip')[0] as HTMLDivElement;
 		BattleTooltips.isLocked = false;
+		const moveHeader = BattleTooltips.elem.querySelector('.movetooltip-header') as HTMLElement | null;
+		if (moveHeader && moveHeader.scrollWidth > moveHeader.clientWidth) {
+			const currentWidth = parseFloat(getComputedStyle(BattleTooltips.elem).width);
+			BattleTooltips.elem.style.width = `${Math.min(450, currentWidth + moveHeader.scrollWidth - moveHeader.clientWidth)}px`;
+		}
 		let height = $(BattleTooltips.elem).outerHeight()!;
 		if (y - height < 1) {
 			y = hoveredY2 + height + 5;
@@ -502,14 +507,9 @@ export class BattleTooltips {
 		const TERA_COLOR = '#0d9488';
 		const TERA_TEXT_COLOR = '#0f766e';
 		const styledCaption = (effectLabel: string) => BattleLog.effectivenessCaption(effectLabel, targetName);
-		const TYPE_COLORS: Record<string, string> = {
-			Normal: '#A8A878', Fire: '#F08030', Water: '#6890F0', Electric: '#F8D030', Grass: '#78C850', Ice: '#98D8D8', 
-			Fighting: '#C03028', Poison: '#A040A0', Ground: '#E0C068',Flying: '#A890F0', Psychic: '#F85888', Bug: '#A8B820', 
-			Rock: '#B8A038', Ghost: '#705898', Dragon: '#7038F8', Dark: '#705848', Steel: '#B8B8D0', Fairy: '#EE99AC',
-		};
 		const cardBg = (t1: string, t2?: string) => {
-			const c1 = TYPE_COLORS[t1] || '#888';
-			const c2 = t2 ? (TYPE_COLORS[t2] || '#888') : c1;
+			const c1 = Dex.typeColors[t1]?.[0] || '#888';
+			const c2 = t2 ? (Dex.typeColors[t2]?.[0] || '#888') : c1;
 			return `background:linear-gradient(135deg, ${c1}55, ${c2}55);`;
 		};
 		const typeIcon = (type: string) => this.renderSmallTypeIcon(type);
@@ -1111,13 +1111,13 @@ export class BattleTooltips {
 		text += this.renderWeaponState(clientPokemon, restricted ? null : serverPokemon);
 		text += this.renderStats(clientPokemon, restricted ? null : serverPokemon, !isActive);
 		if (abilityText) { text += `<p>${abilityText}</p>`; }
+		text += this.renderGuardActionSet(pokemon, clientPokemon, serverPokemon, restricted, resolvedItemId);
 		if (itemText) {
 			const iconOf = (item: string) => `<span style="display:inline-block;width:24px;height:24px;vertical-align:middle;${Dex.getItemIcon(item, 24 / 96)}"></span> `;
 			const itemIcon = resolvedItemId ? iconOf(resolvedItemId) : '';
 			text += `<p>${itemIcon}${itemText}${this.renderItemChargePip(resolvedItemId, clientPokemon)}</p>`;
 		}
 		if (!restricted) {
-			text += this.renderGuardActionBadge(clientPokemon);
 			// Misc section, underneath Guard Action (not part of it) - no visual differentiation
 			// needed between these, just keep them sorted alphabetically by name as they're added.
 			text += this.renderBelchBadge(clientPokemon, restricted ? null : serverPokemon);
@@ -1128,6 +1128,7 @@ export class BattleTooltips {
 			text += this.renderStarterDoughBadge(clientPokemon);
 			text += this.renderStockpileBadge(clientPokemon);
 			text += this.renderTeraShellBadge(clientPokemon);
+			text += this.renderToxicTerrainBuildupBadge(clientPokemon);
 			text += this.renderWebArmorBadge(clientPokemon);
 		}
 		if (serverPokemon && !isActive && !restricted) {
@@ -1511,26 +1512,68 @@ export class BattleTooltips {
 		return buf;
 	} 
 	private renderWeaponState(clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null) {
-		const pokemon = clientPokemon || serverPokemon;
-		const current = pokemon?.weaponDurability || 0;
-		const max = pokemon?.maxWeaponDurability || 0;
-		const recoveryLeft = pokemon?.weaponRecoveryLeft || 0;
-		if (!pokemon || max <= 0) return '';
+		const current = clientPokemon?.weaponDurability ?? serverPokemon?.weaponDurability ?? 0;
+		const max = clientPokemon?.maxWeaponDurability ?? serverPokemon?.maxWeaponDurability ?? 0;
+		const recoveryLeft = clientPokemon?.weaponRecoveryLeft ?? serverPokemon?.weaponRecoveryLeft ?? 0;
+		if (max <= 0) return '';
 		let text = `<p><small>Weapon:</small> ${current}/${max}`;
 		if (current <= 0 && recoveryLeft > 0) { text += ` <small>(recovers in ${recoveryLeft} turn${recoveryLeft === 1 ? '' : 's'})</small>`; }
 		return text + '</p>';
 	}
-	private renderGuardActionBadge(clientPokemon: Pokemon | null): string {
-		const cur = clientPokemon?.guardActionCur || 0;
-		const max = clientPokemon?.guardActionMax || 0;
-		if (!max) return ''; // this Pokemon has no Guard Action, or we don't currently know its state
-		const remaining = Math.max(0, max - cur);
-		return `<p style="display:flex; align-items:center; gap:4px;">` +
-			`<small style="white-space:nowrap;">Guard Action cooldown</small>` +
-			`<span style="position:relative; display:inline-block; width:20px; height:20px;">` +
+	/** Exact Guard Action once known; otherwise the species' pool, adjusted by the item/abilities revealed so far. */
+	private renderGuardActionSet(pokemon: Pokemon | ServerPokemon, clientPokemon: Pokemon | null, serverPokemon: ServerPokemon | null | undefined, restricted: boolean | undefined, knownItemId: string): string {
+		const dex = this.battle.dex;
+		const esc = (s: string) => BattleLog.escapeHTML(s);
+		const nameWithCooldown = (id: string, cooldown = dex.moves.get(id).guardActionCD ?? 2) => {
+			const move = dex.moves.get(id);
+			return `${esc(move.name)} ${this.guardIconBadge(cooldown)}`;
+		};
+		const knownLine = (id: string) => {
+			const max = clientPokemon?.guardActionMax || 0;
+			const cur = clientPokemon?.guardActionCur || 0;
+			const remaining = max ? Math.max(0, max - cur) : 0;
+			return `<p style="display:flex; align-items:center; gap:4px;"><small>Guard Action:</small> ${id ? nameWithCooldown(id, remaining) : 'None'}</p>`;
+		};
+		if (serverPokemon && !restricted && serverPokemon.guardAction !== undefined) return knownLine(serverPokemon.guardAction);
+		const species = dex.species.get(clientPokemon?.getSpeciesForme() || serverPokemon?.speciesForme || pokemon.speciesForme);
+		const speciesPool = (species.guardAction || []).map(toID);
+		const base = clientPokemon?.guardActionBaseId;
+		// A forme without the revealed base falls back to its first Guard Action, as on the server.
+		let pool = speciesPool;
+		if (base && speciesPool.length) pool = [speciesPool.includes(base) ? base : speciesPool[0]];
+		const abilityData = this.getPokemonAbilityData(clientPokemon, serverPokemon, restricted);
+		// Same precedence as the server: item, then ability slot 1, then slot 2.
+		const sources: (Dex.Item | Dex.Ability)[] = [];
+		if (knownItemId) sources.push(dex.items.get(knownItemId));
+		for (const id of [abilityData.ability, abilityData.ability2]) { if (id) sources.push(dex.abilities.get(id)); }
+		const opinion = sources.find(source => source.blocksGuardAction || source.forcedGuardAction);
+		if (opinion?.blocksGuardAction) return knownLine('');
+		if (opinion?.forcedGuardAction) pool = [toID(opinion.forcedGuardAction)];
+		const hpFraction = pokemon.maxhp ? pokemon.hp / pokemon.maxhp : 1;
+		for (const source of sources) {
+			const activeCondition = source.guardActionConditions.find(condition =>
+				(condition.volatile && clientPokemon?.volatiles[condition.volatile]) ||
+				(condition.hpAtMost !== undefined && hpFraction <= condition.hpAtMost));
+			const upgrades = activeCondition ? activeCondition.upgrades : source.guardActionUpgrades;
+			if (!upgrades) continue;
+			for (let i = 0; i < pool.length; i++) pool[i] = upgrades[pool[i]] || pool[i];
+		}
+		pool = pool.filter((id, i) => pool.indexOf(id) === i);
+		if (pool.length <= 1) return knownLine(pool[0] || '');
+		let out = `<p><small>Possible Guard Actions:</small>`;
+		out += `<span style="display:flex; align-items:center; margin-top:2px; gap:8px;">`;
+		for (let i = 0; i < pool.length; i++) {
+			const divider = i > 0 ? 'border-left:1px solid #888888; padding-left:8px;' : '';
+			out += `<span style="display:flex; align-items:center; gap:4px; flex:0 1 auto; ${divider}">${nameWithCooldown(pool[i])}</span>`;
+		}
+		return out + `</span></p>`;
+	}
+	/** The Guard icon with a turn count on it. */
+	private guardIconBadge(turns: number): string {
+		return `<span style="position:relative; display:inline-block; width:20px; height:20px; flex:none;">` +
 			`<img src="${Dex.resourcePrefix}sprites/misc/GuardIcon.png" style="width:20px; height:20px; display:block;" />` +
-			`<span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; bottom:1px; font-size:12px; font-weight:bold; color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000, 1px 1px 0 #000;">${remaining}</span>` +
-			`</span></p>`;
+			`<span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; bottom:1px; font-size:12px; font-weight:bold; color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000, 1px 1px 0 #000;">${turns}</span>` +
+			`</span>`;
 	}
 	//region Size Info
 	private renderSizeInfo(pokemon: Pokemon | ServerPokemon, clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null): string {
@@ -1545,8 +1588,8 @@ export class BattleTooltips {
 			origHeightm = curSpecies.heightm || null;
 			origWeightkg = curSpecies.weightkg || null;
 			sizeTier = clientPokemon.sizeTier || 'M';
-		} else if (serverPokemon?.heightmm && serverPokemon?.weighthg) { // Own team, not yet sent out - it's your own set, so the true value isn't hidden info.
-			curHeightm = serverPokemon.heightmm / 1000;
+		} else if (serverPokemon?.heightcm && serverPokemon?.weighthg) { // Own team, not yet sent out - it's your own set, so the true value isn't hidden info.
+			curHeightm = serverPokemon.heightcm / 100;
 			curWeightkg = serverPokemon.weighthg / 10;
 			sizeTier = serverPokemon.size || 'M';
 		} else { // Opponent, never revealed - just the species' own default (Size M) as a placeholder.
@@ -1648,11 +1691,12 @@ export class BattleTooltips {
 			for (let i = 0; i < headerFlagIcons.length; i += 2) { rows.push(`<span class="movetooltip-flagrow">${headerFlagIcons.slice(i, i + 2).join('')}</span>`); }
 			flagGridHtml = `<span class="movetooltip-flaggrid">${rows.join('')}</span>`;
 		}
-		text += `<h2 style="position:relative;">${move.name}<br />`;
+		const moveTarget = this.getEffectiveMoveTarget(move, pokemon, serverPokemon);
+		text += `<h2 class="movetooltip-header"><span class="movetooltip-title">${move.name}<br />`;
 		text += Dex.getTypeIcon(moveType, false, moveType2);
 		text += ` ${Dex.getCategoryIcon(category)}`;
-		text += this.renderCritRatio(move);
-		text += flagGridHtml;
+		text += this.renderCritRatio(move, pokemon, serverPokemon, foeActive);
+		text += `</span><span class="movetooltip-corner">${flagGridHtml}${this.renderMoveRange(move, moveTarget)}</span>`;
 		text += `</h2>`;
 		// Check if there are more than one active Pokémon to check for multiple possible BPs.
 		let showingMultipleBasePowers = false;
@@ -1703,14 +1747,9 @@ export class BattleTooltips {
 			else if (move.priority === 1) { text += `Usually moves first <em>(priority +${move.priority})</em>.</p><p>`; } 
 			else { if (move.id === 'grassyglide' && this.battle.isTerrain('Grassy Terrain')) {text += 'Usually moves first <em>(priority +1)</em>.</p><p>';} }
 			text += '' + (move.desc || move.shortDesc || '') + '</p>';
-			if (this.battle.gameType === 'doubles' || this.battle.gameType === 'multi') {
-				if (move.target === 'allAdjacent') { text += '<p>&#x25ce; Hits both foes and ally.</p>'; } 
-				else if (move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits both foes.</p>'; }
-			} else if (this.battle.gameType === 'triples') {
-				if (move.target === 'allAdjacent') { text += '<p>&#x25ce; Hits adjacent foes and allies.</p>'; } 
-				else if (move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits adjacent foes.</p>'; } 
-				else if (move.target === 'any') { text += '<p>&#x25ce; Can target distant Pok&eacute;mon in Triples.</p>'; }
-			} else if (this.battle.gameType === 'freeforall') {
+			if (this.battle.gameType !== 'freeforall') {
+				text += `<p>&#x25ce; ${this.describeMoveRange(move, moveTarget)}</p>`;
+			} else {
 				if (move.target === 'allAdjacent' || move.target === 'allAdjacentFoes') { text += '<p>&#x25ce; Hits all foes.</p>'; } 
 				else if (move.target === 'adjacentAlly') { text += '<p>&#x25ce; Can target any foe in Free-For-All.</p>'; }
 			}
@@ -2310,11 +2349,129 @@ export class BattleTooltips {
 	// Same ratio-to-chance table as the teambuilder move list (search.js getCritChance).
 	static readonly CRIT_CHANCES = ['1/96', '1/64', '1/48', '1/32', '1/24', '1/16', '1/12', '1/8', '1/6', '1/4', '1/3', '1/2', '2/3', '3/4', '5/6', 'Always'];
 	// Shows "+X [Y/Z]": the move's crit ratio relative to the +0 baseline of 4, and its chance to crit.
-	private renderCritRatio(move: Dex.Move): string {
-		if (move.category === 'Status' || move.critRatio === -1 || move.critRatio === -5) return '';
-		const stage = move.critRatio - 4;
-		const chance = BattleTooltips.CRIT_CHANCES[Math.min(Math.max(0, move.critRatio), BattleTooltips.CRIT_CHANCES.length - 1)];
-		return ` <span title="Crit ratio (chance to crit)" style="display:inline-flex;flex-direction:column;justify-content:center;align-items:center;height:14px;margin-left:4px;vertical-align:top;font-weight:normal;white-space:nowrap;cursor:help;"><span style="font-size:6pt;line-height:6px;opacity:0.7;margin-bottom: 2px;">Crit Ratio</span><span style="font-size:7pt;line-height:8px;">${stage >= 0 ? '+' + stage : stage} [${chance}]</span></span>`;
+	//region Move Range
+	/** The move's target type as it would resolve right now, for the moves whose range changes in battle. */
+	getEffectiveMoveTarget(move: Dex.Move, pokemon: Pokemon, serverPokemon: ServerPokemon): Dex.MoveTarget {
+		switch (move.id) {
+		case 'curse': return this.pokemonHasType(pokemon, 'Ghost') ? move.target : 'self';
+		case 'expandingforce':
+			return this.battle.isTerrain('Psychic Terrain') && pokemon.isGrounded(serverPokemon, true) ? 'allAdjacentFoes' : move.target;
+		case 'terastarstorm':
+			return pokemon.getSpeciesForme() === 'Terapagos-Stellar' && (!!pokemon.terastallized || !!pokemon.volatiles['teraempowered']) ?
+				'allAdjacentFoes' : move.target;
+		case 'avalanche': return this.battle.weather === 'snowscape' ? 'allAdjacentFoes' : move.target;
+		case 'rockthrow': {
+			const foes = pokemon.side.foe.active.filter(foe => foe && !foe.fainted) as Pokemon[];
+			return foes.length && foes.every(foe => !foe.isGrounded()) ? 'allAdjacentFoes' : move.target;
+		}
+		}
+		return move.target;
+	}
+	/** Bulbapedia-style 2x2 range grid: foes on top, the user and its ally below. */
+	private renderMoveRange(move: Dex.Move, target: Dex.MoveTarget): string {
+		return Dex.getMoveRangeHtml(move, target, this.describeMoveRange(move, target));
+	}
+	describeMoveRange(move: Dex.Move, target: Dex.MoveTarget): string {
+		const singles = this.battle.gameType === 'singles';
+		const healNote = move.healsAllyInstead ? ' An ally is healed instead.' : '';
+		switch (target) {
+		case 'normal': return singles ? 'Hits the foe.' : `Choose one: either foe or your ally.${healNote}`;
+		case 'adjacentFoe': return singles ? 'Hits the foe.' : 'Choose one foe.';
+		case 'adjacentAlly': return 'Your ally only.';
+		case 'adjacentAllyOrSelf': return singles ? 'Affects the user.' : 'Choose: the user or its ally.';
+		case 'allAdjacentFoes': return singles ? 'Hits the foe.' : 'Hits both foes.';
+		case 'allAdjacent': return singles ? 'Hits the foe.' : 'Hits both foes and your ally.';
+		case 'self': return 'Affects only the user.';
+		case 'allies': return singles ? 'Affects the user.' : 'Affects the user and its ally.';
+		case 'allyTeam': return "Affects the user's whole team.";
+		case 'allySide': return "Affects the user's side of the field.";
+		case 'foeSide': return "Affects the foe's side of the field.";
+		case 'all': return 'Affects the whole field.';
+		case 'randomNormal': return singles ? 'Hits the foe.' : 'Hits a random foe.';
+		case 'scripted': return 'Hits whichever foe last hit the user.';
+		}
+		return '';
+	}
+	private critLabel(ratio: number, willCrit?: boolean): string {
+		if (willCrit === false || (willCrit === undefined && ratio < 0)) return 'Never Crits';
+		if (willCrit === true || ratio >= BattleTooltips.CRIT_CHANCES.length - 1) return 'Always Crits';
+		const stage = ratio - 4;
+		return `${stage >= 0 ? '+' + stage : stage} [${BattleTooltips.CRIT_CHANCES[ratio]}]`;
+	}
+	// Mirrors the sim's ModifyCritRatio chain: boosts.crit, Dragon Blight, abilities, items, then Rainbow
+	getMoveCritRatio(move: Dex.Move, pokemon: Pokemon, serverPokemon: ServerPokemon, target: Pokemon | null) {
+		const value = new ModifiableValue(this.battle, pokemon, serverPokemon);
+		const reasons: string[] = [];
+		let ratio = move.critRatio;
+		const add = (n: number, name: string) => { ratio += n; reasons.push(`${n > 0 ? '+' : ''}${n} from ${name}`); };
+		let boost = pokemon.boosts.crit || 0;
+		if (boost) {
+			const cheer = pokemon.dragonCheer * (this.pokemonHasType(pokemon, 'Dragon') ? 5 : 2);
+			const cheerPart = pokemon.dragonCheer ? Math.min(boost, cheer) : 0;
+			if (cheerPart) { add(cheerPart, `Dragon Cheer (x${pokemon.dragonCheer})`); boost -= cheerPart; }
+			const focusPart = pokemon.volatiles['focusenergy'] ? Math.min(boost, 2) : 0;
+			if (focusPart) { add(focusPart, 'Focus Energy'); boost -= focusPart; }
+			if (boost) add(boost, 'Crit Ratio boosts');
+		}
+		if (pokemon.volatiles['dragonblight']) {
+			const halved = Math.floor(ratio / 2);
+			if (halved !== ratio) { ratio = halved; reasons.push('halved by Dragon Blight'); }
+		}
+		for (const [name, bonus] of [['Esper Wing', 4], ['Super Luck', 2]] as [string, number][]) { if (value.tryAbility(name)) add(bonus, name); }
+		if (value.tryAbility('Merciless') && target && ['psn', 'tox'].includes(target.status)) { ratio = 15; reasons.push('Merciless vs poisoned target'); }
+		const species = this.battle.dex.species.get(pokemon.speciesForme);
+		const holderSpecies = toID(species.baseSpecies);
+		const itemBonus: { [name: string]: [number, string[]?] } = {
+			'Scope Lens': [4], 'Razor Claw': [4], 'Prism Scale': [2],
+			'Leek': [2, ['farfetchd', 'sirfetchd']], 'Stick': [2, ['farfetchd']], 'Lucky Punch': [2, ['chansey']],
+		};
+		for (const name in itemBonus) {
+			const [bonus, holders] = itemBonus[name];
+			if ((!holders || holders.includes(holderSpecies)) && value.tryItem(name)) add(bonus, name);
+		}
+		if (this.battle.hasPseudoWeather('Rainbow')) add(2, 'Rainbow');
+		let willCrit = move.willCrit;
+		if (target) {
+			const immune = this.getCritImmunityAbilities(target);
+			const source = (immune?.certain ? immune.names.join(' or ') : '') || (target.volatiles['shelter'] ? 'Shelter' : '') || (target.side.sideConditions['luckychant'] ? 'Lucky Chant' : '');
+			if (source) { willCrit = false; reasons.push(`blocked by ${source}`); }
+			else if (immune) { reasons.push(`possibly blocked by ${immune.names.join(' or ')} (${target.name})`); }
+		}
+		return { ratio, willCrit, reasons };
+	}
+	// Battle Armor / Shell Armor on `target`: certain when known, otherwise possible from its species' ability sets narrowed by what's revealed
+	private getCritImmunityAbilities(target: Pokemon): { names: string[], certain: boolean } | null {
+		if (target.volatiles['gastroacid']) return null;
+		const data = this.getPokemonAbilityData(target, null);
+		const known = [data.ability || data.baseAbility, data.ability2 || data.baseAbility2].filter(Boolean).map(id => toID(id));
+		const immuneNames = ['Battle Armor', 'Shell Armor'];
+		const certainName = immuneNames.find(name => known.includes(toID(name)));
+		if (certainName) return { names: [certainName], certain: true };
+		let sets: string[][] = [];
+		for (let i = 0; i < data.possibilities.length; i += 2) { sets.push([data.possibilities[i], data.possibilities[i + 1]].filter(Boolean).map(id => toID(id))); }
+		if (known.length) {
+			const narrowed = sets.filter(set => known.every(id => set.includes(id)));
+			if (narrowed.length) sets = narrowed;
+		}
+		const names = immuneNames.filter(name => sets.some(set => set.includes(toID(name))));
+		if (!names.length) return null;
+		return { names, certain: sets.every(set => names.some(name => set.includes(toID(name)))) };
+	}
+	private renderCritRatio(move: Dex.Move, pokemon: Pokemon, serverPokemon: ServerPokemon, foeActive: (Pokemon | null)[]): string {
+		if (move.category === 'Status') return '';
+		const noCrit = !!(move.ohko || move.damage);
+		const base = this.critLabel(move.critRatio, noCrit ? false : move.willCrit);
+		const targets = foeActive.filter((active): active is Pokemon => !!active);
+		const results = (targets.length ? targets : [null]).map(target => {
+			const info = this.getMoveCritRatio(move, pokemon, serverPokemon, target);
+			return { name: target?.name, label: this.critLabel(info.ratio, noCrit ? false : info.willCrit), reasons: info.reasons };
+		});
+		const shown = results[0];
+		let title = 'Crit ratio (chance to crit)';
+		if (results.some(result => result.label !== shown.label || result.reasons.join() !== shown.reasons.join())) { title += results.map(result => `\n${result.name}: ${result.label}${result.reasons.length ? ` (${result.reasons.join(', ')})` : ''}`).join(''); }
+		else if (shown.reasons.length) { title += `\n${base}: ${shown.reasons.join(', ')}`; }
+		const valueHTML = shown.label === base ? shown.label : `<s style="opacity:0.6">${base}</s> ${shown.label}`;
+		return ` <span title="${BattleLog.escapeHTML(title)}" style="display:inline-flex;flex-direction:column;justify-content:center;align-items:center;height:14px;margin-left:4px;vertical-align:top;font-weight:normal;white-space:nowrap;cursor:help;"><span style="font-size:6pt;line-height:6px;opacity:0.7;margin-bottom: 2px;">Crit Ratio</span><span style="font-size:7pt;line-height:8px;">${valueHTML}</span></span>`;
 	}
 	//region Move PP
 	getPPUseText(moveTrackRow: [string, number], showKnown?: boolean) {
@@ -2548,18 +2705,13 @@ export class BattleTooltips {
 		return `<p style="display:flex;align-items:center;gap:4px;">` + `<small>Stockpile:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` + `<small style="opacity:0.75;">(${stacks}/${max})</small></p>`;
 	}
 	private static readonly TERA_SHELL_TYPES = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy',];
-	private static readonly TERA_SHELL_TYPE_COLORS: Record<string, string> = {
-		Normal: '#A8A878', Fire: '#F08030', Water: '#6890F0', Electric: '#F8D030', Grass: '#78C850', Ice: '#98D8D8', 
-		Fighting: '#C03028', Poison: '#A040A0', Ground: '#E0C068', Flying: '#A890F0', Psychic: '#F85888', Bug: '#A8B820', 
-		Rock: '#B8A038', Ghost: '#705898', Dragon: '#7038F8', Dark: '#705848', Steel: '#B8B8D0', Fairy: '#EE99AC',
-	};
 	private renderTeraShellBadge(clientPokemon: Pokemon | null): string {
 		if (!clientPokemon) return '';
 		const hasTeraShell = toID(clientPokemon.ability) === 'terashell' || toID(clientPokemon.ability2) === 'terashell';
 		if (!hasTeraShell) return '';
 		const used = clientPokemon.teraShellUsed || [];
 		const pips = BattleTooltips.TERA_SHELL_TYPES.map(type => {
-			const color = BattleTooltips.TERA_SHELL_TYPE_COLORS[type] || '#888';
+			const color = Dex.typeColors[type]?.[0] || '#888';
 			const isUsed = used.includes(type);
 			const style = isUsed ? 'opacity:0.35;filter:saturate(0.6);' : '';
 			return `<span style="position:relative;display:inline-block;width:20px;height:20px;` +
@@ -2568,6 +2720,15 @@ export class BattleTooltips {
 				`style="position:absolute;top:50%;left:50%;width:26px;height:26px;transform:translate(-50%,-50%);" />` + `</span>`;
 		}).join('');
 		return `<p style="margin-bottom:2px;"><small>Tera Shell:</small></p>` + `<p style="display:grid;grid-template-columns:repeat(9, 1fr);justify-items:center;gap:4px 2px;">${pips}</p>`;
+	}
+	private renderToxicTerrainBuildupBadge(clientPokemon: Pokemon | null): string {
+		if (!clientPokemon?.toxicTerrainBuildup) return '';
+		const max = clientPokemon.toxicTerrainThreshold || 3;
+		const stacks = clientPokemon.toxicTerrainBuildup;
+		const pips = Array.from({ length: max }, (_, i) => `<i class="fa ${i < stacks ? 'fa-circle' : 'fa-circle-o'}" style="color:#A040A0;font-size:11px;"></i>`).join('');
+		return `<p style="display:flex;align-items:center;gap:4px;">` +
+			`<small>Toxic Terrain buildup:</small><span style="display:inline-flex;align-items:center;gap:2px;">${pips}</span>` +
+			`<small style="opacity:0.75;">(${stacks}/${max})</small></p>`;
 	}
 	private renderWebArmorBadge(clientPokemon: Pokemon | null): string {
 		if (!clientPokemon?.webArmorBroken) return '';

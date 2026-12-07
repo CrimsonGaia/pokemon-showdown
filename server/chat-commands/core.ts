@@ -78,6 +78,10 @@ export const crqHandlers: { [k: string]: Chat.CRQHandler } = {
 		if (!trustable) return false;
 		return { rooms: Rooms.global.getBattles(target) };
 	},
+	featuredbattles(target, user, trustable) {
+		if (!trustable) return false;
+		return Rooms.global.getFeaturedBattles();
+	},
 	rooms(target, user, trustable) {
 		if (!trustable) return false;
 		return Rooms.global.getRooms(user);
@@ -1650,8 +1654,15 @@ export const commands: Chat.ChatCommands = {
 	utm: 'useteam',
 	useteam(target, room, user) {
 		user.battleSettings.team = target;
+		user.battleSettings.trainer = undefined; // a team's Trainer is sent after it, with /utmtrainer
 	},
 	useteamhelp: [`/useteam [packed team] - Sets your team for your next battles to the given [team].`],
+
+	utmtrainer(target, room, user) {
+		// Same avatars the user could pick with /avatar; anything else is ignored and the account avatar is used
+		user.battleSettings.trainer = (target && Users.Avatars?.userCanUse(user, target.trim())) || undefined;
+	},
+	utmtrainerhelp: [`/utmtrainer [avatar] - Sets the avatar used in your next battles with the team set by /utm.`],
 
 	vtm(target, room, user, connection) {
 		if (Monitor.countPrepBattle(connection.ip, connection)) {
@@ -1673,6 +1684,20 @@ export const commands: Chat.ChatCommands = {
 		});
 	},
 	vtmhelp: [`/vtm [format] - Validates your current team (set with /utm).`],
+
+	vtmstatus(target, room, user, connection) {
+		// target is `id|format|packed team`; the team travels with the request so checks never touch /utm state
+		const [id, formatName, ...teamParts] = target.split('|');
+		const reply = (count: number, issues?: string[], formatDisplayName?: string) => connection.send(`|queryresponse|vtmstatus|${JSON.stringify({ id, count, issues, formatName: formatDisplayName })}`);
+		if (Monitor.countTeamStatus(connection.ip)) return reply(-2);
+		const format = Dex.formats.get(formatName);
+		if (format.effectType !== 'Format') return reply(-1);
+		return TeamValidatorAsync.get(format.id).validateTeam(teamParts.join('|'), { user: user.id }).then(result => {
+			const issues = result.startsWith('1') ? [] : result.slice(1).split('\n').filter(Boolean);
+			reply(issues.length, issues, format.name);
+		}, () => reply(-2));
+	},
+	vtmstatushelp: [`/vtmstatus [id]|[format]|[packed team] - Silently validates the given team and replies with only the number of issues.`],
 
 	hbtc: 'hidebattlesfromtrainercard',
 	sbtc: 'hidebattlesfromtrainercard',

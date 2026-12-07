@@ -1197,6 +1197,32 @@ export class GlobalRoomState {
 		}
 		return roomTable;
 	}
+	/** The highest rated public battle in each format, and the five public battles with the most spectators. */
+	getFeaturedBattles() {
+		const battles = [];
+		for (const room of Rooms.rooms.values()) {
+			if (!room?.active || room.settings.isPrivate || room.type !== 'battle' || !room.battle) continue;
+			const p1 = room.battle.p1?.name;
+			const p2 = room.battle.p2?.name;
+			if (!p1 || !p2) continue;
+			const playerIds = room.battle.players.map(player => player.id);
+			let spectators = 0;
+			for (const id in room.users) { if (!playerIds.includes(id as ID)) spectators++; }
+			battles.push({
+				roomid: room.roomid, format: room.format, title: room.title, p1, p2,
+				rating: room.rated ? Math.floor(room.rated) : 0, spectators,
+			});
+		}
+		const bestByFormat = new Map<string, typeof battles[number]>();
+		for (const battle of battles) {
+			if (!battle.rating) continue;
+			const best = bestByFormat.get(battle.format);
+			if (!best || battle.rating > best.rating) bestByFormat.set(battle.format, battle);
+		}
+		const topRated = [...bestByFormat.values()];
+		const mostWatched = [...battles].sort((a, b) => b.spectators - a.spectators).slice(0, 5);
+		return { topRated, mostWatched };
+	}
 	getRooms(user: User) {
 		const roomsData: {
 			chat: ChatRoomTable[],

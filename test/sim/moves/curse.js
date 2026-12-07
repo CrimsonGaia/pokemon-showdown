@@ -144,11 +144,6 @@ describe('XY/ORAS Curse targeting when becoming Ghost the same turn', () => {
 		{ species: "Gastly", ability: 'levitate', item: '', moves: ['lick', 'calmmind'] },
 	]];
 
-	const triplesTeams = [
-		doublesTeams[0].concat({ species: "Metapod", ability: 'shedskin', item: '', moves: ['harden', 'stringshot'] }),
-		doublesTeams[1].concat({ species: "Kakuna", ability: 'shedskin', item: '', moves: ['harden', 'stringshot'] }),
-	];
-
 	function runDoublesTest(battle, curseUser) {
 		const p2active = battle.p2.active;
 		const cursePartner = curseUser.side.active[1 - curseUser.position];
@@ -181,37 +176,6 @@ describe('XY/ORAS Curse targeting when becoming Ghost the same turn', () => {
 		}
 	}
 
-	function runTriplesTest(battle, curseUser) {
-		const p1active = battle.p1.active;
-		const p2active = battle.p2.active;
-
-		battle.makeChoices(
-			// p1: Kecleon uses Curse last in the turn.
-			// p2: Electric attack on Kecleon, then Ghost.
-			`move 1, move 1, move 1`,
-			`move aurasphere ${curseUser.position + 1}, move lick ${curseUser.position + 1}, move harden`
-		);
-
-		assert(curseUser.hasType('Ghost')); // Curse user must be Ghost
-		assert(curseUser.hp < curseUser.maxhp / 2); // Curse user cut its HP down
-
-		let cursedFoe = false;
-		for (let i = 0; i < 3; i++) {
-			const allyPokemon = p1active[i];
-			if (allyPokemon === curseUser) {
-				assert.notEqual(allyPokemon.hp, allyPokemon.maxhp); // Curse user cut its HP down
-			} else {
-				assert.equal(allyPokemon.hp, allyPokemon.maxhp); // Partners unaffected by Curse
-			}
-
-			const foePokemon = p2active[i];
-			if (foePokemon.hp !== foePokemon.maxhp) {
-				cursedFoe = true;
-			}
-		}
-		assert(cursedFoe);
-	}
-
 	it('should target an opponent in Doubles if the user is on left side and becomes Ghost the same turn', () => {
 		battle = common.gen(6).createBattle({ gameType: 'doubles' }, doublesTeams.slice());
 		runDoublesTest(battle, battle.p1.active[0]);
@@ -226,13 +190,5 @@ describe('XY/ORAS Curse targeting when becoming Ghost the same turn', () => {
 	});
 
 	for (const cursePos of [0, 1, 2]) {
-		it('should target an opponent in Triples even if the user is on position ' + cursePos, () => {
-			const p1team = triplesTeams[0].slice(1);
-			p1team.splice(cursePos, 0, triplesTeams[0][0]);
-			const p2team = triplesTeams[1].slice();
-
-			battle = common.gen(5).createBattle({ gameType: 'triples' }, [p1team, p2team]);
-			runTriplesTest(battle, battle.p1.active[cursePos]);
-		});
 	}
 });

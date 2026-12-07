@@ -40,7 +40,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "Power doubles if user is not holding an item; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "2x power if user is not holding an item; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	aerialace: {
 		num: 332,
@@ -56,7 +56,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	aquacutter: {
 		num: 895,
@@ -615,7 +615,6 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { aura: 1, weapon: 1, infusible: 1, protect: 1, mirror: 1, metronome: 1 },
 		weaponmove: true,
 		weaponDamage: 1,
-		weaponmoveCallback(pokemon) { return pokemon.species.name === 'Lucario' || pokemon.species.baseSpecies === 'Lucario'; },
 		multihit: [2, 3],
 		onTry(source) {
 			if (source.species.name === 'Lucario' || source.species.baseSpecies === 'Lucario') {
@@ -681,7 +680,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: { chance: 30, status: 'par', },
 		desc: "Flies up turn 1, attacks on turn 2. 30% chance to Paralyze target; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "Flies up turn 1. Hits turn 2. 30% Paralyze; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	branchpoke: {
 		num: 785,
@@ -737,7 +736,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "User takes 1/3 recoil damage [In Indigo Starstorm, this includes damage that would have been dealt had the target not reached 0HP first]; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
 		shortDesc: "1/3 recoil; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
-		target: "any",
+		target: "normal",
 	},
 	breakingswipe: {
 		num: 784,
@@ -1480,7 +1479,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		self: {boosts: {def: -1,spd: -1,},},
 		desc: "Lowers user's Defense and Special Defense [-1 stage; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball]",
 		shortDesc: "-1 DEF & -1 Sp.DEF: User; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	dragonclaw: {
 		num: 337,
@@ -1646,7 +1645,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "PIERCE: Breaks through protection effects, dealing 1/2 the usual damage",
 		shortDesc: "PIERCE: Breaks through protection effects, dealing 1/2 the usual damage",
-		target: "any",
+		target: "normal",
 	},
 	drillrun: {
 		num: 529,
@@ -2216,7 +2215,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "Flies up turn 1, attacks on turn 2; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "Flies up turn 1. Hits turn 2; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	flyingpress: {
 		num: 560,
@@ -2233,7 +2232,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	focuspunch: {
 		num: 264,
@@ -2255,7 +2254,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		},
 		condition: { duration: 1,
 			onStart(pokemon) { this.add('-singleturn', pokemon, 'move: Focus Punch'); },
-			onHit(pokemon, source, move) { if (move.category !== 'Status') { this.effectState.lostFocus = true; } },
+			onHit(pokemon, source, move) { if (move.category !== 'Status' && !pokemon.isChargeProtected()) { this.effectState.lostFocus = true; } },
 			onTryAddVolatile(status, pokemon) { if (status.id === 'flinch') return null; },
 		},
 		onAfterMoveSecondarySelf(pokemon, target, move) {
@@ -3204,7 +3203,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { crash: 1, pierce: 1, weapon: 1, mirror: 1, metronome: 1 },
 		hasCrashDamage: true,
 		onMoveFail(target, source, move) { this.damage(Math.floor(source.baseMaxhp / (source.status === 'bubbleblight' ? 3 : 6)), source, source, this.dex.conditions.get('Joust')); },
-		pierce: [1, 4],
+		pierce: [1, 3],
 		secondary: null,
 		weaponmove: true,
 		weaponDamage: 5,
@@ -3850,7 +3849,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 	octolock: {
 		num: 753,
 		accuracy: 100,
-		basePower: 58,
+		basePower: 88,
 		type: "Fighting",
 		category: "Physical",
 		name: "Octolock",
@@ -3983,7 +3982,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: { chance: 20, boosts: { def: -1 }, },
 		desc: "20% chance to lower target's Defense [-1 stage]; PIERCE: Breaks through protection effects, dealing 1/6 the usual damage",
 		shortDesc: "20% -1 DEF: Target; PIERCE: Breaks through protection effects, dealing 1/6 the usual damage",
-		target: "any",
+		target: "normal",
 	},
 	petalblizzard: {
 		num: 572,
@@ -4106,7 +4105,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "If target is holding a berry, eat it after damage calculations",
 		shortDesc: "Eats the target's held berry",
-		target: "any",
+		target: "normal",
 	},
 	poisonfang: {
 		num: 305,
@@ -4749,19 +4748,6 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { slicing: 1, weapon: 1, protect: 1, mirror: 1, metronome: 1  },
 		weaponmove: true,
 		weaponDamage: 10,
-		weaponmoveCallback(pokemon) {
-			return [
-				'shellder',
-				'cloyster',
-				'slowbrogalar',
-				'corphish',
-				'crawdaunt',
-				'binacle',
-				'barbaracle',
-				'golisopod',
-				'terapagos',
-			].includes(pokemon.species.id);
-		},
 		secondary: { chance: 50, boosts: {def: -1,}, },
 		desc: "50% chance to lower target's Defense [-1 stage]",
 		shortDesc: "50% -1 DEF: Target",
@@ -4870,9 +4856,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		critRatio: 6,
 		flags: { crush: 1, protect: 1, mirror: 1, metronome: 1 },
-		secondary: { chance: 30, volatileStatus: 'flinch', },
-		desc: "30% chance to Flinch target",
-		shortDesc: "30% Flinch",
+		secondary: { chance: 20, volatileStatus: 'flinch', },
+		desc: "20% chance to Flinch target",
+		shortDesc: "20% Flinch",
 		target: "allAdjacentFoes",
 	},
 	rocksmash: {
@@ -5308,7 +5294,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { magic: 1, protect: 1, mirror: 1, distance: 1, metronome: 1 },
 		onTryMove(pokemon, target, move) {
 			const volatile = pokemon.volatiles['skyattack'];
-			if (!volatile) return;
+			if (!volatile || pokemon.isChargeProtected()) return;
 			if (pokemon.volatiles['curse']) {
 				this.attrLastMove('[still]');
 				this.add('-message', `${pokemon.name}'s Sky Attack was interrupted by Curse!`);
@@ -5355,16 +5341,11 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			// showing indefinitely even after the volatile was already gone, surviving into
 			// later turns. Silent since the attack/interrupt messages already say what happened.
 			onEnd(pokemon) { this.add('-end', pokemon, 'move: Sky Attack', '[glowing]', '[silent]'); },
-			// The mid-charge Curse interrupt used to live here as onUpdate, relying on a generic
-			// 'Update' event - that event is only ever broadcast from the damage pipeline, and
-			// Curse (a Status move) never deals direct damage to the pokemon it curses, so this
-			// never actually fired. Moved to Curse's own onStart in conditions.ts, which fires
-			// reliably the instant the curse is applied instead.
 		},
 		secondary: { chance: 20, volatileStatus: 'flinch', },
 		desc: "User begins glowing at the start of the turn, then attacks at normal speed order. Fails if user is Cursed, or hit by a Dark type, Draining, or Shadow move before Sky Attack goes off. 20% Flinch chance; MAGIC: Ignores Tera [on both sides]. Reduced STAB modifier [1.2x]; Target's Type based immunities become resistances (or neutral if Magic Dust is also active on their side)",
 		shortDesc: "Glows at the start of the turn, then attacks at normal speed. Fails if cursed or interrupted. 20% Flinch; MAGIC",
-		target: "any",
+		target: "normal",
 	},
 	skydrop: {
 		num: 507,
@@ -5452,7 +5433,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "Carries target to the Sky turn 1. Attacks on turn 2. Target cannot move while they are in the sky. Fails if Target≥200kg; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "User annd target fly up turn 1. Hits turn 2. Fails if Target≥200kg; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	skyuppercut: {
 		num: 327,
@@ -5693,7 +5674,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		critRatio: 3,
 		flags: { pierce: 1, shadow: 1, protect: 1, mirror: 1, metronome: 1 },
-		pierce: [1, 6],
+		pierce: [1, 5],
 		   secondaries: [
 			   { chance: 100, onHit(target, source, move) { if (source.isActive) target.addVolatile('trapped', source, move, 'trapper'); }, },
 			   { chance: 10, volatileStatus: 'curse', },
@@ -6613,6 +6594,22 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		shortDesc: "30% Fear; CRASH: User takes 1/16HP as damage when this move misses or is blocked",
 		target: "normal",
 	},
+	wideslash: {
+		num: 13156,
+		accuracy: 85,
+		basePower: 90,
+		type: "Normal",
+		category: "Physical",
+		name: "Wide Slash",
+		pp: 12,
+		priority: 0,
+		critRatio: 4,
+		flags: { contact: 1, slicing: 1, protect: 1, mirror: 1 },
+		secondary: null,
+		desc: "",
+		shortDesc: "",
+		target: "allAdjacentFoes",
+	},
 	wildcharge: {
 		num: 528,
 		accuracy: 100,
@@ -6644,7 +6641,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 0,
 		flags: { contact: 1, wing: 1, protect: 1, mirror: 1, distance: 1, metronome: 1 },
 		secondary: null,
-		target: "any",
+		target: "normal",
 	},
 	woodhammer: {
 		num: 452,
@@ -6659,18 +6656,6 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { contact: 1, crush: 1, weapon: 1, protect: 1, mirror: 1 },
 		weaponmove: true,
 		weaponDamage: 8,
-		weaponmoveCallback(pokemon) {
-			return [
-				'exeggutor',
-				'exeggutoralola',
-				'torterra',
-				'snover',
-				'abomasnow',
-				'chesnaught',
-				'phantump',
-				'trevenant',
-			].includes(pokemon.species.id);
-		},
 		recoil: [33, 100],
 		secondary: null,
 		desc: "User takes 1/3 recoil damage",
@@ -6831,7 +6816,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "Carries target to the Sky turn 1. Attacks on turn 2. Target cannot move while they are in the sky. Fails if Target≥200kg; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
 		shortDesc: "User annd target fly up turn 1. Hits turn 2. Fails if Target≥200kg; AIRBORNE: This move fails under the effects of Gravity or Smackdown, or if user is holding an iron Ball",
-		target: "any",
+		target: "normal",
 	},
 	absorb: {
 		num: 71,
@@ -6899,7 +6884,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "Sets Turbulent Winds for 3 turns",
 		shortDesc: "Sets Turbulent Winds for 3 turns",
-		target: "any",
+		target: "normal",
 	},
 	aircutter: {
 		num: 314,
@@ -6931,7 +6916,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: { chance: 20, volatileStatus: 'flinch', },
 		desc: "20% chance to Flinch target",
 		shortDesc: "20% Flinch",
-		target: "any",
+		target: "normal",
 	},
 	alluringvoice: {
 		num: 914,
@@ -7032,7 +7017,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
         onBasePower(basePower, pokemon, target, move) { if (target.status === 'aura') { return this.chainModify(1.5); } },
 		desc: "1.5x power if target has an active Aura",
 		shortDesc: "1.5x power if target has an Aura",
-		target: "any",
+		target: "normal",
 	},
 	aurawheel: {
 		num: 783,
@@ -7640,7 +7625,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: { chance: 20, volatileStatus: 'flinch', },
 		desc: "20% chance to Flinch target",
 		shortDesc: "20% Flinch",
-		target: "any",
+		target: "normal",
 	},
 	dazzlinggleam: {
 		num: 605,
@@ -7825,7 +7810,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 	   ],
 		desc: "20% chance to Dragonblight target, 5% chance to self-inflict Dragonblight",
 		shortDesc: "20% Dragonblight, 5% Self-inflict Dragonblight",
-		target: "any",
+		target: "normal",
 	},
 	dragonrage: {
 		num: 82,
@@ -7859,6 +7844,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Dragon Raze",
 		pp: 8,
 		priority: 0,
+		critRatio: 4,
 		flags: { breath: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
 		onHit(target, source, move) {
@@ -7927,7 +7913,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			if (height && height >= 2.5) { return this.chainModify(1.5); }
 		},
 		onHit(target) {
-			target.heightmm = Math.max(10, Math.round(target.heightmm * 1.1));
+			target.heightcm = Math.max(1, Math.round(target.heightcm * 1.1));
 			target.weighthg = Math.max(1, Math.round(target.weighthg * 1.1));
 			target.announceSize();
 		},
@@ -8494,9 +8480,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Flame Burst",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { breath: 1, bomb: 1, protect: 1, mirror: 1, metronome: 1 },
 		onHit(target, source, move) {
-			for (const ally of target.adjacentAllies()) {
+			for (const ally of target.allies()) {
 				const typeMod = this.dex.getEffectiveness('Fire', ally);
 				let damageRatio;
 				if (typeMod === 2) damageRatio = 3; 
@@ -8515,7 +8502,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			}
 		},
 		onAfterSubDamage(damage, target, source, move) {
-			for (const ally of target.adjacentAllies()) {
+			for (const ally of target.allies()) {
 				const typeMod = this.dex.getEffectiveness('Fire', ally);
 				let damageRatio;
 				if (typeMod === 2) damageRatio = 4; 
@@ -8830,6 +8817,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Grass Pledge",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { infusible: 1, protect: 1, mirror: 1, nonsky: 1, metronome: 1, pledgecombo: 1 },
 		onPrepareHit(target, source, move) {
 			for (const action of this.queue.list as MoveAction[]) {
@@ -8867,7 +8855,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 4,
 		flags: { protect: 1, mirror: 1, distance: 1, metronome: 1, wind: 1 },
 		secondary: null,
-		target: "any",
+		target: "normal",
 	},
 	heatwave: {
 		num: 257,
@@ -8955,7 +8943,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: { chance: 30, volatileStatus: 'confusion', },
 		desc: "30% chance to Confuse target. Bypasses accuracy under Rain/Sandstorm/Turbulent Winds. 50% accuracy under Snow/Sun",
 		shortDesc: "30% Confuse. Bypasses accuracy under Rain/Sandstorm/Turbulent Winds. 50% accuracy under Snow/Sun",
-		target: "any",
+		target: "normal",
 	},
 	hydrocannon: {
 		num: 307,
@@ -9290,6 +9278,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		critRatio: 5,
 		guardActionCD: 2,
 		flags: { bomb: 1, explosive: 1, light: 1, pierce: 1, protect: 1, mirror: 1, metronome: 1, nosketch: 1, failinstruct: 1, noassist: 1,},
+		pierce: [1, 3],
 		onModifyMove(move, pokemon) { if (pokemon.getStat('atk', false, true) > pokemon.getStat('spa', false, true)) move.category = 'Physical'; },
 		ignoreAbility: true,
 		target: "allAdjacentFoes",
@@ -9485,7 +9474,6 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		desc: "Boosts user's Special Attack [+1 stage] turn 1, hits turn 2. Under Eclipse, no charge required",
 		shortDesc: "+1 Sp.ATK: User on turn 1, hits turn 2. Under Eclipse, no charge required",
 		target: "normal",
-
 	},
 	mistball: {
 		num: 296,
@@ -9567,7 +9555,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 	},
 	muddywater: {
 		num: 330,
-		accuracy: 85,
+		accuracy: 95,
 		basePower: 100,
 		type: "Water",
 		type2: "Ground",
@@ -9577,9 +9565,9 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		priority: 0,
 		critRatio: 0,
 		flags: { protect: 1, mirror: 1, nonsky: 1, metronome: 1 },
-		secondary: { chance: 30, boosts: {accuracy: -1,}, },
-		desc: "30% chance to lower target's Accuracy [-1 stage]",
-		shortDesc: "30% -1 ACC: Target",
+		secondary: { chance: 30, boosts: {spe: -1,}, },
+		desc: "30% chance to lower target's Speed [-1 stage]",
+		shortDesc: "30% -1 SPE: Target",
 		target: "allAdjacentFoes",
 	},
 	mudshot: {
@@ -9749,6 +9737,23 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		desc: "Lowers target's Attack and Special Attack [-1 stage]; SOUND: This move bypasses substitutes",
 		shortDesc: "-1 ATK & Sp.ATK: Target; SOUND",
 		target: "allAdjacentFoes",
+	},
+	octazooka: {
+		num: 190,
+		accuracy: 100,
+		basePower: 88,
+		type: "Water",
+		category: "Special",
+		name: "Octazooka",
+		pp: 8,
+		priority: 0,
+		critRatio: 2,
+		flags: { breath: 1, bullet: 1, protect: 1, mirror: 1, metronome: 1  },
+		secondary: { chance: 50, boosts: {accuracy: -1,}, },
+		selfSwitch: true,
+		desc: "50% chance to lower target's Accuracy [-1 stage]. User switches out on-hit",
+		shortDesc: "50% -1 ACC. User switches out on-hit",
+		target: "normal",
 	},
 	ominouswind: {
 		num: 466,
@@ -10241,6 +10246,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Round",
 		pp: 15,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, sound: 1, bypasssub: 1, metronome: 1 },
 		onTry(source, target, move) {
 			for (const action of this.queue.list as MoveAction[]) {
@@ -10502,6 +10508,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Silver Wind",
 		pp: 16,
 		priority: 0,
+		critRatio: 4,
 		flags: { powder: 1, wind: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 100, sideCondition: 'silverdust', },
 		desc: "Applies Silver Powder to opposing side for 3 turns. Deals 1/8HP to Dragon/Fairy/Ghost types. Reduces Misty Terrain duration 2 turns. Clears and prevents Magic Dust. If hit by, or attempts to use a Fire type move, explodes, dealing 1/8HP",
@@ -11000,8 +11007,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				if (!move || move.category === 'Status') return;
 				if (attacker !== afflicted) return;
 				if (originalTarget !== user) return;
-				let redirect = user.adjacentAllies().find((pokemon: Pokemon) => pokemon.isActive && !pokemon.fainted);
-				if (!redirect) { redirect = afflicted.adjacentAllies().find((pokemon: Pokemon) => pokemon.isActive && !pokemon.fainted); }
+				let redirect = user.allies().find((pokemon: Pokemon) => pokemon.isActive && !pokemon.fainted);
+				if (!redirect) { redirect = afflicted.allies().find((pokemon: Pokemon) => pokemon.isActive && !pokemon.fainted); }
 				if (!redirect) return;
 				this.add('-activate', afflicted, 'move: Sweet Extract');
 				return redirect;
@@ -11043,7 +11050,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onBasePower(basePower, source, target, move) { if (target.hasType(source.getTypes())) { return this.chainModify(2); } },
 		onAfterMoveSecondarySelf(source, target, move) {
 			if (!target || target.fainted) return;
-			for (const ally of source.adjacentAllies()) { // Heal 1/4HP if ally shares a type, otherwise 1/8HP
+			for (const ally of source.allies()) { // Heal 1/4HP if ally shares a type, otherwise 1/8HP
 				const healAmount = ally.hasType(source.getTypes()) ? 4 : 8;
 				this.heal(ally.maxhp / healAmount, ally, source);
 			}
@@ -11207,8 +11214,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			else move.critRatio = 4;
 		},
 		secondary: null,
-		desc: "When Terastallized: Type changes to match the user's Tera type. If user's Attack is higher, become Physical.",
-		shortDesc: "When Terastallized: Type changes to match the user's Tera type. If user's Attack is higher, become Physical.",
+		desc: "When Terastallized or after consuming 10 Tera charge to become Tera empowered for the turn: Type changes to match the user's Tera type. If user's Attack is higher, become Physical.",
+		shortDesc: "When Terastallized or after consuming 10 Tera charge to become Tera empowered for the turn: Type changes to match the user's Tera type. If user's Attack is higher, become Physical.",
 		target: "normal",
 	},
 	teracannon: {
@@ -11667,6 +11674,8 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		flags: { protect: 1, mirror: 1, metronome: 1 },
 		selfSwitch: true,
 		secondary: null,
+		desc: "Switches user out on-hit",
+		shortDesc: "Switches user out on-hit",
 		target: "normal",
 	},
 	watergun: {
@@ -11700,6 +11709,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Water Pledge",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { infusible: 1, protect: 1, mirror: 1, nonsky: 1, metronome: 1, pledgecombo: 1 },
 		onPrepareHit(target, source, move) {
 			for (const action of this.queue) {
@@ -11743,7 +11753,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: { chance: 20, volatileStatus: 'confusion', },
 		desc: "20% chance to Confuse target",
 		shortDesc: "20% Confuse",
-		target: "any",
+		target: "normal",
 	},
 	watershuriken: {
 		num: 594,
@@ -11930,7 +11940,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 8,
 		priority: 0,
 		critRatio: 4,
-		flags: { bullet: 1, protect: 1, mirror: 1, metronome: 1 },
+		flags: { bomb: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 50, status: 'par', },
 		desc: "50% chance to Paralyze target",
 		shortDesc: "50% Paralyze",
@@ -12031,9 +12041,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(pokemon) {
 			let success = true;
 			// Fail in formats where you don't control allies
-			if (this.format.gameType !== 'doubles' && this.format.gameType !== 'triples') success = false;
-			// Fail in triples if the Pokemon is in the middle
-			if (pokemon.side.active.length === 3 && pokemon.position === 1) success = false;
+			if (this.format.gameType !== 'doubles') success = false;
 			const newPosition = (pokemon.position === 0 ? pokemon.side.active.length - 1 : 0);
 			if (!pokemon.side.active[newPosition]) success = false;
 			if (pokemon.side.active[newPosition].fainted) success = false;
@@ -12485,7 +12493,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		boosts: {atk: 1, def: 1,},
 		secondary: null,
 		onHit(pokemon) {
-			pokemon.heightmm = Math.max(10, Math.round(pokemon.heightmm * 1.1));
+			pokemon.heightcm = Math.max(1, Math.round(pokemon.heightcm * 1.1));
 			pokemon.weighthg = Math.max(1, Math.round(pokemon.weighthg * 1.1));
 			pokemon.announceSize();
 		},
@@ -12601,7 +12609,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			onSideStart(side) { this.add('-sidestart', side, 'move: Caltrops'); },
 			onSideEnd(side) { this.add('-sideend', side, 'move: Caltrops'); },
 			onSwitchIn(pokemon) {
-				if (!pokemon.isGrounded() || pokemon.hasItem('heavydutyboots')) return;
+				if (!pokemon.isGrounded() || pokemon.hasItem('heavydutyboots') || pokemon.hasType('Bug')) return;
 				const typeMod = this.clampIntRange(pokemon.runEffectiveness(this.dex.getActiveMove('caltrops')), -6, 6);
 				this.damage(pokemon.maxhp * (2 ** typeMod) / 8);
 			},
@@ -14070,7 +14078,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(pokemon) {
 			const inSun = ['sunnyday', 'desolateland'].includes(pokemon.effectiveWeather());
 			const mult = inSun ? 1.4 : 1.2;
-			pokemon.heightmm = Math.max(10, Math.round(pokemon.heightmm * mult));
+			pokemon.heightcm = Math.max(1, Math.round(pokemon.heightcm * mult));
 			pokemon.weighthg = Math.max(1, Math.round(pokemon.weighthg * mult));
 			pokemon.announceSize();
 		},
@@ -14447,7 +14455,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 			return success;
 		},
 		secondary: null,
-		target: "any",
+		target: "normal",
 	},
 	heartswap: {
 		num: 391,
@@ -14641,7 +14649,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		secondary: null,
 		desc: "User pins the target in place for 3 turns. The user and target remain vulnerable the entire time. If the target's Attack is 100 or more higher than the user's, it breaks free after 2 turns instead. Deals no damage.",
 		shortDesc: "Sky Drop-style pin for 3 turns (2 if target has 100+ more Atk), but no damage and both stay vulnerable",
-		target: "any",
+		target: "normal",
 	},
 	holdhands: {
 		num: 607,
@@ -15142,9 +15150,13 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				this.add('-message', `${pokemon.name} spread its body thin!`);
 			},
 			onSourceModifyDamage(damage, target, source, effect) { if (effect && effect.effectType === 'Move') {return this.chainModify(0.5);} },
+			onResidualOrder: 6,
 			onResidualPriority: 9,
-			 onResidual(pokemon) { this.heal(pokemon.baseMaxhp / 3, pokemon, pokemon); },
-			onEnd(target) {this.add('-end', target, 'Liquify');},
+			onResidual(pokemon) { 
+				this.heal(pokemon.baseMaxhp / 3, pokemon, pokemon); 
+				pokemon.removeVolatile('liquify');
+			},
+			onEnd(target) { this.add('-end', target, 'Liquify'); },
 		},
 		secondary: null,
 		ignoreImmunity: true,
@@ -16643,7 +16655,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		type: "Psychic",
 		category: "Status",
 		name: "Reflect",
-		pp: 20,
+		pp: 6,
 		priority: 0,
 		flags: { light: 1, snatch: 1, metronome: 1 },
 		sideCondition: 'reflect',
@@ -16778,6 +16790,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 1,
 		noPPBoosts: true,
 		priority: 0,
+		guardActionCD: 6,
 		flags: { heal: 1, nosketch: 1 },
 		onTryHit(source) { if (!source.side.pokemon.filter(ally => ally.fainted).length) { return false; } },
 		slotCondition: 'revivalblessing',
@@ -17047,16 +17060,11 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		onHit(target, source) {
 			if (!source.transformInto(target)) return false;
 			source.addVolatile('shadowclone', target);
-			// directDamage defaults its target to the active move's target (Musharna in the bug
-			// report) if not given explicitly - the substitute-creation cost belongs to the user.
 			this.directDamage(source.maxhp / 4, source);
 		},
 		condition: {
 			onStart(target, source, effect) {
-				// [clonespecies] tells the client to show this species' own sprite as the "sub"
-				// instead of the generic Substitute doll - target.species is already the cloned
-				// species by this point (transformInto/becomeShadowClone runs before this volatile
-				// is added), so this Pokemon's own displayed sprite never has to change at all.
+				// [clonespecies] tells the client to show this species' own sprite as the "sub" instead of the generic Substitute doll
 				this.add('-start', target, 'Substitute', '[from] move: Shadow Clone', `[clonespecies] ${target.species.name}`);
 				this.effectState.hp = Math.floor(target.maxhp / 4);
 				this.effectState.cloneTarget = source;
@@ -17093,12 +17101,16 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 				return this.HIT_SUBSTITUTE;
 			},
 			onEnd(target) {
-				this.add('-end', target, 'Substitute');
-				if (target.transformed) {
-					target.formeChange(target.baseSpecies, this.effect, true);
-					target.transformed = false;
-					this.add('-transform', target, target, '[silent]');
-				}
+				this.add('-end', target, 'Shadow Clone');
+				if (!target.transformed) return;
+				target.setSpecies(target.baseSpecies);
+				target.transformed = false;
+				target.addedType = '';
+				target.moveSlots = target.baseMoveSlots.slice();
+				if (target.canTerastallize === false) target.canTerastallize = target.teraType;
+				target.setAbility(target.baseAbility1, target, this.effect, true, true, 1);
+				if (target.baseAbility2) { target.setAbility(target.baseAbility2, target, this.effect, true, true, 2); }
+				else { target.ability2 = '' as ID; }
 			},
 		},
 		secondary: null,
@@ -18730,7 +18742,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		condition: {
 			onSideStart(side) { this.add('-sidestart', side, 'move: Toxic Thread'); },
 			onSwitchIn(pokemon) {
-				if (!pokemon.isGrounded()) return;
+				if (!pokemon.isGrounded() || pokemon.hasItem('heavydutyboots')) return;
 				this.boost({spe: -1}, pokemon, pokemon.side.foe.active[0], this.dex.getActiveMove('toxicthread'));
 				if (pokemon.hasType('Poison') || pokemon.hasType('Steel')) return;
 				if (this.field.isTerrain('toxicterrain')) { pokemon.trySetStatus('tox', pokemon.side.foe.active[0]);
@@ -19121,6 +19133,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Pressurized Cell",
 		pp: 1,
 		priority: 0,
+		critRatio: 4,
 		flags: { explosive: 1, },
 		willCrit: false,
 		desc: "This move is tied to an ability effect. If you're seeing this, something is wrong",
@@ -19149,6 +19162,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Seismic Core",
 		pp:1,
 		priority: 0,
+		critRatio: 4,
 		flags: { bomb: 1, },
 		willCrit: false,
 		onModifyMove(move, pokemon) { if (pokemon.getStat('spa', false, true) > pokemon.getStat('atk', false, true)) { move.category = 'Special'; } },
@@ -19249,6 +19263,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Anchor Shot",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 100, onHit(target, source, move) { if (source.isActive) target.addVolatile('trapped', source, move, 'trapper'); } },
 		target: "normal",
@@ -19263,6 +19278,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Chip Away",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		ignoreDefensive: true,
 		ignoreEvasion: true,
@@ -19279,6 +19295,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Comet Punch",
 		pp: 15,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, punch: 1, metronome: 1 },
 		multihit: [2, 5],
 		secondary: null,
@@ -19294,6 +19311,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Constrict",
 		pp: 35,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 10, boosts: {spe: -1,}, },
 		target: "normal",
@@ -19308,6 +19326,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Dizzy Punch",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, punch: 1, metronome: 1 },
 		secondary: { chance: 20, volatileStatus: 'confusion', },
 		target: "normal",
@@ -19322,6 +19341,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Double Iron Bash",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, punch: 1 },
 		multihit: 2,
 		secondary: { chance: 30, volatileStatus: 'flinch', },
@@ -19337,6 +19357,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Double Slap",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		multihit: [2, 5],
 		secondary: null,
@@ -19352,6 +19373,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Dual Chop",
 		pp: 15,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		multihit: 2,
 		secondary: null,
@@ -19384,6 +19406,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Feint Attack",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
 		target: "normal",
@@ -19406,6 +19429,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Fishious Rend",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1, bite: 1 },
 		secondary: null,
 		target: "normal",
@@ -19422,6 +19446,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Frustration",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
 		target: "normal",
@@ -19436,6 +19461,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Heart Stamp",
 		pp: 25,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 30, volatileStatus: 'flinch', },
 		target: "normal",
@@ -19450,6 +19476,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Hyper Fang",
 		pp: 15,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1, bite: 1 },
 		secondary: { chance: 10, volatileStatus: 'flinch', },
 		target: "normal",
@@ -19477,6 +19504,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Ice Ball",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1, bullet: 1, noparentalbond: 1 },
 		onModifyMove(move, pokemon, target) {
 			if (pokemon.volatiles['iceball'] || pokemon.status === 'slp' || pokemon.hasAbility('comatose') || pokemon.hasAbility('dreamer') || !target) return;
@@ -19542,6 +19570,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Land's Wrath",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, nonsky: 1, metronome: 1 },
 		secondary: null,
 		target: "allAdjacentFoes",
@@ -19556,6 +19585,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Meteor Assault",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { recharge: 1, protect: 1, mirror: 1, failinstruct: 1 },
 		self: {volatileStatus: 'mustrecharge',},
 		secondary: null,
@@ -19574,6 +19604,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Multi-Attack",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		onModifyType(move, pokemon) {
 			if (pokemon.ignoringItem()) return;
@@ -19623,6 +19654,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Plasma Fists",
 		pp: 15,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, punch: 1 },
 		pseudoWeather: 'iondeluge',
 		secondary: null,
@@ -19644,6 +19676,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Punishment",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
 		target: "normal",
@@ -19658,6 +19691,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Rage",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		self: {volatileStatus: 'rage',},
 		condition: {
@@ -19683,6 +19717,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Return",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
 		target: "normal",
@@ -19697,6 +19732,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Rolling Kick",
 		pp: 15,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 30, volatileStatus: 'flinch', },
 		target: "normal",
@@ -19711,6 +19747,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Secret Power",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, metronome: 1 },
 		onModifyMove(move, pokemon) {
 			if (this.field.isTerrain('')) return;
@@ -19733,6 +19770,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Skull Bash",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, charge: 1, protect: 1, mirror: 1, metronome: 1, nosleeptalk: 1, failinstruct: 1 },
 		onTryMove(attacker, defender, move) {
 			if (attacker.removeVolatile(move.id)) { return; }
@@ -19764,6 +19802,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Smelling Salts",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		onHit(target) { if (target.status === 'par') target.cureStatus(); },
 		secondary: null,
@@ -19779,6 +19818,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Spectral Thief",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, bypasssub: 1 },
 		stealsBoosts: true,
 		// Boost stealing implemented in scripts.js
@@ -19795,6 +19835,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Storm Throw",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		willCrit: true,
 		secondary: null,
@@ -19810,6 +19851,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Submission",
 		pp: 20,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		recoil: [1, 4],
 		secondary: null,
@@ -19825,6 +19867,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Thousand Arrows",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, nonsky: 1 },
 		onEffectiveness(typeMod, target, type, move) {
 			if (move.type !== 'Ground') return;
@@ -19847,6 +19890,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Thousand Waves",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, nonsky: 1 },
 		onHit(target, source, move) { if (source.isActive) target.addVolatile('trapped', source, move, 'trapper'); },
 		secondary: null,
@@ -19869,6 +19913,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Wake-Up Slap",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		onHit(target) { if (target.status === 'slp') target.cureStatus(); },
 		secondary: null,
@@ -19884,6 +19929,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Core Enforcer",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, metronome: 1, nosketch: 1, },
 		onHit(target) {
 			const targetAbilities = [target.getAbility(1), target.getAbility(2)].filter(a => a.id);
@@ -19910,6 +19956,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Eternabeam",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { recharge: 1, protect: 1, mirror: 1 },
 		self: {volatileStatus: 'mustrecharge',},
 		secondary: null,
@@ -19928,6 +19975,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Light of Ruin",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, nosketch: 1, },
 		recoil: [1, 2],
 		secondary: null,
@@ -19943,6 +19991,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Mind Blown",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1 },
 		mindBlownRecoil: true,
 		onAfterMove(pokemon, target, move) {
@@ -19965,6 +20014,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Mirror Shot",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, metronome: 1 },
 		secondary: { chance: 30, boosts: {accuracy: -1,}, },
 		target: "normal",
@@ -19994,23 +20044,10 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Oblivion Wing",
 		pp: 10,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, distance: 1, heal: 1, metronome: 1 },
 		drain: [3, 4],
 		secondary: null,
-		target: "any",
-	},
-	octazooka: {
-		num: 190,
-		accuracy: 85,
-		basePower: 65,
-		type: "Water",
-		category: "Special",
-		isNonstandard: "Past",
-		name: "Octazooka",
-		pp: 10,
-		priority: 0,
-		flags: { protect: 1, mirror: 1, metronome: 1, bullet: 1 },
-		secondary: { chance: 50, boosts: {accuracy: -1,}, },
 		target: "normal",
 	},
 	razorwind: {
@@ -20047,6 +20084,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Searing Shot",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { protect: 1, mirror: 1, metronome: 1, bullet: 1 },
 		secondary: { chance: 30, status: 'brn', },
 		target: "allAdjacent",
@@ -20061,6 +20099,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Shell Trap",
 		pp: 6,
 		priority: -2,
+		critRatio: 4,
 		flags: { protect: 1, failmefirst: 1, nosleeptalk: 1, noassist: 1, failcopycat: 1, failinstruct: 1 },
 		priorityChargeCallback(pokemon) { pokemon.addVolatile('shelltrap'); },
 		onTryMove(pokemon) {
@@ -20137,6 +20176,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		pp: 6,
 		noPPBoosts: true,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
 		target: "normal",
@@ -20158,6 +20198,7 @@ export const Moves: import('../sim/dex-moves').MoveDataTable = {
 		name: "Wring Out",
 		pp: 6,
 		priority: 0,
+		critRatio: 4,
 		flags: { contact: 1, protect: 1, mirror: 1, metronome: 1 },
 		secondary: null,
 		target: "normal",

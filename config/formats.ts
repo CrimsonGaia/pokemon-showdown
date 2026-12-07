@@ -16,18 +16,17 @@ The column value will be ignored for repeat sections.
 console.log("LOADING FORMATS.TS FROM:", __filename);
 export const Formats: import('../sim/dex-formats').FormatList = [
 	//#region IS FORMATS
-	{ section: "Indigo Starstorm League", },
+	{ section: "Indigo Starstorm League (Doubles)", },
 	{
 		name: "ISL Regulation Set α [Alpha]",
 		mod: 'gen9indigostarstorm',
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set α: First-stage Pokémon only (289 Pokémon). Includes not-fully-evolved legendaries (Cosmog, Kubfu). Level 20, Bring 10 Pick 6.`,
 		ruleset: [  
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'First Stage Only', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Alpha', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 20',
 		],
-		unbanlist: ['Cosmog', 'Kubfu', 'Type: Null', 'Poipole'],
 	},
 	{
 		name: "ISL Regulation Set Δ [Delta]",
@@ -35,11 +34,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set Δ: First-stage and second-stage Pokémon that can still evolve (380 Pokémon). Includes Cosmog, Cosmoem, Kubfu. Excludes fully evolved 2nd stage. Level 30, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'First or Second Stage', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Delta', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 30',
 		],
-		unbanlist: ['Cosmog', 'Cosmoem', 'Kubfu', 'Type: Null', 'Poipole'],
 	},
 	{
 		name: "ISL Regulation Set ι [Iota]",
@@ -47,11 +45,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set ι: Single-stage Pokémon only (52 Pokémon) - those that don't evolve and have no pre-evolutions. Examples: Ditto, Heracross, Skarmory, Rotom. Level 40, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Single Stage Only', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Iota', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 40',
 		],
-		unbanlist: ['Mega'],
 	},
 	{
 		name: "ISL Regulation Set β [Beta]",
@@ -59,12 +56,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set β: First-stage, ALL second-stage (including fully evolved like Arbok, Houndoom), and single-stage Pokémon (545 Pokémon). Includes Cosmog, Cosmoem, Kubfu. Bans all 3rd stage and special categories. Level 50, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Beta', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 50',
 		],
-		banlist: ['Legendary', 'Mythical', 'Restricted Legendary', 'Restricted Mythical', 'Paradox', 'Restricted Paradox'],
-		unbanlist: ['Cosmog', 'Cosmoem', 'Kubfu', 'Type: Null', 'Poipole'],
 	},
 	{
 		name: "ISL Regulation Set ζ [Zeta]",
@@ -72,11 +67,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set ζ: All Beta Pokémon plus non-Restricted Paradox (655 Pokémon). Limit 3 Paradox per team. Still bans 3rd stage, Legendary, Mythical, and Restricted Paradox. Level 60, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Paradox Allowed', 'Limit Paradox = 3', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Zeta', 'Limit Paradox = 3', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 60',
 		],
-		banlist: ['Legendary', 'Mythical', 'Restricted Legendary', 'Restricted Mythical'],
 	},
 	{
 		name: "ISL Regulation Set γ [Gamma]",
@@ -84,7 +78,7 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set γ: Full non-Restricted metagame (635 Pokémon). All evolution stages including 3rd stage (Venusaur, Charizard, Dragonite, etc.). Bans Restricted Legendary, Restricted Mythical, and Restricted Paradox. Level 70, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Paradox Allowed', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Gamma', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 70',
 		],
@@ -95,12 +89,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set Θ: All Gamma Pokémon plus regular Legendary, Mythical, and Paradox (705 Pokémon). Includes Articuno, Zapdos, Moltres, Raikou, Entei, Suicune, Mew, Celebi, etc. Bans Restricted categories. Level 80, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Paradox Allowed', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Theta', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 80',
 		],
-		banlist: ['Restricted Legendary', 'Restricted Mythical'],
-		unbanlist: ['Legendary', 'Mythical', 'Paradox'],
 	},
 	{
 		name: "ISL Regulation Set ε [Epsilon]",
@@ -108,13 +100,9 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set ε: All Gamma Pokémon plus all 12 Restricted Paradox (709 Pokémon). Allows Flutter Mane, Iron Bundle, Roaring Moon, Iron Valiant, Koraidon, Miraidon, and DLC Paradox. Bans Restricted Legendary/Mythical. Level 90, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Paradox Allowed', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Epsilon', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 90',
-		],
-		unbanlist: [
-			'Flutter Mane', 'Iron Bundle', 'Roaring Moon', 'Iron Valiant', 'Koraidon', 'Miraidon', 'Walking Wake', 'Iron Leaves',
-			'Gouging Fire', 'Raging Bolt', 'Iron Boulder', 'Iron Crown',
 		],
 	},
 	{
@@ -123,12 +111,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set λ: All non-Mythical Pokémon (717 Pokémon). Allows up to 1 Restricted Legendary or Restricted Paradox per team (Mewtwo, Lugia, Kyogre, Dialga, Zacian, Koraidon, etc.). Bans all Mythical. Level 100, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Limit Restricted Indigo = 1', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Lambda', 'Limit Restricted Indigo = 1', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
 		],
-		banlist: ['Restricted Mythical', 'Mythical'],
-		unbanlist: ['Legendary', 'Paradox', 'Restricted Legendary', 'Restricted Paradox'],
 	},
 	{
 		name: "ISL Regulation Set ψ [Psi]",
@@ -136,12 +122,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set ψ: Same as Lambda (717 Pokémon) but allows up to 2 Restricted Legendary or Restricted Paradox per team. The most powerful ISL format. Bans all Mythical. Level 100, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Psi', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
 		],
-		banlist: ['Restricted Mythical', 'Mythical'],
-		unbanlist: ['Legendary', 'Paradox', 'Restricted Legendary', 'Restricted Paradox'],
 	},
 	{
 		name: "ISL Regulation Set ν [Nu]",
@@ -149,11 +133,10 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set ν: Like Lambda but allows all Mythical Pokémon (733 Pokémon). Allows up to 1 Restricted (Legendary, Paradox, or Mythical) per team. Includes Mew, Celebi, Jirachi, Deoxys, Darkrai, Shaymin, and all other Mythical. Level 100, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Limit Restricted Indigo = 1', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Nu', 'Limit Restricted Indigo = 1', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
 		],
-		unbanlist: ['Legendary', 'Mythical', 'Paradox', 'Restricted Legendary', 'Restricted Paradox', 'Restricted Mythical'],
 	},
 	{
 		name: "ISL Regulation Set φ [Phi]",
@@ -161,14 +144,134 @@ export const Formats: import('../sim/dex-formats').FormatList = [
 		gameType: 'doubles',
 		desc: `Indigo Starstorm League Regulation Set φ: Like Psi but allows all Mythical Pokémon (733 Pokémon). Allows up to 2 Restricted (Legendary, Paradox, or Mythical) per team. The ultimate ISL format with complete freedom. Includes all Mythical including Restricted ones. Level 100, Bring 10 Pick 6.`,
 		ruleset: [
-			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Phi', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
 			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 3',
 			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
 		],
-		unbanlist: ['Legendary', 'Mythical', 'Paradox', 'Restricted Legendary', 'Restricted Paradox', 'Restricted Mythical'],
+	},
+	{ section: "Indigo Starstorm League (Singles)", },
+	{
+		name: "ISL Singles Regulation Set α [Alpha]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set α: First-stage Pokémon only (289 Pokémon). Includes not-fully-evolved legendaries (Cosmog, Kubfu). Level 20, Bring 10 Pick 6.`,
+		ruleset: [  
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Alpha', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 20',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set Δ [Delta]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set Δ: First-stage and second-stage Pokémon that can still evolve (380 Pokémon). Includes Cosmog, Cosmoem, Kubfu. Excludes fully evolved 2nd stage. Level 30, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Delta', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 30',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set ι [Iota]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set ι: Single-stage Pokémon only (52 Pokémon) - those that don't evolve and have no pre-evolutions. Examples: Ditto, Heracross, Skarmory, Rotom. Level 40, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Iota', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 40',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set β [Beta]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set β: First-stage, ALL second-stage (including fully evolved like Arbok, Houndoom), and single-stage Pokémon (545 Pokémon). Includes Cosmog, Cosmoem, Kubfu. Bans all 3rd stage and special categories. Level 50, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Beta', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 50',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set ζ [Zeta]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set ζ: All Beta Pokémon plus non-Restricted Paradox (655 Pokémon). Limit 3 Paradox per team. Still bans 3rd stage, Legendary, Mythical, and Restricted Paradox. Level 60, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Zeta', 'Limit Paradox = 3', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 60',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set γ [Gamma]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set γ: Full non-Restricted metagame (635 Pokémon). All evolution stages including 3rd stage (Venusaur, Charizard, Dragonite, etc.). Bans Restricted Legendary, Restricted Mythical, and Restricted Paradox. Level 70, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Gamma', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 70',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set Θ [Theta]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set Θ: All Gamma Pokémon plus regular Legendary, Mythical, and Paradox (705 Pokémon). Includes Articuno, Zapdos, Moltres, Raikou, Entei, Suicune, Mew, Celebi, etc. Bans Restricted categories. Level 80, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Theta', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 80',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set ε [Epsilon]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set ε: All Gamma Pokémon plus all 12 Restricted Paradox (709 Pokémon). Allows Flutter Mane, Iron Bundle, Roaring Moon, Iron Valiant, Koraidon, Miraidon, and DLC Paradox. Bans Restricted Legendary/Mythical. Level 90, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Epsilon', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 90',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set λ [Lambda]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set λ: All non-Mythical Pokémon (717 Pokémon). Allows up to 1 Restricted Legendary or Restricted Paradox per team (Mewtwo, Lugia, Kyogre, Dialga, Zacian, Koraidon, etc.). Bans all Mythical. Level 100, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Lambda', 'Limit Restricted Indigo = 1', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set ψ [Psi]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set ψ: Same as Lambda (717 Pokémon) but allows up to 2 Restricted Legendary or Restricted Paradox per team. The most powerful ISL format. Bans all Mythical. Level 100, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Psi', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set ν [Nu]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set ν: Like Lambda but allows all Mythical Pokémon (733 Pokémon). Allows up to 1 Restricted (Legendary, Paradox, or Mythical) per team. Includes Mew, Celebi, Jirachi, Deoxys, Darkrai, Shaymin, and all other Mythical. Level 100, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Nu', 'Limit Restricted Indigo = 1', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
+		],
+	},
+	{
+		name: "ISL Singles Regulation Set φ [Phi]",
+		mod: 'gen9indigostarstorm',
+		desc: `Indigo Starstorm League Singles Regulation Set φ: Like Psi but allows all Mythical Pokémon (733 Pokémon). Allows up to 2 Restricted (Legendary, Paradox, or Mythical) per team. The ultimate ISL format with complete freedom. Includes all Mythical including Restricted ones. Level 100, Bring 10 Pick 6.`,
+		ruleset: [
+			'Indigo Starstorm Timer', 'Indigo Starstorm Whitelist', 'ISL Tier = Phi', 'Limit Restricted Indigo = 2', 'Item Reveal', 'Obtainable', 'Team Preview', 'HP Percentage Mod', 'Cancel Mod',
+			'Species Clause', 'Nickname Clause', 'Item Clause = 1', 'Endless Battle Clause', 'Best Of = 1',
+			'Max Team Size = 10', 'Picked Team Size = 6', 'Adjust Level = 100',
+		],
 	},
 	//region IS CUSTOM GAMES
-	{ section: "IS Custom Game", },
+	{ section: "Indigo Starstorm Custom Game", },
 	{
 		name: "Indigo Starstorm Singles",
 		mod: 'gen9indigostarstorm',

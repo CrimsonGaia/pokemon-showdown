@@ -1592,7 +1592,7 @@ class TeamTextbox extends preact.Component<{
 				<label>Level</label>{set.level || editor.defaultLevel}
 			</span>
 			<span class="detailcell">
-				<label>Shiny</label>{set.shiny ? 'Yes' : '\u2014'}
+				<label>Colors</label>{set.appearance || (set.shiny ? 'Shiny' : 'Regular')}
 			</span>
 			{editor.gen === 9 ? (
 				<span class="detailcell">
@@ -1906,8 +1906,8 @@ class TeamWizard extends preact.Component<{
 							<span class="detailcell">
 								<strong class="label">Level</strong> {}
 								{set.level || editor.defaultLevel}
-								{editor.narrow && set.shiny && <><br />
-									<img src={`${Dex.resourcePrefix}sprites/misc/shiny.png`} width={22} height={22} alt="Shiny" />
+								{editor.narrow && (set.appearance === 'dull' || set.appearance === 'shiny') && <><br />
+									{set.appearance === 'dull' ? 'Dull' : <img src={`${Dex.resourcePrefix}sprites/misc/shiny.png`} width={22} height={22} alt="Shiny" />}
 								</>}
 								{!editor.narrow && set.gender && set.gender !== 'N' && <>
 									<br /><img
@@ -1915,9 +1915,9 @@ class TeamWizard extends preact.Component<{
 									/>
 								</>}
 							</span>
-							{!!(!editor.narrow && (set.shiny || editor.gen >= 2)) && <span class="detailcell">
-								<strong class="label">Shiny</strong> {}
-								{set.shiny ? <img src={`${Dex.resourcePrefix}sprites/misc/shiny.png`} width={22} height={22} alt="Yes" /> : '\u2014'}
+							{!!(!editor.narrow && (set.appearance || set.shiny || editor.gen >= 2)) && <span class="detailcell">
+								<strong class="label">Colors</strong> {}
+								{set.appearance === 'dull' ? 'Dull' : set.appearance === 'shiny' || set.shiny ? 'Shiny' : 'Regular'}
 							</span>}
 							{editor.gen === 9 && <span class="detailcell">
 								<strong class="label">Tera</strong> {}
@@ -2949,11 +2949,14 @@ class DetailsForm extends preact.Component<{
 		this.props.onChange();
 	};
 	changeShiny = (ev: Event) => {
-		const target = ev.currentTarget as HTMLInputElement;
+		const target = ev.currentTarget as HTMLInputElement | HTMLSelectElement;
 		const { set } = this.props;
 		if (target.value) {
 			set.shiny = true;
+			set.appearance = target.value === 'dull' ? 'dull' : target.value === 'shiny' ? 'shiny' : 'regular';
+			if (set.appearance !== 'shiny') delete set.shiny;
 		} else {
+			set.appearance = 'regular';
 			delete set.shiny;
 		}
 		this.props.onChange();
@@ -3013,15 +3016,12 @@ class DetailsForm extends preact.Component<{
 					onInput={this.changeLevel} onChange={this.changeLevel}
 				/></label><small>(You probably want to change the team's levels by changing the format, not here)</small></p>
 				{editor.gen > 1 && (<>
-					<p><div class="label">Shiny: <div class="labeled">
-						<label class="checkbox inline"><input
-							type="radio" name="shiny" value="true" checked={set.shiny}
-							onInput={this.changeShiny} onChange={this.changeShiny}
-						/> <img src={`${Dex.resourcePrefix}sprites/misc/shiny.png`} width={22} height={22} alt="Shiny" /> Yes</label>
-						<label class="checkbox inline"><input
-							type="radio" name="shiny" value="" checked={!set.shiny}
-							onInput={this.changeShiny} onChange={this.changeShiny}
-						/> No</label>
+					<p><div class="label">Colors: <div class="labeled">
+						<select name="appearance" value={set.appearance || (set.shiny ? 'shiny' : 'regular')} onInput={this.changeShiny} onChange={this.changeShiny}>
+							<option value="dull">Dull</option>
+							<option value="regular">Regular</option>
+							<option value="shiny">Shiny</option>
+						</select>
 					</div></div></p>
 					<p><div class="label">Gender: {species.gender ? (
 						<strong>{this.renderGender(species.gender)}</strong>

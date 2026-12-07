@@ -99,7 +99,7 @@ export class Battle {
 	readonly formatData: EffectState;
 	readonly gameType: GameType;
 	// The number of active pokemon per half-field. See header comment in side.ts for details.
-	readonly activePerHalf: 1 | 2 | 3;
+	readonly activePerHalf: 1 | 2;
 	readonly field: Field;
 	readonly sides: [Side, Side] | [Side, Side, Side, Side];
 	readonly prngSeed: PRNGSeed;
@@ -191,7 +191,7 @@ export class Battle {
 		this.gameType = (format.gameType || 'singles');
 		this.field = new Field(this);
 		this.sides = Array(format.playerCount).fill(null) as any;
-		this.activePerHalf = this.gameType === 'triples' ? 3 : (format.playerCount > 2 || this.gameType === 'doubles') ? 2 : 1;
+		this.activePerHalf = (format.playerCount > 2 || this.gameType === 'doubles') ? 2 : 1;
 		this.prng = options.prng || new PRNG(options.seed || undefined);
 		this.prngSeed = this.prng.startingSeed;
 		this.rated = options.rated || !!options.rated;
@@ -1186,15 +1186,6 @@ export class Battle {
 			side.faintedThisTurn = null;
 		}
 		if (this.maybeTriggerEndlessBattleClause(trappedBySide, stalenessBySide)) return;
-		if (this.gameType === 'triples' && this.sides.every(side => side.pokemonLeft === 1)) {
-			// If both sides have one Pokemon left in triples and they are not adjacent, they are both moved to the center.
-			const actives = this.getAllActive();
-			if (actives.length > 1 && !actives[0].isAdjacent(actives[1])) {
-				this.swapPosition(actives[0], 1, '[silent]');
-				this.swapPosition(actives[1], 1, '[silent]');
-				this.add('-center');
-			}
-		}
 		this.add('turn', this.turn);
 		if (!this.ended) {
 			if (!this.field.getPseudoWeather('timebreak')) {
@@ -1228,8 +1219,12 @@ export class Battle {
 						const isBaxmegastellarY =
 							teraOnFieldMon.species.id === 'baxcaliburmegastellary' ||
 							teraOnFieldMon.species.name === 'Baxcalibur-Mega-Y-Stellar';
+						const isMantineMegaStellar =
+							teraOnFieldMon.species.id === 'mantinemegastellar' ||
+							teraOnFieldMon.species.id === 'mantinemegastellarspooling';
 						if (isTerapagos) { delta = -50; }
 						else if (isGlimmmegastellar) { delta = -25; }
+						else if (isMantineMegaStellar) { delta = -25; }
 						else if (isBaxmegastellarQ) { delta = -25; }
 						else if (isBaxmegastellarY) { delta = -50; }
 						else { delta = -40; }
@@ -1404,7 +1399,7 @@ export class Battle {
 			this.add('clearpoke');
 			for (const pokemon of this.getAllPokemon()) {
 				// Still need to hide these formes since they change on battle start
-				const details = pokemon.details.replace(', shiny', '')
+				const details = pokemon.details.replace(', shiny', '').replace(', dull', '')
 					.replace(/(Zacian|Zamazenta)(?!-Crowned)/g, '$1-*')
 					.replace(/(Xerneas)(-[a-zA-Z?-]+)?/g, '$1-*');
 				const itemName = pokemon.item ? this.dex.items.get(pokemon.item).name : '';
@@ -1900,7 +1895,9 @@ export class Battle {
 		let stat = baseStats[statName];
 		if (statName === 'hp') {
 			const hp = tr(tr(2 * stat + iv + 100) * set.level / 100 + 10);
-			return hp + jv;
+			// Up to +100 HP at level 100, scaling linearly from level 20.
+			const levelBonus = set.level > 20 ? tr(100 * (set.level - 20) / 80) : 0;
+			return hp + jv + levelBonus;
 		}
 		stat = tr(tr(2 * stat + iv) * set.level / 100 + 5);
 		const nature = this.dex.natures.get(set.nature);
@@ -1931,10 +1928,7 @@ export class Battle {
 		if (Math.abs(targetLoc) > numSlots) return false;
 		const isSelf = (sourceLoc === targetLoc);
 		const isFoe = (this.gameType === 'freeforall' ? !isSelf : targetLoc > 0);
-		const acrossFromTargetLoc = -(numSlots + 1 - targetLoc);
-		const isAdjacent = (targetLoc > 0 ?
-			Math.abs(acrossFromTargetLoc - sourceLoc) <= 1 :
-			Math.abs(targetLoc - sourceLoc) === 1);
+		const isAdjacent = !isSelf;
 		if (this.gameType === 'freeforall' && targetType === 'adjacentAlly') {
 			// moves targeting one ally can instead target foes in Battle Royal
 			return isAdjacent;
@@ -1950,8 +1944,6 @@ export class Battle {
 			return isAdjacent && !isFoe || isSelf;
 		case 'adjacentFoe':
 			return isAdjacent && isFoe;
-		case 'any':
-			return !isSelf;
 		}
 		return false;
 	}
@@ -1967,7 +1959,7 @@ export class Battle {
 			return curTarget && !curTarget.fainted ? curTarget : this.getRandomTarget(pokemon, move);
 		}
 		const selfLoc = pokemon.getLocOf(pokemon);
-		if (['adjacentAlly', 'any', 'normal'].includes(move.target) && targetLoc === selfLoc && !pokemon.volatiles['twoturnmove'] && !pokemon.volatiles['iceball'] && !pokemon.volatiles['rollout']) { return move.flags['futuremove'] ? pokemon : null; }
+		if (['adjacentAlly', 'normal'].includes(move.target) && targetLoc === selfLoc && !pokemon.volatiles['twoturnmove'] && !pokemon.volatiles['iceball'] && !pokemon.volatiles['rollout']) { return move.flags['futuremove'] ? pokemon : null; }
 		if (move.target !== 'randomNormal' && this.validTargetLoc(targetLoc, pokemon, move.target)) {
 			const target = pokemon.getAtLoc(targetLoc);
 			if (target?.fainted) {
@@ -1991,20 +1983,10 @@ export class Battle {
 		if (['self', 'all', 'allySide', 'allyTeam', 'adjacentAllyOrSelf'].includes(move.target)) { return pokemon; } 
 		else if (move.target === 'adjacentAlly') {
 			if (this.gameType === 'singles') return null;
-			const adjacentAllies = pokemon.adjacentAllies();
-			return adjacentAllies.length ? this.sample(adjacentAllies) : null;
+			const allies = pokemon.allies();
+			return allies.length ? this.sample(allies) : null;
 		}
 		if (this.gameType === 'singles') return pokemon.side.foe.active[0];
-		if (this.activePerHalf > 2) {
-			if (move.target === 'adjacentFoe' || move.target === 'normal' || move.target === 'randomNormal') {
-				// even if a move can target an ally, auto-resolution will never make it target an ally
-				// i.e. if both your opponents faint before you use Flamethrower, it will fail instead of targeting your ally
-				const adjacentFoes = pokemon.adjacentFoes();
-				if (adjacentFoes.length) return this.sample(adjacentFoes);
-				// no valid target at all, return slot directly across for any possible redirection
-				return pokemon.side.foe.active[pokemon.side.foe.active.length - 1 - pokemon.position];
-			}
-		}
 		return pokemon.side.randomFoe() || pokemon.side.foe.active[0];
 	}
 	checkFainted() {
@@ -2313,11 +2295,6 @@ export class Battle {
 			break;
 		case 'runSwitch':
 			this.actions.runSwitch(action.pokemon);
-			break;
-		case 'shift':
-			if (!action.pokemon.isActive) return false;
-			if (action.pokemon.fainted) return false;
-			this.swapPosition(action.pokemon, 1);
 			break;
 		case 'beforeTurn':
 			this.eachEvent('BeforeTurn');

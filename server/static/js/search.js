@@ -49,16 +49,8 @@
 		});
 		this.$el.on('click', '.sortcol', function (e) {
 			e.preventDefault();
-			// stopPropagation must fire for every .sortcol click (including View Mode below) - without
-			// it the click bubbles to Room's own delegated button handler (client.js
-			// dispatchClickButton), which calls app.dismissPopups() and immediately closes any popup
-			// this same click just opened.
 			e.stopPropagation();
-			// The View Mode button also carries the .sortcol class (for shared styling) but isn't a
-			// real sort column - let its own dedicated handler (below) handle it exclusively. Otherwise
-			// this handler's find('') rebuilds the results container (and detaches e.currentTarget)
-			// before the View Mode popup positions itself off it, landing the popup at (0,0).
-			if (e.currentTarget.name === 'openViewMode') return;
+			if (e.currentTarget.name === 'openViewMode' || e.currentTarget.name === 'openOtherFilters') return;
 			var sortCol = e.currentTarget.dataset.sort;
 			self.engine.toggleSort(sortCol);
 			self.sortCol = self.engine.sortCol;
@@ -69,6 +61,10 @@
 			var searchType = self.engine && self.engine.typedSearch && self.engine.typedSearch.searchType;
 			var popupClass = searchType === 'move' ? MoveViewModePopup : (searchType === 'item' ? ItemViewModePopup : PokemonViewModePopup);
 			app.addPopup(popupClass, { search: self, sourceEl: e.currentTarget });
+		});
+		this.$el.on('click', 'button[name=openOtherFilters]', function (e) {
+			e.preventDefault();
+			app.addPopup(OtherFiltersPopup, { search: self, sourceEl: e.currentTarget });
 		});
 	}
 	Search.prototype.refreshDisplay = function () {
@@ -111,9 +107,6 @@
 		var bb = b.toString(16).padStart(2, '0');
 		return '#' + rr + gg + bb;
 	}
-	// Dark-mode counterpart: blends toward the dark card background (#282c30, matching
-	// .dark .move-grid-card/.item-grid-card in client.css) instead of white, so grid cards stay a
-	// muted dark tint instead of the light-mode pastel.
 	function blendHexWithDark(hex, amount) {
 		hex = (hex || '#e6e6e6').replace('#', '');
 		if (hex.length !== 6) return '#282c30';
@@ -129,12 +122,7 @@
 		var bb = b.toString(16).padStart(2, '0');
 		return '#' + rr + gg + bb;
 	}
-	function isDarkTheme() {
-		return !!(document.documentElement && document.documentElement.classList.contains('dark'));
-	}
-	// Deterministic color per label (e.g. "CRASH", "PIERCE") so the same label always gets the same
-	// color across every move card, without needing to hardcode a palette for every possible label.
-	// Kept low-saturation/high-lightness (pastel) so the bar reads as a faint tint, not a bold banner.
+	function isDarkTheme() { return !!(document.documentElement && document.documentElement.classList.contains('dark')); }
 	function hashLabelColor(label) {
 		var hash = 0;
 		for (var i = 0; i < label.length; i++) { hash = (hash * 31 + label.charCodeAt(i)) | 0; }
@@ -146,11 +134,7 @@
 		var icon = Dex.getCategoryIcon(category);
 		var text = category ? category.charAt(0).toUpperCase() + category.slice(1) : '';
 		// Color mapping for categories
-		var categoryColors = {
-			'Physical': '#F08030',
-			'Special': '#4DB8A8',
-			'Status': '#A8A878'
-		};
+		var categoryColors = { 'Physical': '#F08030', 'Special': '#4DB8A8', 'Status': '#A8A878' };
 		var color = categoryColors[text] || '#000';
 		if (displayMode === 'text') { return '<span style="font-size: 10px; font-weight: bold; color: ' + color + ';">' + text + '</span>'; } 
 		else if (displayMode === 'both') {
@@ -246,6 +230,7 @@
 			if (this.filters[i][0] === 'move') text = Dex.moves.get(text).name;
 			if (this.filters[i][0] === 'pokemon') text = Dex.species.get(text).name;
 			if (this.filters[i][0] === 'itemclass') text = ITEM_CLASS_LABELS[this.filters[i][1]] || this.filters[i][1];
+			if (this.filters[i][0] === 'range') text = Search.getRangeLabel(text);
 			if (this.filters[i][0] === 'typecount') text = (text === '1' ? 'Mono-type' : 'Dual-type');
 			if (DexSearch.matchupKinds.indexOf(this.filters[i][0]) >= 0) text = this.getMatchupSubject(this.filters[i][1]).name + ' ' + this.filters[i][0];
 			buf += '<button class="filter" value="' + BattleLog.escapeHTML(this.filters[i].join(':')) + '">' + text + ' <i class="fa fa-times-circle"></i></button> ';
@@ -264,13 +249,8 @@
 			var i = this.renderedIndex;
 			var finalIndex = i + (forceAdd ? 255 : 255);
 			if (finalIndex > resultSet.length) finalIndex = resultSet.length;
-						var buf = '';
+			var buf = '';
 			var sectionRowOpen = false;
-			// True until the first real header row is seen. BattleMoveSearch always has a sortRow
-			// (['sortmove','']) that getResults() unconditionally prepends, and when a "currently
-			// selected" value is passed in, Search.prototype.find's firstElem logic swaps that sortRow
-			// back to index 0 - so the prepended move ends up at index 1, not 0. Tracking "before the
-			// first header" (rather than a fixed index) correctly finds it regardless of that shuffle.
 			var beforeFirstHeader = true;
 			while (i < finalIndex) {
 				var row = resultSet[i];
@@ -286,10 +266,6 @@
 				}
 				if (row[0] === 'header') { beforeFirstHeader = false; }
 				if (isMoveGrid && beforeFirstHeader && row[0] === 'move') {
-					// The "currently selected move" is prepended ahead of everything else - treat it like
-					// its own small section (floored at 2 columns, same as any other) so it always scales
-					// to fill its share of the row, instead of sitting at the ambient column width like a
-					// normal multi-card section.
 					var selectedMoveDivisor = this.getMoveGridIconDivisor(2);
 					var selectedMoveStatsLayout = this.getMoveGridStatsLayout(2);
 					var selectedMoveTypeStack = this.getMoveGridTypeStack(2);
@@ -328,15 +304,7 @@
 					i++;
 					continue;
 				}
-				buf += this.renderRow(
-					row[1],
-					row[0],
-					mStart,
-					mEnd,
-					errorMessage,
-					row[1] in this.cur ? ' class="cur"' : '',
-					sectionRowOpen
-				);
+				buf += this.renderRow( row[1], row[0], mStart, mEnd, errorMessage, row[1] in this.cur ? ' class="cur"' : '', sectionRowOpen);
 				i++;
 			}
 			if (sectionRowOpen) buf += '</div></li>';
@@ -344,8 +312,10 @@
 				var ambientMoveDivisor = this.getMoveGridIconDivisor(this.getMoveGridColumns());
 				var ambientMoveStatsLayout = this.getMoveGridStatsLayout(this.getMoveGridColumns());
 				var ambientMoveTypeStack = this.getMoveGridTypeStack(this.getMoveGridColumns());
+				var pokemonColumns = isPokemonGrid ? this.getPokemonGridColumns() : 0;
 				var gridColumnStyle = isItemGrid ? ' style="column-count:' + (Dex.prefs('itemcolumns') || 4) + '"' :
-					(isMoveGrid ? ' style="column-count:' + this.getMoveGridColumns() + ';--move-grid-cols:' + this.getMoveGridColumns() + ';--move-grid-icon-divisor:' + ambientMoveDivisor + ';--move-grid-stats-inline-display:' + ambientMoveStatsLayout.inline + ';--move-grid-stats-below-display:' + ambientMoveStatsLayout.below + ';--move-grid-name-gap:' + this.getMoveGridNameGap(this.getMoveGridColumns()) + 'px;--move-grid-type-1st-position:' + ambientMoveTypeStack.firstIconPosition + ';--move-grid-type-2nd-position:' + ambientMoveTypeStack.secondIconPosition + '"' : '');
+					isMoveGrid ? ' style="column-count:' + this.getMoveGridColumns() + ';--move-grid-cols:' + this.getMoveGridColumns() + ';--move-grid-icon-divisor:' + ambientMoveDivisor + ';--move-grid-stats-inline-display:' + ambientMoveStatsLayout.inline + ';--move-grid-stats-below-display:' + ambientMoveStatsLayout.below + ';--move-grid-name-gap:' + this.getMoveGridNameGap(this.getMoveGridColumns()) + 'px;--move-grid-type-1st-position:' + ambientMoveTypeStack.firstIconPosition + ';--move-grid-type-2nd-position:' + ambientMoveTypeStack.secondIconPosition + '"' :
+					isPokemonGrid ? ' style="--pokemon-grid-cols:' + pokemonColumns + '"' : '';
 				var gridClass = isPokemonGrid ? 'pokemon-grid-view' : (isItemGrid ? 'item-grid-view' : 'move-grid-view');
 				this.el.innerHTML = '<ul class="utilichart ' + gridClass + '"' + gridColumnStyle + '>' + buf + (i < resultSet.length ? '<li class="result more"><p><button class="button big">More</button></p></li>' : '') + '</ul>';
 				this.moreVisible = i < resultSet.length;
@@ -414,148 +384,109 @@
 		}
 		this.find('', firstElem);
 	};
-	Search.prototype.isPokemonGridMode = function () {
-		return this.engine &&
-			this.engine.typedSearch &&
-			this.engine.typedSearch.searchType === 'pokemon' &&
-			(Dex.prefs('dexdisplay') || 'grid') === 'grid';
-	};
-	Search.prototype.isItemGridMode = function () {
-		return this.engine &&
-			this.engine.typedSearch &&
-			this.engine.typedSearch.searchType === 'item';
-	};
-	Search.prototype.isMoveGridMode = function () {
-		return this.engine &&
-			this.engine.typedSearch &&
-			this.engine.typedSearch.searchType === 'move' &&
-			(Dex.prefs('movedisplay') || 'grid') === 'grid';
-	};
-	// 2 is the lowest a move card is ever allowed to be treated as (no 1-column/full-width option),
-	// even for a small section that would otherwise be forced to fewer columns.
-	// 3 is the highest a move card is ever allowed to be treated as (no 4-column option), same
-	// floor-at-2 reasoning as the removed 1-column option.
-	Search.prototype.getMoveGridColumns = function () {
-		return Math.min(Math.max(Dex.prefs('movecolumns') || 3, 2), 3);
-	};
+	Search.prototype.isPokemonGridMode = function () { return this.engine && this.engine.typedSearch && this.engine.typedSearch.searchType === 'pokemon' && (Dex.prefs('dexdisplay') || 'grid') === 'grid'; };
+	Search.prototype.isItemGridMode = function () { return this.engine && this.engine.typedSearch && this.engine.typedSearch.searchType === 'item'; };
+	Search.prototype.isMoveGridMode = function () { return this.engine && this.engine.typedSearch && this.engine.typedSearch.searchType === 'move' && (Dex.prefs('movedisplay') || 'grid') === 'grid'; };
+	Search.prototype.getMoveGridColumns = function () { return Math.min(Math.max(Dex.prefs('movecolumns') || 3, 2), 3); };
+	Search.prototype.getPokemonGridColumns = function () { return Math.min(Math.max(Dex.prefs('dexcolumns') || 4, 2), 6); };
 	// Flag icons are shown at a fixed fraction (1/2) of their native 132x32 size, regardless of
 	// column count.
-	Search.prototype.getMoveGridIconDivisor = function () {
-		return 2;
-	};
-	// A 2-column card is uniquely wide (half the grid instead of a quarter or third), so there's
-	// spare room to move the Power/Accuracy/Crit/PP stats up into the header row, between the
-	// type/category icons and the flags corner, instead of stacking them in their own row below.
-	Search.prototype.getMoveGridStatsLayout = function (columnCount) {
-		return columnCount === 2 ?
-			{ inline: 'flex', below: 'none' } :
-			{ inline: 'none', below: 'grid' };
-	};
-	// A dual-type move's two type icons only stack vertically at 2 columns (via
-	// .move-grid-type-dual, which the renderer only ever adds for an actual dual-type move - a
-	// single-type move's icon is untouched regardless of column count) - that's the only layout
-	// with an inline stats block that a wide side-by-side icon pair could otherwise push into the
-	// flags corner. The second icon is taken out of flow to sit beneath the first at full native
-	// size, so the wrapper's own layout footprint never grows past one icon's height - stacking
-	// never makes the card taller.
-	Search.prototype.getMoveGridTypeStack = function (columnCount) {
-		return columnCount === 2 ?
-			{ firstIconPosition: 'relative', secondIconPosition: 'absolute' } :
-			{ firstIconPosition: 'static', secondIconPosition: 'static' };
-	};
-	Search.prototype.getMoveGridNameGap = function () {
-		return 2;
-	};
+	Search.prototype.getMoveGridIconDivisor = function () { return 2; };
+	Search.prototype.getMoveGridStatsLayout = function (columnCount) { return { inline: 'none', below: 'grid' }; };
+	Search.prototype.getMoveGridTypeStack = function (columnCount) { return columnCount === 2 ? { firstIconPosition: 'relative', secondIconPosition: 'absolute' } : { firstIconPosition: 'static', secondIconPosition: 'static' }; };
+	Search.prototype.getMoveGridNameGap = function () { return 2; };
 	// region Rendering functions
 	// These all have static versions
 	Search.prototype.renderRow = function (id, type, matchStart, matchLength, errorMessage, attrs, forceDiv) {
 		// errorMessage = '<span class="col illegalcol"><em>' + errorMessage + '</em></span>';
 		switch (type) {
-		case 'html':
-			return '<li class="result">' + id + '</li>';
-		case 'header':
-			return '<li class="result"><h3>' + id + '</h3></li>';
-		case 'sortpokemon':
-			return this.renderPokemonSortRow();
-		case 'sortmove':
-			return this.renderMoveSortRow();
-		case 'sortitem':
-			return this.renderItemSortRow();
-		case 'pokemon':
-			var pokemon = this.engine.dex.species.get(id);
-			if (this.isPokemonGridMode()) { return this.renderPokemonGridRow(pokemon, matchStart, matchLength, errorMessage, attrs); }
-			return this.renderPokemonRow(pokemon, matchStart, matchLength, errorMessage, attrs);
-		case 'move':
-			var move = this.engine.dex.moves.get(id);
-			if (this.isMoveGridMode()) { return this.renderMoveGridRow(move, matchStart, matchLength, errorMessage, attrs, forceDiv); }
-			return this.renderMoveRow(move, matchStart, matchLength, errorMessage, attrs);
-		case 'item':
-			var item = this.engine.dex.items.get(id);
-			return this.renderItemGridRow(item, matchStart, matchLength, errorMessage, attrs, forceDiv);
-		case 'ability':
-			var ability = this.engine.dex.abilities.get(id);
-			return this.renderAbilityRow(ability, matchStart, matchLength, errorMessage, attrs);
-		case 'type':
-			var type = { name: id[0].toUpperCase() + id.substr(1) };
-			return this.renderTypeRow(type, matchStart, matchLength, errorMessage);
-			//RETURN TO THIS
-		case 'typecount':
-			return this.renderTypeCountRow(id);
-		case 'egggroup':
-			// very hardcode
-			var egName;
-			if (id === 'humanlike') egName = 'Human-Like';
-			else if (id === 'water1') egName = 'Water 1';
-			else if (id === 'water2') egName = 'Water 2';
-			else if (id === 'water3') egName = 'Water 3';
-			if (egName) { if (matchLength > 5) matchLength++; } 
-			else { egName = id[0].toUpperCase() + id.substr(1); }
-			var egggroup = { name: egName };
-			return this.renderEggGroupRow(egggroup, matchStart, matchLength, errorMessage);
-		case 'tier':
-		var tierTable = {
-			'Reg α': "Reg α",
-			'Reg Δ': "Reg Δ",
-			'Reg ι': "Reg ι",
-			'Reg β': "Reg β",
-			'Reg ζ': "Reg ζ",
-			'Reg γ': "Reg γ",
-			'Reg Θ': "Reg Θ",
-			'Reg ε': "Reg ε",
-			'Reg λ': "Reg λ",
-			'Reg ψ': "Reg ψ",
-			'Reg ν': "Reg ν",
-			'Reg φ': "Reg φ"
-		};
-		var tier = { name: tierTable[id] || id };
-		return this.renderTierRow(tier, matchStart, matchLength, errorMessage);
-		case 'category':
-			var category = { name: id[0].toUpperCase() + id.substr(1), id: id };
-			return this.renderCategoryRow(category, matchStart, matchLength, errorMessage);
-		case 'weak':
-		case 'resist':
-		case 'immune':
-			return this.renderMatchupRow(type, id, matchStart, matchLength, errorMessage);
-		case 'flag':
-			var flag = { name: id[0].toUpperCase() + id.substr(1), id: id };
-			return this.renderFlagRow(flag, matchStart, matchLength, errorMessage);
-		case 'tag':
-			var tagName = (window.BattleTags && BattleTags[id] && BattleTags[id].name) || (id[0].toUpperCase() + id.substr(1));
-			var tag = { name: tagName, id: id };
-			return this.renderTagRow(tag, matchStart, matchLength, errorMessage);
-		case 'guardaction':
-			var gaMove = this.engine.dex.moves.get(id);
-			return this.renderGuardActionRow(gaMove, matchStart, matchLength, errorMessage);
-		case 'tier':
-			var tierEntry = { name: id, id: id };
-			return this.renderCategoryRow(tierEntry, matchStart, matchLength, errorMessage);
-		case 'itemclass':
-			var itemclass = {name: ITEM_CLASS_LABELS[id] || id[0].toUpperCase() + id.substr(1), id: id};
-			return this.renderItemClassRow(itemclass, matchStart, matchLength, errorMessage);
-		case 'article':
-			var articleTitle = (window.BattleArticleTitles && BattleArticleTitles[id]) || (id[0].toUpperCase() + id.substr(1));
-			var article = { name: articleTitle, id: id };
-			return this.renderArticleRow(article, matchStart, matchLength, errorMessage);
+			case 'html':
+				return '<li class="result">' + id + '</li>';
+			case 'header':
+				return '<li class="result"><h3>' + id + '</h3></li>';
+			case 'sortpokemon':
+				return this.renderPokemonSortRow();
+			case 'sortmove':
+				return this.renderMoveSortRow();
+			case 'sortitem':
+				return this.renderItemSortRow();
+			case 'pokemon':
+				var pokemon = this.engine.dex.species.get(id);
+				if (this.isPokemonGridMode()) { return this.renderPokemonGridRow(pokemon, matchStart, matchLength, errorMessage, attrs); }
+				return this.renderPokemonRow(pokemon, matchStart, matchLength, errorMessage, attrs);
+			case 'move':
+				var move = this.engine.dex.moves.get(id);
+				if (this.isMoveGridMode()) { return this.renderMoveGridRow(move, matchStart, matchLength, errorMessage, attrs, forceDiv); }
+				return this.renderMoveRow(move, matchStart, matchLength, errorMessage, attrs);
+			case 'item':
+				var item = this.engine.dex.items.get(id);
+				return this.renderItemGridRow(item, matchStart, matchLength, errorMessage, attrs, forceDiv);
+			case 'ability':
+				var ability = this.engine.dex.abilities.get(id);
+				return this.renderAbilityRow(ability, matchStart, matchLength, errorMessage, attrs);
+			case 'type':
+				var type = { name: id[0].toUpperCase() + id.substr(1) };
+				return this.renderTypeRow(type, matchStart, matchLength, errorMessage);
+				//RETURN TO THIS
+			case 'typecount':
+				return this.renderTypeCountRow(id);
+			case 'range':
+				return this.renderRangeRow(id, errorMessage);
+			case 'egggroup':
+				// very hardcode
+				var egName;
+				if (id === 'humanlike') egName = 'Human-Like';
+				else if (id === 'water1') egName = 'Water 1';
+				else if (id === 'water2') egName = 'Water 2';
+				else if (id === 'water3') egName = 'Water 3';
+				if (egName) { if (matchLength > 5) matchLength++; } 
+				else { egName = id[0].toUpperCase() + id.substr(1); }
+				var egggroup = { name: egName };
+				return this.renderEggGroupRow(egggroup, matchStart, matchLength, errorMessage);
+			case 'tier':
+			var tierTable = {
+				'Reg α': "Reg α",
+				'Reg Δ': "Reg Δ",
+				'Reg ι': "Reg ι",
+				'Reg β': "Reg β",
+				'Reg ζ': "Reg ζ",
+				'Reg γ': "Reg γ",
+				'Reg Θ': "Reg Θ",
+				'Reg ε': "Reg ε",
+				'Reg λ': "Reg λ",
+				'Reg ψ': "Reg ψ",
+				'Reg ν': "Reg ν",
+				'Reg φ': "Reg φ"
+			};
+			var tier = { name: tierTable[id] || id };
+			return this.renderTierRow(tier, matchStart, matchLength, errorMessage);
+			case 'category':
+				var category = { name: id[0].toUpperCase() + id.substr(1), id: id };
+				return this.renderCategoryRow(category, matchStart, matchLength, errorMessage);
+			case 'weak':
+			case 'resist':
+			case 'immune':
+				return this.renderMatchupRow(type, id, matchStart, matchLength, errorMessage);
+			case 'flag':
+				var flag = { name: id[0].toUpperCase() + id.substr(1), id: id };
+				return this.renderFlagRow(flag, matchStart, matchLength, errorMessage);
+			case 'tag':
+				var tagName = (window.BattleTags && BattleTags[id] && BattleTags[id].name) || (id[0].toUpperCase() + id.substr(1));
+				var tag = { name: tagName, id: id };
+				return this.renderTagRow(tag, matchStart, matchLength, errorMessage);
+			case 'guardaction':
+				var gaMove = this.engine.dex.moves.get(id);
+				return this.renderGuardActionRow(gaMove, matchStart, matchLength, errorMessage);
+			case 'tier':
+				var tierEntry = { name: id, id: id };
+				return this.renderCategoryRow(tierEntry, matchStart, matchLength, errorMessage);
+			case 'itemclass':
+				var itemclass = {name: ITEM_CLASS_LABELS[id] || id[0].toUpperCase() + id.substr(1), id: id};
+				return this.renderItemClassRow(itemclass, matchStart, matchLength, errorMessage);
+			case 'article':
+				var articleTitle = (window.BattleArticleTitles && BattleArticleTitles[id]) || (id[0].toUpperCase() + id.substr(1));
+				var article = { name: articleTitle, id: id };
+				return this.renderArticleRow(article, matchStart, matchLength, errorMessage);
 		}
 		return 'Error: not found';
 	};
@@ -590,6 +521,7 @@
 		buf += '<button class="sortcol widelabelcol' + (this.sortCol === 'accuracy' ? ' cur' : '') + '" data-sort="accuracy">Accuracy</button>';
 		buf += '<button class="sortcol labelcol' + (this.sortCol === 'crit' ? ' cur' : '') + '" data-sort="crit" style="margin-left: 0;">Crit</button>';
 		buf += '<button class="sortcol pplabelcol' + (this.sortCol === 'pp' ? ' cur' : '') + '" data-sort="pp" style="margin-left: 0;">PP</button>';
+		buf += '<button class="sortcol" name="openOtherFilters" style="float: right; width: auto; padding: 0 6px; border-left: 1px solid #999;"><i class="fa fa-filter"></i> Other Filters</button>';
 		buf += '<button class="sortcol" name="openViewMode" style="float: right; width: auto; padding: 0 6px; border-left: 1px solid #999;"><i class="fa fa-sliders"></i> View Mode</button>';
 		buf += '</div></li>';
 		return buf;
@@ -884,7 +816,6 @@
 		evostones: 'Evo Stones',
 		weather: 'Weather',
 		terrain: 'Terrain',
-		sweets: 'Sweets',
 	};
 	function normalizeItemClass(tag) {
 		var id = toID(tag || '');
@@ -903,10 +834,6 @@
 			megastone: 'megastone',
 			statboost: 'statboost',
 			statuscure: 'statuscure',
-			sweet: 'sweets',
-			sweets: 'sweets',
-			alcremiesweet: 'sweets',
-			alcremiesweets: 'sweets',
 		};
 		return aliases[id] || id;
 	}
@@ -973,7 +900,7 @@
 		var id = toID(item.name);
 		var itemClasses = getItemClasses(item, id);
 		if (Search.urlRoot) attrs += ' href="' + Search.urlRoot + 'items/' + id + '" data-target="push"';
-		var buf = '<' + tag + ' class="result item-grid-card"><a' + attrs + ' data-entry="item|' + BattleLog.escapeHTML(item.name) + '">';
+		var buf = '<' + tag + ' class="result item-grid-card' + (errorMessage ? ' item-grid-illegal' : '') + '"><a' + attrs + ' data-entry="item|' + BattleLog.escapeHTML(item.name) + '">';
 		var name = item.name;
 		if (matchLength) { name = name.substr(0, matchStart) + '<b>' + name.substr(matchStart, matchLength) + '</b>' + name.substr(matchStart + matchLength); }
 		var fullDesc = item.shortDesc || item.desc || '';
@@ -988,7 +915,7 @@
 		if (/Fragile/i.test(fragileDesc)) barClasses += ' fragile';
 		if (/Volatile/i.test(fragileDesc)) barClasses += ' volatile';
 		buf += '<div class="item-grid-main">';
-		buf += '<div class="item-grid-icon"><span class="itemrow-icon" style="' + Dex.getItemIcon(item) + '"></span></div>';
+		buf += '<div class="item-grid-icon"><span class="itemrow-icon" style="' + Dex.getItemIcon(item) + '"></span>' + (errorMessage ? '<div class="item-grid-illegal-tag">' + errorMessage + '</div>' : '') + '</div>';
 		buf += '<div class="item-grid-top">';
 		buf += '<div class="item-grid-name">' + name + '</div>';
 		buf += '</div>';
@@ -997,8 +924,7 @@
 			for (var i = 0; i < itemClasses.length && i < 6; i++) { buf += '<span class="itemclasschip itemclasschip-' + itemClasses[i].className + '" data-tag="' + itemClasses[i].className + '">' + itemClasses[i].label + '</span>'; }
 			buf += '</div>';
 		}
-		if (errorMessage) { buf += '<div class="item-grid-desc">' + errorMessage + '</div>'; } 
-		else { buf += '<div class="item-grid-desc">' + BattleLog.escapeHTML(mainDesc) + '</div>'; }
+		buf += '<div class="item-grid-desc">' + BattleLog.escapeHTML(mainDesc) + '</div>';
 		buf += '</div>';
 		if (fragileDesc) { buf += '<div class="' + barClasses + '">' + BattleLog.escapeHTML(fragileDesc) + '</div>'; }
 		buf += '</a></' + tag + '>';
@@ -1032,8 +958,7 @@
 		var isDualType = !!fullMove.type2;
 		var typeIconHtml = Dex.getTypeIcon(move.type, false, fullMove.type2);
 		var categoryHtml = this.getCategoryDisplay(move.category);
-		// render flags as textual labels (escaped), showing truthy keys from move.flags
-		// but exclude implementation/internal flags from display.
+		// render flags as textual labels (escaped), showing truthy keys from move.flags but exclude implementation/internal flags from display.
 		var HIDDEN_FLAGS = new Set(['allyanim', 'bypasssub', 'cantusetwice', 'charge', 'defrost', 'distance', 'failcopycat', 'failencore', 'failinstruct', 'failmefirst', 'failmimic', 'futuremove', 'gravity', 'infusible', 'metronome', 'mirror', 'mustpressure', 'noassist', 'noparentalbond', 'nonsky', 'nosketch', 'nosleeptalk', 'pledgecombo', 'protect', 'recharge', 'reflectable', 'snatch']);
 		var flagsHtml = '';
 		var flagCount = 0;
@@ -1099,6 +1024,7 @@
 			critValue: critValue,
 			isInvalidCrit: isInvalidCrit,
 			critTitle: !isInvalidCrit ? this.getCritChance(move.critRatio) : '',
+			rangeHtml: Dex.getMoveRangeHtml(move, move.target, undefined, false),
 			pp: pp,
 			descHtml: BattleLog.escapeHTML(move.shortDesc || ''),
 		};
@@ -1120,11 +1046,6 @@
 		}
 		return name;
 	};
-	// Move descriptions in this fork embed universal mechanical clauses as "; LABEL: explanation"
-	// segments (e.g. "...; CRASH: User takes 1/10HP...; PIERCE: Breaks through protection effects...").
-	// Splits those out from the main description (grid-only, same idea as item grid's Fragile/Volatile
-	// extraction) so each can get its own colored bar; labels that don't have such a clause (e.g. a
-	// flag icon with no matching text) are left alone - only described labels get a bar/color.
 	Search.prototype.getMoveFlagClauses = function (move) {
 		var fullDesc = move.shortDesc || move.desc || '';
 		var segments = fullDesc.split(/;\s*/);
@@ -1153,7 +1074,7 @@
 		var id = toID(move.name);
 		if (Search.urlRoot) attrs += ' href="' + Search.urlRoot + 'moves/' + id + '" data-target="push"';
 		var rareTag = this.renderRareLearnersTag ? this.renderRareLearnersTag(move) : '';
-		var buf = '<li class="result' + (rareTag ? ' rare-learners-card' : '') + '">' + rareTag + '<a' + attrs + ' data-entry="move|' + BattleLog.escapeHTML(move.name) + '">';
+		var buf = '<li class="result has-moverange' + (rareTag ? ' rare-learners-card' : '') + '">' + rareTag + '<a' + attrs + ' data-entry="move|' + BattleLog.escapeHTML(move.name) + '">';
 		buf += '<span class="col movenamecol">' + this.getMoveGridName(move, matchStart, matchLength) + '</span> ';
 		if (errorMessage) {
 			buf += errorMessage + '</a></li>';
@@ -1168,6 +1089,7 @@
 		buf += '<span class="col labelcol"' + (!f.isInvalidCrit ? ' style="cursor: help;" title="Crit Chance: ' + f.critTitle + '"' : '') + '><em>Crit</em><br />' + f.critValue + '</span> ';
 		buf += '<span class="col pplabelcol"><em>PP</em><br />' + f.pp + '</span> ';
 		buf += '<span class="col movedesccol">' + f.descHtml + '</span> ';
+		buf += '<span class="moverangecol">' + f.rangeHtml + '</span>';
 		buf += '</a></li>';
 		return buf;
 	};
@@ -1215,16 +1137,11 @@
 		statsHtml += '<div class="move-grid-stat">' + f.accuracyHtml + '</div>';
 		statsHtml += '<div class="move-grid-stat"' + (!f.isInvalidCrit ? ' style="cursor:help;" title="Crit Chance: ' + f.critTitle + '"' : '') + '><em>Crit</em><br />' + f.critValue + '</div>';
 		statsHtml += '<div class="move-grid-stat"><em>PP</em><br />' + f.pp + '</div>';
+		statsHtml += '<div class="move-grid-stat move-grid-range"><em>Range</em>' + f.rangeHtml + '</div>';
 		buf += '<div class="move-grid-top">';
 		buf += '<span class="move-grid-typecat"><span class="move-grid-type' + (f.isDualType ? ' move-grid-type-dual' : '') + '">' + f.typeIconHtml + '</span><span class="move-grid-cat">' + f.categoryHtml + '</span></span>';
-		// Duplicated into an inline copy (shown alongside type/category, only at exactly 2 columns
-		// where there's enough spare width) and a below copy (shown otherwise) - which one is
-		// visible is driven entirely by the cascading --move-grid-stats-*-display custom properties
-		// set wherever --move-grid-cols is set, so it respects small-section overrides correctly.
 		buf += '<div class="move-grid-stats move-grid-stats-inline">' + statsHtml + '</div>';
-		if (f.flagsHtml) {
-			buf += '<span class="move-grid-flags" style="filter: ' + f.categoryFilter + ';">' + f.flagsHtml + '</span>';
-		}
+		if (f.flagsHtml) { buf += '<span class="move-grid-flags" style="filter: ' + f.categoryFilter + ';">' + f.flagsHtml + '</span>'; }
 		buf += '</div>';
 		buf += '<div class="move-grid-stats move-grid-stats-below">' + statsHtml + '</div>';
 		var flagInfo = this.getMoveFlagClauses(move);
@@ -1311,18 +1228,9 @@
 		if (this.engine && this.engine.dex.gen < 3) pp = Math.min(61, pp);
 		buf += '<span class="col labelcol" style="margin-left: 6px;">' + (move.category !== 'Status' ? ('<em>Power</em><br />' + (move.basePower || '&mdash;')) : '') + '</span> ';
 		buf += '<span class="col widelabelcol"><em>Accuracy</em><br />' + (move.accuracy && move.accuracy !== true ? move.accuracy + '%' : '&mdash;') + '</span> ';
-		var critValue = (move.critRatio === -5)
-		? '&mdash;'
-		: '<span style="position: relative; top: -0.5px;">'
-			+ ((move.critRatio - 4) >= 0 ? '+' + (move.critRatio - 4) : (move.critRatio - 4))
-			+ '</span>';		
+		var critValue = (move.critRatio === -5) ? '&mdash;' : '<span style="position: relative; top: -0.5px;">' + ((move.critRatio - 4) >= 0 ? '+' + (move.critRatio - 4) : (move.critRatio - 4)) + '</span>';		
 		buf += '<span class="col labelcol"' +
-		(move.critRatio === -5
-			? ''
-			: ' style="cursor: help;" title="Crit Chance: ' + this.getCritChance(move.critRatio) + '"'
-		) +
-		'><em>Crit</em><br />' + critValue + '</span> ';
-		
+		(move.critRatio === -5 ? '' : ' style="cursor: help;" title="Crit Chance: ' + this.getCritChance(move.critRatio) + '"') + '><em>Crit</em><br />' + critValue + '</span> ';
   		buf += '<span class="col pplabelcol"><em>PP</em><br />' + pp + '</span> ';
 		// desc
 		buf += '<span class="col movedesccol">' + BattleLog.escapeHTML(move.shortDesc || move.desc) + '</span> ';
@@ -1378,6 +1286,17 @@
 		}
 		buf += '</a></li>';
 		return buf;
+	};
+	Search.getRangeLabel = function (id) {
+		for (var i = 0; i < Dex.moveRangeLabels.length; i++) { if (Dex.moveRangeLabels[i][0] === id) return Dex.moveRangeLabels[i][1]; }
+		return id;
+	};
+	Search.prototype.renderRangeRow = function (id, errorMessage) {
+		var buf = '<li class="result"><a data-entry="range|' + id + '">';
+		buf += '<span class="col namecol">' + BattleLog.escapeHTML(Search.getRangeLabel(id)) + '</span> ';
+		buf += '<span class="col typecol">' + Dex.getMoveRangeHtml({}, id, undefined, false) + '</span> ';
+		if (errorMessage) buf += errorMessage;
+		return buf + '</a></li>';
 	};
 	Search.prototype.renderTypeCountRow = function (value) {
 		var name = value === '1' ? 'Mono-type' : 'Dual-type';
@@ -1565,11 +1484,15 @@
 		initialize: function (data) {
 			this.search = data.search;
 			var dexDisplay = Dex.prefs('dexdisplay') || 'grid';
+			var dexColumns = Math.min(Math.max(Dex.prefs('dexcolumns') || 4, 2), 6);
 			var dexGridBg = Dex.prefs('dexgridbg') || 'faint';
 			var buf = '';
 			buf += '<p><label class="optlabel">View:</label> <select name="dexdisplay">';
 			buf += '<option value="list"' + (dexDisplay === 'list' ? ' selected' : '') + '>List</option>';
 			buf += '<option value="grid"' + (dexDisplay === 'grid' ? ' selected' : '') + '>Grid</option>';
+			buf += '</select></p>';
+			buf += '<p><label class="optlabel">Grid columns:</label> <select name="dexcolumns">';
+			for (var n = 2; n <= 6; n++) { buf += '<option value="' + n + '"' + (dexColumns === n ? ' selected' : '') + '>' + n + '</option>'; }
 			buf += '</select></p>';
 			buf += '<p><label class="optlabel">Grid background:</label> <select name="dexgridbg">';
 			buf += '<option value="none"' + (dexGridBg === 'none' ? ' selected' : '') + '>None</option>';
@@ -1578,9 +1501,13 @@
 			buf += '</select></p>';
 			this.$el.html(buf).css('min-width', 160);
 		},
-		events: { 'change select[name=dexdisplay]': 'setDexDisplay', 'change select[name=dexgridbg]': 'setDexGridBg' },
+		events: { 'change select[name=dexdisplay]': 'setDexDisplay', 'change select[name=dexcolumns]': 'setDexColumns', 'change select[name=dexgridbg]': 'setDexGridBg' },
 		setDexDisplay: function (e) {
 			Storage.prefs('dexdisplay', e.currentTarget.value);
+			if (this.search) this.search.refreshDisplay();
+		},
+		setDexColumns: function (e) {
+			Storage.prefs('dexcolumns', Number(e.currentTarget.value));
 			if (this.search) this.search.refreshDisplay();
 		},
 		setDexGridBg: function (e) {
@@ -1666,6 +1593,119 @@
 		setRareUsers: function (e) {
 			Storage.prefs('rareusers', e.currentTarget.value);
 			if (this.search) this.search.refreshDisplay();
+		}
+	});
+	// Move filters that have no column in the sort row: Range and Learned by.
+	var OtherFiltersPopup = exports.OtherFiltersPopup = Popup.extend({
+		initialize: function (data) {
+			this.search = data.search;
+			var buf = '<p><label class="optlabel">Range:</label></p>';
+			buf += '<div style="display: flex; flex-wrap: wrap; gap: 4px; max-width: 340px;">';
+			for (var i = 0; i < Dex.moveRangeLabels.length; i++) {
+				var range = Dex.moveRangeLabels[i];
+				buf += '<button type="button" class="movefilterchip movefilterchip-range" data-fvalue="' + range[0] + '" title="' + BattleLog.escapeHTML(range[1]) + '">' +
+					Dex.getMoveRangeHtml({}, range[0], undefined, false) + '<span>' + BattleLog.escapeHTML(range[1]) + '</span></button>';
+			}
+			buf += '</div>';
+			buf += '<p><label class="optlabel">Learned by:</label></p>';
+			buf += '<span class="calc-searchwrap"><input type="text" class="textbox calc-searchbox" name="learnedby" autocomplete="off" placeholder="Pokémon" /><div class="calc-search-results" hidden></div></span>';
+			this.$el.html(buf).css('min-width', 160);
+			this.updateChips();
+		},
+		events: {
+			'click .movefilterchip': 'toggleRange',
+			'input input[name=learnedby]': 'renderResults',
+			'focus input[name=learnedby]': 'renderResults',
+			'blur input[name=learnedby]': 'hideResults',
+			'keydown input[name=learnedby]': 'resultKey',
+			'mousedown .calc-search-result': 'pickResult'
+		},
+		updateChips: function () {
+			var filters = this.search.engine.filters || [];
+			this.$('.movefilterchip').each(function () {
+				var on = false;
+				for (var i = 0; i < filters.length; i++) { if (filters[i][0] === 'range' && filters[i][1] === this.dataset.fvalue) on = true; }
+				$(this).toggleClass('sel', on);
+			});
+		},
+		applyFilters: function () {
+			this.search.filters = this.search.engine.filters;
+			this.search.find('');
+		},
+		toggleRange: function (e) {
+			var engine = this.search.engine;
+			var value = e.currentTarget.dataset.fvalue;
+			var existing = null;
+			var filters = engine.filters || [];
+			for (var i = 0; i < filters.length; i++) { if (filters[i][0] === 'range' && filters[i][1] === value) existing = filters[i]; }
+			if (existing) engine.removeFilter(existing);
+			else engine.addFilter(['range', value]);
+			this.applyFilters();
+			this.updateChips();
+		},
+		getSpeciesNames: function () {
+			if (!OtherFiltersPopup.speciesNames) {
+				var names = [];
+				for (var id in BattlePokedex) { if (BattlePokedex[id].name && BattlePokedex[id].num > 0 && !BattlePokedex[id].battleOnly) names.push(BattlePokedex[id].name); }
+				OtherFiltersPopup.speciesNames = names;
+			}
+			return OtherFiltersPopup.speciesNames;
+		},
+		renderResults: function (e) {
+			var input = e.currentTarget;
+			var query = toID(input.value);
+			var names = this.getSpeciesNames();
+			var prefix = [], inner = [];
+			for (var i = 0; i < names.length; i++) {
+				var id = toID(names[i]);
+				if (!query || id.indexOf(query) === 0) prefix.push(names[i]);
+				else if (id.indexOf(query) > 0) inner.push(names[i]);
+			}
+			var matches = prefix.concat(inner).slice(0, 50);
+			var buf = '';
+			for (var m = 0; m < matches.length; m++) {
+				buf += '<div class="calc-search-result' + (m === 0 && query ? ' cur' : '') + '" data-value="' + BattleLog.escapeHTML(matches[m]) + '"><span class="picon" style="' + Dex.getPokemonIcon(matches[m]) + '"></span><span>' + BattleLog.escapeHTML(matches[m]) + '</span></div>';
+			}
+			var results = input.parentNode.querySelector('.calc-search-results');
+			results.innerHTML = buf || '<div class="calc-search-empty">No matches</div>';
+			results.hidden = false;
+		},
+		hideResults: function (e) {
+			var results = e.currentTarget.parentNode.querySelector('.calc-search-results');
+			setTimeout(function () { results.hidden = true; }, 150);
+		},
+		resultKey: function (e) {
+			var results = e.currentTarget.parentNode.querySelector('.calc-search-results');
+			if (!results || results.hidden) return;
+			var rows = results.querySelectorAll('.calc-search-result');
+			if (!rows.length) return;
+			var cur = results.querySelector('.calc-search-result.cur');
+			var idx = Array.prototype.indexOf.call(rows, cur);
+			if (e.keyCode === 40 || e.keyCode === 38) {
+				e.preventDefault();
+				if (cur) cur.classList.remove('cur');
+				idx = e.keyCode === 40 ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1);
+				rows[idx].classList.add('cur');
+				rows[idx].scrollIntoView({ block: 'nearest' });
+			} else if (e.keyCode === 13 && cur) {
+				e.preventDefault();
+				this.pickSpecies(e.currentTarget, cur.dataset.value);
+			}
+		},
+		// mousedown fires before the input's blur hides the list.
+		pickResult: function (e) {
+			e.preventDefault();
+			this.pickSpecies(this.$('input[name=learnedby]')[0], e.currentTarget.dataset.value);
+		},
+		pickSpecies: function (input, name) {
+			var id = toID(name);
+			var filters = this.search.engine.filters || [];
+			var exists = false;
+			for (var i = 0; i < filters.length; i++) { if (filters[i][0] === 'pokemon' && filters[i][1] === id) exists = true; }
+			if (!exists) this.search.engine.addFilter(['pokemon', id]);
+			input.value = '';
+			input.parentNode.querySelector('.calc-search-results').hidden = true;
+			this.applyFilters();
 		}
 	});
 	var ItemViewModePopup = exports.ItemViewModePopup = Popup.extend({

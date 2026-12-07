@@ -1,19 +1,19 @@
 import { TeamValidatorAsync } from '../team-validator-async';
 export const commands: Chat.ChatCommands = {
 	async starttestbattle(target, room, user, connection) {
-		const [formatName, bestOfRaw, p1teamRaw, p2teamRaw, megaChargeRaw, teraChargeRaw] = target.split('\t');
+		const [formatName, bestOfRaw, p1teamRaw, p2teamRaw, megaChargeRaw, teraChargeRaw, p1trainerRaw, p2trainerRaw] = target.split('\t');
 		if (!formatName) return this.errorReply(`Usage: /starttestbattle format|bestof|p1team|p2team|megacharge|teracharge`);
 		const format = Dex.formats.get(formatName);
 		if (!format.exists) return this.errorReply(`Format "${formatName}" not found.`);
 		const bestOfNum = parseInt(bestOfRaw, 10);
 		const bestOf: 1 | 3 | 5 = (bestOfNum === 3 || bestOfNum === 5) ? bestOfNum : 1;
-		// The 'Best Of' rule only accepts odd values from 3-9 (see its onValidateRule in
-		// data/rulesets.ts) - appending it for a plain bestOf: 1 test battle would throw when the
-		// sim validates the ruleset, so it's only attached when there's an actual set to track.
-		// This is what makes the sim itself aware of the set (via ruleTable.valueRules.get('bestof')),
-		// which is what makes it emit the |gamenum| line the client's topbar (Game/Best of/wins) reads -
-		// without this, Test Battle's bestOf was purely server/client bookkeeping the sim never saw.
-		const formatForBattle = bestOf > 1 ? `${format.id}@@@Best Of = ${bestOf}` : format.id;
+		// Only override the format's own bestof (if any) when the picked value actually differs (an identical override is redundant); "!!" is required to replace a rule the base ruleset already set, not just add a fresh one.
+		const baseBestOfRaw = Dex.formats.getRuleTable(format).valueRules.get('bestof');
+		const baseBestOf = Number(baseBestOfRaw) || 1;
+		let formatForBattle = format.id;
+		if (bestOf !== baseBestOf) {
+			formatForBattle = `${format.id}@@@${baseBestOfRaw !== undefined ? '!!' : ''}Best Of = ${bestOf}`;
+		}
 		const teams = { p1: '', p2: '' };
 		if (!format.team) {
 			const validator = TeamValidatorAsync.get(format.id);
@@ -36,12 +36,14 @@ export const commands: Chat.ChatCommands = {
 			mega: clampCharge(megaChargeRaw, 60), megaMax: 100,
 			tera: clampCharge(teraChargeRaw, 25), teraMax: 100,
 		};
+		// Same avatars the user could pick with /avatar; anything else falls back to their account avatar
+		const trainerFor = (raw?: string) => (raw && Users.Avatars?.userCanUse(user, raw.trim())) || undefined;
 		const battleRoom = Rooms.createTestBattle({
 			format: formatForBattle,
 			bestOf,
 			players: [
-				{ user, team: teams.p1, carryOverCharge },
-				{ user, team: teams.p2, carryOverCharge },
+				{ user, team: teams.p1, carryOverCharge, trainer: trainerFor(p1trainerRaw) },
+				{ user, team: teams.p2, carryOverCharge, trainer: trainerFor(p2trainerRaw) },
 			],
 		} as any);
 		if (!battleRoom) return this.errorReply(`Could not create the test battle right now.`);

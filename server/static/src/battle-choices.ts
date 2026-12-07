@@ -88,7 +88,7 @@ interface BattleSwitchChoice {
 	/** 1-based pokemon */
 	targetPokemon: number;
 }
-interface BattleMiscChoice { choiceType: 'shift' | 'testfight'; }
+interface BattleMiscChoice { choiceType: 'testfight'; }
 type BattleChoice = BattleMoveChoice | BattleSwitchChoice | BattleMiscChoice;
 /**
  * Tracks a partial choice, allowing you to build it up one step at a time,
@@ -172,7 +172,7 @@ export class BattleChoiceBuilder {
 		const isLastChoice = this.choices.length + 1 >= this.requestLength();
 		if (choice.choiceType === 'move') {
 			if (!choice.targetLoc && (this.request as BattleMoveRequest).targetable) {
-				const choosableTargets: unknown[] = ['normal', 'any', 'adjacentAlly', 'adjacentAllyOrSelf', 'adjacentFoe'];
+				const choosableTargets: unknown[] = ['normal', 'adjacentAlly', 'adjacentAllyOrSelf', 'adjacentFoe'];
 				if (choosableTargets.includes(this.currentMove(choice)?.target)) {
 					this.current = choice;
 					return null;
@@ -210,7 +210,7 @@ export class BattleChoiceBuilder {
 			this.alreadySwitchingIn.push(choice.targetPokemon);
 		} else if (choice.choiceType === 'testfight') {
 			if (isLastChoice) { this.noCancel = true; }
-		} else if (choice.choiceType === 'shift') { if (this.index() === 1) { return "Only Pokémon not already in the center can shift to the center"; } }
+		}
 		this.choices.push(this.stringChoice(choice));
 		this.fillPasses();
 		return null;
@@ -247,7 +247,7 @@ export class BattleChoiceBuilder {
 	parseChoice(choice: string, index = this.choices.length): BattleChoice | null {
 		const request = this.request;
 		if (request.requestType === 'wait') throw new Error(`It's not your turn to choose anything`);
-		if (choice === 'shift' || choice === 'testfight') {
+		if (choice === 'testfight') {
 			if (request.requestType !== 'move') { throw new Error(`You must switch in a Pokémon, not move.`); }
 			return { choiceType: choice };
 		}
@@ -375,7 +375,6 @@ export class BattleChoiceBuilder {
 		case 'switch':
 		case 'team':
 			return `${choice.choiceType} ${choice.targetPokemon}`;
-		case 'shift':
 		case 'testfight':
 			return choice.choiceType;
 		}
@@ -414,7 +413,7 @@ export class BattleChoiceBuilder {
 		if (request.requestType === 'team' && !request.chosenTeamSize) {
 			request.chosenTeamSize = 1;
 			if (battle.gameType === 'doubles') { request.chosenTeamSize = 2; }
-			if (battle.gameType === 'triples' || battle.gameType === 'rotation') { request.chosenTeamSize = 3; }
+			if (battle.gameType === 'rotation') { request.chosenTeamSize = 3; }
 			// Request full team order if one of our Pokémon has Illusion
 			for (const switchable of request.side.pokemon) { if (toID(switchable.baseAbility) === 'illusion') { request.chosenTeamSize = request.side.pokemon.length; } }
 			if (request.maxChosenTeamSize) { request.chosenTeamSize = request.maxChosenTeamSize; }

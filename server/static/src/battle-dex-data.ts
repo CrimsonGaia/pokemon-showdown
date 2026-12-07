@@ -878,6 +878,8 @@ export class PureEffect implements Effect {
 		this.exists = false;
 	}
 }
+/** A Guard Action change that only applies while the holder has a volatile or is at/below an HP fraction. */
+export interface GuardActionCondition { volatile?: ID; hpAtMost?: number; upgrades: { [from: string]: ID }; }
 export class Item implements Effect {
 	// effect
 	readonly effectType = 'Item';
@@ -908,6 +910,9 @@ export class Item implements Effect {
 	readonly chargeMax?: number;
 	readonly forcedGuardAction: string;
 	readonly blocksGuardAction: boolean;
+	readonly guardActionUpgrades: { [from: string]: ID } | null;
+	readonly guardActionConditions: GuardActionCondition[];
+	readonly isNonstandard: string | null;
 	constructor(id: ID, name: string, data: any) {
 		if (!data || typeof data !== 'object') data = {};
 		if (data.name) name = data.name;
@@ -915,6 +920,7 @@ export class Item implements Effect {
 		this.id = id;
 		this.gen = data.gen || 0;
 		this.exists = ('exists' in data ? !!data.exists : true);
+		this.isNonstandard = data.isNonstandard || null;
 		this.num = data.num || 0;
 		this.spritenum = data.spritenum || 0;
 		this.desc = data.desc || data.shortDesc || '';
@@ -937,6 +943,8 @@ export class Item implements Effect {
 		this.chargeMax = data.chargeMax;
 		this.forcedGuardAction = data.forcedGuardAction || '';
 		this.blocksGuardAction = !!data.blocksGuardAction;
+		this.guardActionUpgrades = data.guardActionUpgrades || null;
+		this.guardActionConditions = data.guardActionConditions || [];
 		if (!this.gen) {
 			if (this.num >= 577) { this.gen = 6; } 
 			else if (this.num >= 537) { this.gen = 5; } 
@@ -1008,9 +1016,9 @@ export interface MoveFlags {
 	snatch?: 1 | 0;
 }
 
-export type MoveTarget = 'normal' | 'any' | 'adjacentAlly' | 'adjacentFoe' | 'adjacentAllyOrSelf' | // single-target
-	'self' | 'randomNormal' | // single-target, automatic
-	'allAdjacent' | 'allAdjacentFoes' | // spread
+export type MoveTarget = 'normal' | 'adjacentAlly' | 'adjacentFoe' | 'adjacentAllyOrSelf' | // single-target
+	'self' | 'randomNormal' | 'scripted' | // single-target, automatic
+	'allAdjacent' | 'allAdjacentFoes' | 'allies' | 'allyTeam' | // spread
 	'allySide' | 'foeSide' | 'all'; // side and field
 export class Move implements Effect {
 	// effect
@@ -1030,6 +1038,7 @@ export class Move implements Effect {
 	readonly pressureTarget: MoveTarget;
 	readonly flags: Readonly<MoveFlags>;
 	readonly critRatio: number;
+	readonly willCrit?: boolean;
 	readonly damage?: number | 'level' | false | null;
 	readonly desc: string;
 	readonly shortDesc: string;
@@ -1047,6 +1056,8 @@ export class Move implements Effect {
 	readonly isInfusible: boolean;
 	/** undefined if this move can't be used as a Guard Action at all - 0 is a valid (no-cooldown) Guard Action. */
 	readonly guardActionCD: number | undefined;
+	/** Heals an ally instead of hitting it (Pollen Puff style); set by the client build. */
+	readonly healsAllyInstead: boolean;
 	constructor(id: ID, name: string, data: any) {
 		if (!data || typeof data !== 'object') data = {};
 		if (data.name) name = data.name;
@@ -1065,6 +1076,7 @@ export class Move implements Effect {
 		this.pressureTarget = data.pressureTarget || this.target;
 		this.flags = data.flags || {};
 		this.critRatio = data.critRatio === 0 ? 0 : (data.critRatio || 1);
+		this.willCrit = data.willCrit;
 		this.damage = data.damage;
 		// TODO: move to text.js
 		this.desc = data.desc;
@@ -1082,6 +1094,7 @@ export class Move implements Effect {
 		this.num = data.num || 0;
 		this.isInfusible = !!data.isInfusible;
 		this.guardActionCD = data.guardActionCD === 0 ? 0 : (data.guardActionCD || undefined);
+		this.healsAllyInstead = !!data.healsAllyInstead;
 		if (!this.gen) {
 			if (this.num >= 743) { this.gen = 8; } 
 			else if (this.num >= 622) { this.gen = 7; } 
@@ -1144,6 +1157,8 @@ export class Ability implements Effect {
 	readonly flags: AbilityFlags;
 	readonly forcedGuardAction: string;
 	readonly blocksGuardAction: boolean;
+	readonly guardActionUpgrades: { [from: string]: ID } | null;
+	readonly guardActionConditions: GuardActionCondition[];
 	readonly isNonstandard: boolean;
 	readonly chargeState?: 'counter';
 	readonly chargeMax?: number;
@@ -1161,6 +1176,8 @@ export class Ability implements Effect {
 		this.flags = data.flags || {};
 		this.forcedGuardAction = data.forcedGuardAction || '';
 		this.blocksGuardAction = !!data.blocksGuardAction;
+		this.guardActionUpgrades = data.guardActionUpgrades || null;
+		this.guardActionConditions = data.guardActionConditions || [];
 		this.isNonstandard = !!data.isNonstandard;
 		this.chargeState = data.chargeState;
 		this.chargeMax = data.chargeMax;
@@ -1265,7 +1282,8 @@ export class Species implements Effect {
 		this.nfe = data.nfe || false;
 		this.requiredItems = data.requiredItems || (data.requiredItem ? [data.requiredItem] : []);
 		this.tier = data.tier || '';
-		this.isMega = !!(this.forme && ['-mega', '-megax', '-megay'].includes(this.formeid));
+		// Any Mega forme: every letter, Stellar Megas, and per-forme Megas like "Curly-Mega-X".
+		this.isMega = /(^|-)Mega(-[A-Z])?(-Stellar)?$/.test(this.forme);
 		this.isPrimal = !!(this.forme && this.formeid === '-primal');
 		this.requiredTeraType = data.requiredTeraType || '';
 		this.battleOnly = data.battleOnly || (this.isMega ? this.baseSpecies : undefined);

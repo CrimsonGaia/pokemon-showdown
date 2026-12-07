@@ -67,42 +67,7 @@ describe(`Pressure`, () => {
 		assert.equal(move.pp, move.maxpp - 2, `Surf should lose 1 additional PP from Pressure`);
 	});
 
-	it(`should deduct PP for each Pressure Pokemon targeted`, () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-			{ species: 'Giratina', ability: 'pressure', moves: ['rest'] },
-			{ species: 'Palkia', ability: 'pressure', moves: ['rest'] },
-			{ species: 'Dialga', ability: 'pressure', moves: ['rest'] },
-		], [
-			{ species: 'Kyurem', ability: 'pressure', moves: ['hail'] },
-			{ species: 'Zekrom', ability: 'teravolt', moves: ['spikes'] },
-			{ species: 'Reshiram', ability: 'turboblaze', moves: ['rockslide'] },
-		]]);
-		battle.makeChoices();
-		let move = battle.p2.active[0].getMoveData(Dex.moves.get('hail'));
-		assert.equal(move.pp, move.maxpp - 4, `Hail should lose 3 additional PP from Pressure`);
-		move = battle.p2.active[1].getMoveData(Dex.moves.get('spikes'));
-		assert.equal(move.pp, move.maxpp - 4, `Spikes should lose 3 additional PP from Pressure`);
-		move = battle.p2.active[2].getMoveData(Dex.moves.get('rockslide'));
-		assert.equal(move.pp, move.maxpp - 3, `Rock Slide should lose 2 additional PP from Pressure`);
-	});
 
-	it(`should deduct PP for each opposing Pressure Pokemon when Snatch or Imprison are used`, () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-			{ species: 'Giratina', ability: 'pressure', moves: ['rest'] },
-			{ species: 'Palkia', ability: 'pressure', moves: ['rest'] },
-			{ species: 'Dialga', ability: 'pressure', moves: ['rest'] },
-		], [
-			{ species: 'Kyurem', ability: 'pressure', moves: ['snatch'] },
-			{ species: 'Zekrom', ability: 'teravolt', moves: ['imprison'] },
-			{ species: 'Reshiram', ability: 'turboblaze', moves: ['rest'] },
-		]]);
-
-		battle.makeChoices();
-		let move = battle.p2.active[0].getMoveData(Dex.moves.get('snatch'));
-		assert.equal(move.pp, move.maxpp - 4, `Snatch should lose 3 additional PP from Pressure`);
-		move = battle.p2.active[1].getMoveData(Dex.moves.get('imprison'));
-		assert.equal(move.pp, move.maxpp - 4, `Imprison should lose 3 additional PP from Pressure`);
-	});
 
 	it(`should deduct additional PP from Max Moves`, () => {
 		battle = common.gen(8).createBattle([[

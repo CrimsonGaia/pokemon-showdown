@@ -39,23 +39,6 @@ describe('Counter', () => {
 		assert.false.hurts(battle.p1.active[0], () => battle.makeChoices());
 	});
 
-	it('should target the opposing Pokemon that hit the user with a Physical attack most recently that turn', () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples' });
-		battle.setPlayer('p1', { team: [
-			{ species: 'Bastiodon', ability: 'sturdy', moves: ['counter'] },
-			{ species: 'Toucannon', ability: 'keeneye', moves: ['beakblast'] },
-			{ species: 'Kingdra', ability: 'sniper', moves: ['dragonpulse'] },
-		] });
-		battle.setPlayer('p2', { team: [
-			{ species: 'Crobat', ability: 'innerfocus', moves: ['acrobatics'] },
-			{ species: 'Avalugg', ability: 'sturdy', moves: ['avalanche'] },
-			{ species: 'Castform', ability: 'forecast', moves: ['weatherball'] },
-		] });
-		battle.makeChoices('move counter, move beakblast -1, move dragonpulse -1', 'move acrobatics 1, move avalanche 1, move weatherball 1');
-		assert.fullHP(battle.p1.active[1]);
-		assert.fullHP(battle.p2.active[0]);
-		assert.false.fullHP(battle.p2.active[1]);
-	});
 
 	it('should respect Follow Me', () => {
 		battle = common.createBattle({ gameType: 'doubles' });

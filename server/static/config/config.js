@@ -4,6 +4,10 @@ var Config = Config || {};
 Config.bannedHosts = ['cool.jit.su', 'pokeball-nixonserver.rhcloud.com'];
 Config.whitelist = [
 	'wikipedia.org',
+	// Links to these sites open directly. Any other site in a chat or news link goes through <routes.root>/interstice, a warning page
+	// this server does not have (it shows "The room \"interstice\" does not exist"), so add a site here before linking to it.
+	'discord.gg',
+	'discord.com',
 ];
 // Single-server, same-origin setup.
 // This makes the client use whatever host/port it was loaded from.

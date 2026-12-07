@@ -1,4 +1,32 @@
 (function ($) {
+	//region Daily Record
+	// Per-account win/loss for today, kept in localStorage so it survives a refresh.
+	var DailyRecord = this.DailyRecord = {
+		today: function () {
+			var d = new Date();
+			return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+		},
+		key: function () { return 'dailyrecord-' + toID(app.user.get('name')); },
+		get: function () {
+			var record = null;
+			try { record = JSON.parse(window.localStorage.getItem(this.key()) || 'null'); } catch (e) {}
+			if (!record || record.date !== this.today()) record = { date: this.today(), w: 0, l: 0, seen: [] };
+			record.sw = record.sw || 0;
+			record.sl = record.sl || 0;
+			return record;
+		},
+		add: function (key, won, isSet) {
+			if (!app.user.get('named')) return;
+			var record = this.get();
+			if (record.seen.indexOf(key) >= 0) return;
+			record.seen.push(key);
+			if (isSet) record[won ? 'sw' : 'sl']++;
+			else record[won ? 'w' : 'l']++;
+			try { window.localStorage.setItem(this.key(), JSON.stringify(record)); } catch (e) {}
+			app.trigger('dailyrecord');
+		}
+	};
+	//region Rooms List
 	this.RoomsRoom = Room.extend({
 		minWidth: 320,
 		maxWidth: 1024,
@@ -8,20 +36,73 @@
 		isSideRoom: true,
 		initialize: function () {
 			this.focusedSection = '';
-			this.$el.addClass('ps-room-light').addClass('scrollable');
+			this.$el.addClass('ps-room-light').addClass('scrollable').addClass('fluid-room');
 			var buf = '<div class="pad"><button class="button" style="float:right;font-size:10pt;margin-top:3px" name="closeHide"><i class="fa fa-caret-right"></i> Hide</button>';
-			buf += '<div class="roomlisttop"></div><p><select name="sections" class="button"><option value="all">(All rooms)</option></select></p>';
+			buf += '<div class="rooms-top"><div class="roomlisttop"></div><div class="rooms-daily"></div></div><div class="rooms-featured"></div>';
+			buf += '<p><select name="sections" class="button"><option value="all">(All rooms)</option></select></p>';
 			buf += '<div class="roomlist"><p><em style="font-size:20pt">Loading...</em></p></div><div class="roomlist"></div>';
 			buf += '<p><button name="toggleMoreRooms" class="button">Show more rooms</button><p>';
 			buf += '<p><button name="joinRoomPopup" class="button">Join other room</button></p></div>';
 			this.$el.html(buf);
 			app.on('response:rooms', this.update, this);
+			app.on('response:featuredbattles', this.updateFeatured, this);
+			app.on('dailyrecord', this.updateDaily, this);
 			var settings = Dex.prefs('serversettings');
 			if (settings) app.send('/updatesettings ' + JSON.stringify(settings));
 			app.send('/cmd rooms');
+			app.send('/cmd featuredbattles');
 			app.user.on('change:named', this.updateUser, this);
 			this.update();
-			this.chatroomInterval = setInterval(function () { if (app.curSideRoom && app.curSideRoom.id === 'rooms') { app.send('/cmd rooms'); } }, 20 * 1000);
+			this.updateDaily();
+			this.updateFeatured();
+			this.chatroomInterval = setInterval(function () {
+				if (app.curSideRoom && app.curSideRoom.id === 'rooms') {
+					app.send('/cmd rooms');
+					app.send('/cmd featuredbattles');
+				}
+			}, 20 * 1000);
+		},
+		updateDaily: function () {
+			if (!app.user.get('named')) return this.$('.rooms-daily').empty();
+			var record = DailyRecord.get();
+			var row = function (label, w, l) {
+				var rate = w + l ? Math.round(w / (w + l) * 100) + '%' : '';
+				return '<span class="rooms-dailyrow"><span class="rooms-dailylabel">' + label + '</span>' +
+					'<span class="rooms-dailywin">' + w + ' W</span><span class="rooms-dailyloss">' + l + ' L</span>' +
+					'<span class="rooms-dailyrate">' + rate + '</span></span>';
+			};
+			this.$('.rooms-daily').html('<div class="rooms-dailycard"><span class="rooms-dailytitle">Today</span>' +
+				row('Sets', record.sw, record.sl) + row('Games', record.w, record.l) + '</div>');
+		},
+		renderBattleCard: function (battle, badge) {
+			var format = window.BattleFormats && BattleFormats[battle.format] ? BattleFormats[battle.format].name : battle.format;
+			return '<div class="roomcard"><a href="' + app.root + battle.roomid + '" class="roomcard-link">' +
+				'<span class="roomcard-head"><i class="fa fa-bolt"></i><strong>' + BattleLog.escapeHTML(battle.p1) + ' vs. ' + BattleLog.escapeHTML(battle.p2) + '</strong></span>' +
+				'<span class="roomcard-count">' + badge + '</span>' +
+				'<small class="roomcard-desc">' + BattleLog.escapeHTML(format) + '</small></a></div>';
+		},
+		updateFeatured: function (data) {
+			data = data || {};
+			var empty = '<div class="roomcard rooms-emptycard">Please wait for more matches</div>';
+			var formatOrder = window.BattleFormats ? Object.keys(BattleFormats) : [];
+			var rated = (data.topRated || []).slice().sort(function (a, b) {
+				return formatOrder.indexOf(a.format) - formatOrder.indexOf(b.format);
+			});
+			var watched = data.mostWatched || [];
+			var mixed = [], seen = {};
+			for (var i = 0; i < Math.max(rated.length, watched.length); i++) {
+				[rated[i], watched[i]].forEach(function (b) {
+					if (b && !seen[b.roomid]) { seen[b.roomid] = true; mixed.push(b); }
+				});
+			}
+			var buf = '<h2 class="rooms-featuredhead">Featured matches</h2><div class="roomcards">';
+			for (var j = 0; j < mixed.length; j++) {
+				var m = mixed[j];
+				var badge = m.rating ? 'Rating ' + m.rating : m.spectators + ' ' + (m.spectators === 1 ? 'spectator' : 'spectators');
+				buf += this.renderBattleCard(m, badge);
+			}
+			if (!mixed.length) buf += empty;
+			this.$('.rooms-featured').html(buf + '</div>');
 		},
 		initSectionSelection: function () {
 			var buf = ['<option value="">(All rooms)</option>'];
@@ -36,10 +117,14 @@
 			}
 			this.$('select[name=sections]').html(buf.join(''));
 		},
-		updateUser: function () { this.update(); },
+		updateUser: function () {
+			this.update();
+			this.updateDaily();
+		},
 		focus: function () {
 			if (new Date().getTime() - this.lastUpdate > 20 * 1000) {
 				app.send('/cmd rooms');
+				app.send('/cmd featuredbattles');
 				this.lastUpdate = new Date().getTime();
 			}
 			var prevPos = this.$el.scrollTop();
@@ -79,14 +164,22 @@
 		},
 		renderRoomBtn: function (roomData) {
 			var id = toID(roomData.title);
-			var buf = '<div><a href="' + app.root + id + '" class="blocklink"><small style="float:right">(' + Number(roomData.userCount) + ' users)</small><strong><i class="fa fa-comment-o"></i> ' + BattleLog.escapeHTML(roomData.title) + '<br /></strong><small>' + BattleLog.escapeHTML(roomData.desc || '') + '</small></a>';
+			var users = Number(roomData.userCount);
+			var buf = '<div class="roomcard"><a href="' + app.root + id + '" class="roomcard-link">' +
+				'<span class="roomcard-head"><i class="fa fa-comments-o"></i><strong>' + BattleLog.escapeHTML(roomData.title) + '</strong></span>' +
+				'<span class="roomcard-count">' + users + ' ' + (users === 1 ? 'user' : 'users') + '</span>' +
+				(roomData.desc ? '<small class="roomcard-desc">' + BattleLog.escapeHTML(roomData.desc) + '</small>' : '') + '</a>';
 			if (roomData.subRooms && roomData.subRooms.length) {
-				buf += '<div class="subrooms"><i class="fa fa-level-up fa-rotate-90"></i> Subrooms:';
-				for (var i = 0; i < roomData.subRooms.length; i++) { buf += ' <a class="blocklink" href="' + app.root + toID(roomData.subRooms[i]) + '"><i class="fa fa-comment-o"></i> <strong>' + BattleLog.escapeHTML(roomData.subRooms[i]) + '</strong></a>'; }
+				buf += '<div class="roomcard-subrooms">';
+				for (var i = 0; i < roomData.subRooms.length; i++) { buf += '<a href="' + app.root + toID(roomData.subRooms[i]) + '"><i class="fa fa-level-up fa-rotate-90"></i> ' + BattleLog.escapeHTML(roomData.subRooms[i]) + '</a>'; }
 				buf += '</div>';
 			}
 			buf += '</div>';
 			return buf;
+		},
+		// Each section's rooms as a grid of cards.
+		renderRoomCards: function (rooms) {
+			return '<div class="roomcards">' + rooms.sort(this.compareRooms).map(this.renderRoomBtn).join('') + '</div>';
 		},
 		compareRooms: function (roomA, roomB) { return roomB.userCount - roomA.userCount; },
 		updateRoomList: function () {
@@ -131,18 +224,18 @@
 
 			this.$('.roomlist').first().html(
 				(officialRooms.length ?
-					'<h2 class="rooms-officialchatrooms">Official chat rooms</h2>' + officialRooms.sort(this.compareRooms).map(this.renderRoomBtn).join("") : ''
+					'<h2 class="rooms-officialchatrooms">Official chat rooms</h2>' + this.renderRoomCards(officialRooms) : ''
 				) +
 				(spotlightRooms.length ?
-					'<h2 class="rooms-psplchatrooms">' + BattleLog.escapeHTML(spotlightLabel) + '</h2>' + spotlightRooms.sort(this.compareRooms).map(this.renderRoomBtn).join("") : ''
+					'<h2 class="rooms-psplchatrooms">' + BattleLog.escapeHTML(spotlightLabel) + '</h2>' + this.renderRoomCards(spotlightRooms) : ''
 				)
 			);
 			this.$('.roomlist').last().html(
 				(otherRooms.length ?
-					'<h2 class="rooms-chatrooms">Chat rooms</h2>' + otherRooms.sort(this.compareRooms).map(this.renderRoomBtn).join("") : ''
+					'<h2 class="rooms-chatrooms">Chat rooms</h2>' + this.renderRoomCards(otherRooms) : ''
 				) +
 				(hiddenRooms.length && this.showMoreRooms ?
-					'<h2 class="rooms-chatrooms">Hidden rooms</h2>' + hiddenRooms.sort(this.compareRooms).map(this.renderRoomBtn).join("") : ''
+					'<h2 class="rooms-chatrooms">Hidden rooms</h2>' + this.renderRoomCards(hiddenRooms) : ''
 				)
 			);
 		},
@@ -173,6 +266,7 @@
 			this.updateRoomList();
 		}
 	});
+	//region Battles List
 	this.BattlesRoom = Room.extend({
 		minWidth: 320,
 		maxWidth: 1024,
@@ -184,7 +278,7 @@
 			'submit .search': 'submitSearch'
 		},
 		initialize: function () {
-			this.$el.addClass('ps-room-light').addClass('scrollable');
+			this.$el.addClass('ps-room-light').addClass('scrollable').addClass('fluid-room');
 			var buf = '<div class="pad"><button class="button" style="float:right;font-size:10pt;margin-top:3px" name="close"><i class="fa fa-times"></i> Close</button><div class="roomlist"><p><button class="button" name="refresh"><i class="fa fa-refresh"></i> Refresh</button> <span style="' + Dex.getPokemonIcon('meloetta-pirouette') + ';display:inline-block;vertical-align:middle" class="picon" title="Meloetta is PS\'s mascot! The Pirouette forme is Fighting-type, and represents our battles."></span></p>';
 			buf += '<p><label class="label">Format:</label><button class="select formatselect" name="selectFormat">(All formats)</button></p>';
 			buf += '<label>Minimum Elo: <select name="elofilter" class="button"><option value="none">None</option><option value="1000">1000</option><option value="1100">1100</option><option value="1300">1300</option><option value="1500">1500</option><option value="1700">1700</option><option value="1900">1900</option></select></label>';

@@ -22,7 +22,17 @@ function newestMtimeMs(dir) {
 process.env.PGHOST = '127.0.0.1';
 process.env.PGPORT = '5432';
 process.env.PGUSER = 'ps_pguser';
-process.env.PGPASSWORD = 'indigodb_pg';
+// secrets come from the git-ignored .env.local
+try {
+  for (const line of fs.readFileSync(path.join(__dirname, '.env.local'), 'utf8').split(/\r?\n/)) {
+    const i = line.indexOf('=');
+    if (i > 0 && !line.startsWith('#')) process.env[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+} catch {
+  console.error('[is] .env.local not found, database passwords unavailable');
+}
+process.env.MYSQL_PWD = process.env.MARIADB_PASSWORD;
+process.env.PGPASSWORD = process.env.PG_PASSWORD;
 process.env.PGDATABASE = 'psreplays';
 function shouldRebuildLoginserver(loginDir) {
   const distServer = path.join(loginDir, '.dist', 'server.js');
@@ -98,7 +108,7 @@ const LOCAL_CLIENT_HOST = '127.0.0.1';
 const ROOT = __dirname;
 const LOGIN_DIR = path.join(ROOT, 'loginserver');
 const CLIENT_DIR = path.join(ROOT, '..', 'pokemon-showdown-client', 'play.pokemonshowdown.com');
-const MARIADB_HOME = 'J:\\mariadb';
+const MARIADB_HOME = path.join(ROOT, 'mariadb');
 const MARIADB_BIN = MARIADB_HOME + '\\bin';
 const MARIADB_DATA = MARIADB_HOME + '\\data';
 const PG_HOME = path.join(ROOT, 'PostgreSQL');
@@ -250,7 +260,7 @@ function startStaticClientServer() {
   // If MariaDB is already running, this may fail with "port in use" — that's okay; we just wait for 3306.
   mariaProc = spawnProc(
   path.join(MARIADB_BIN, 'mysqld.exe'),
-  [`--datadir=${MARIADB_DATA}`, '--console'],
+  [`--datadir=${MARIADB_DATA}`, '--bind-address=127.0.0.1', '--console'],
   MARIADB_BIN,
   'mariadb',
   false
@@ -261,7 +271,7 @@ function startStaticClientServer() {
     // 1.5) Start PostgreSQL
 pgProc = spawnProc(
   path.join(PG_BIN, 'postgres.exe'),
-  ['-D', PG_DATA],
+  ['-D', PG_DATA, '-c', 'listen_addresses=localhost'],
   PG_BIN,
   'postgres',
   false
@@ -280,7 +290,7 @@ try {
   // Check if ntbb_users exists
   await runAndWait(
     mariadbClient,
-    ['-u', 'psuser', '-pindigodb', '-e', "USE ps; SHOW TABLES LIKE 'ntbb_users';"],
+    ['-u', 'psuser', '-e', "USE ps; SHOW TABLES LIKE 'ntbb_users';"],
     ROOT,
     'schema-check',
     false
@@ -303,7 +313,7 @@ try {
     for (const file of schemas) {
       await runAndWait(
         mariadbClient,
-        ['-u', 'psuser', '-pindigodb', 'ps'],
+        ['-u', 'psuser', 'ps'],
         path.join(LOGIN_DIR, 'src', 'schemas'),
         `import-${file}`,
         true
@@ -345,7 +355,7 @@ await runAndWait(
   process.env.PGHOST = '127.0.0.1';
   process.env.PGPORT = '5432';
   process.env.PGUSER = 'ps_pguser';
-  process.env.PGPASSWORD = 'indigodb_pg'; // <-- set to whatever you used in Postgres
+  process.env.PGPASSWORD = process.env.PG_PASSWORD;
   process.env.PGDATABASE = 'psreplays';
   process.env.PGOPTIONS = '--search_path=public';
   console.log('[is] PG env set:', {
@@ -355,7 +365,7 @@ await runAndWait(
     PGDATABASE: process.env.PGDATABASE,
     PGOPTIONS: process.env.PGOPTIONS,
   });
-  loginProc = spawnProc('node', ['.dist/server.js'], LOGIN_DIR, 'loginserver', false);
+  loginProc = spawnProc('node', ['.dist/server.js', 'loginserver/config/config.js'], LOGIN_DIR, 'loginserver', false);
   try {
     await waitForPort(8080, '127.0.0.1', 60000);
     console.log('[is] loginserver is listening on 127.0.0.1:8080');

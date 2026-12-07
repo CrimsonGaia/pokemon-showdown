@@ -1,4 +1,5 @@
 (function ($) {
+	//region HTML Room Base
 	var HTMLRoom = this.HTMLRoom = this.Room.extend({
 		events: {
 			'click .username': 'clickUsername',
@@ -6,8 +7,9 @@
 		},
 		type: 'html',
 		title: 'Page',
+		minWidth: 400,
 		initialize: function () {
-			this.$el.addClass('ps-room-light').addClass('scrollable');
+			this.$el.addClass('ps-room-light').addClass('scrollable').addClass('fluid-room');
 			this.$el.html('<div class="pad"><p>Page unavailable</p></div>');
 		},
 		send: function (data) { app.send(data); }, // HTML rooms don't actually exist server side, so send globally
@@ -71,12 +73,13 @@
 			app.addPopup(UserPopup, { name: name, sourceEl: e.currentTarget });
 		}
 	});
+	//region Ladder
 	this.LadderRoom = HTMLRoom.extend({
 		events: { 'submit .search': 'submitSearch' },
 		type: 'ladder',
 		title: 'Ladder',
 		initialize: function () {
-			this.$el.addClass('ps-room-light').addClass('scrollable');
+			this.$el.addClass('ps-room-light').addClass('scrollable').addClass('fluid-room');
 			app.on('init:formats', this.update, this);
 			this.update();
 			app.on('response:laddertop', function (data) {
@@ -112,7 +115,7 @@
 						curSection = format.section;
 						buf += '</ul><h3>' + BattleLog.escapeHTML(curSection) + '</h3><ul style="list-style:none;margin:0;padding:0">';
 					}
-					buf += '<li style="margin:5px"><button name="selectFormat" value="' + i + '" class="button" style="width: 320px;height: 45px;text-align:left;font:12pt Verdana">' + BattleLog.escapeFormat(format.id) + '</button></li>';
+					buf += this.renderFormatCard(i, format);
 				}
 				buf += '</ul></div>';
 				this.$el.html(buf);
@@ -140,6 +143,27 @@
 					}, 'html');
 				}
 			}
+		},
+		// Format button styled like the Pokedex field-effect cards: tinted by the regulation's color, with its Greek letter underneath
+		renderFormatCard: function (formatid, format) {
+			var fid = toID(format.id || formatid);
+			var reg = null;
+			if (fid.indexOf('isl') >= 0 && window.Dex && Dex.islRegulations) {
+				for (var r = 0; r < Dex.islRegulations.length; r++) {
+					var suffix = 'regulationset' + Dex.islRegulations[r].id;
+					if (fid.slice(-suffix.length) === suffix) { reg = Dex.islRegulations[r]; break; }
+				}
+			}
+			var label = BattleLog.escapeFormat(format.id);
+			if (reg) {
+				var match = /^(.*?)\s+\S+\s+\[[^\]]+\]$/.exec(label); // "ISL Regulation Set α [Alpha]" -> "ISL Regulation Set Alpha"
+				label = (match ? match[1] : label) + ' ' + reg.name;
+			}
+			var color = reg ? reg.color : '#555555';
+			var letterHtml = reg ? '<span aria-hidden="true" style="position:absolute;z-index:0;bottom:-10px;right:12px;font:bold 48px/1 Verdana;color:#fff;opacity:0.9;pointer-events:none;">' + reg.letter + '</span>' : '';
+			return '<li style="margin:5px"><button name="selectFormat" value="' + formatid + '" class="ladder-format-card" style="position:relative;display:block;overflow:hidden;width:320px;max-width:100%;min-height:32px;padding:8px 10px;border:0;border-radius:6px;background:#fff;text-align:left;cursor:pointer;">' +
+				letterHtml + '<span style="position:absolute;inset:0;z-index:1;background:' + color + '8c;"></span>' +
+				'<strong style="position:relative;z-index:2;color:#fff;font:bold 11pt Verdana;text-shadow:0 1px 2px rgba(0,0,0,.4);">' + label + '</strong></button></li>';
 		},
 		submitSearch: function (e) {
 			e.preventDefault();

@@ -1,3 +1,4 @@
+//region Config & Globals
 function toId() { // toId has been renamed toID
 	alert("You have an old extension/script for Pokemon Showdown which is incompatible with this client. It needs to be removed or updated.");
 }
@@ -110,6 +111,7 @@ function toId() { // toId has been renamed toID
 		app.tryJoinRoom(tab);
 		return false;
 	};
+	//region User
 	var User = this.User = Backbone.Model.extend({
 		defaults: {
 			name: '',
@@ -317,6 +319,7 @@ function toId() { // toId has been renamed toID
 			$.cookie('showdown_username', (name !== undefined) ? name : this.get('name'), { expires: 14 });
 		}
 	});
+	//region App
 	this.App = Backbone.Router.extend({
 		root: '/',
 		routes: { '*path': 'dispatchFragment' },
@@ -739,7 +742,14 @@ function toId() { // toId has been renamed toID
 			if (!Config.testclient && location.search && window.history) { history.replaceState(null, null, location.pathname); }
 			if (fragment && fragment.includes('.')) fragment = '';
 			this.fragment = fragment = toRoomid(fragment || '');
-			if (this.initialFragment === undefined) this.initialFragment = fragment;
+			var isInitial = this.initialFragment === undefined;
+			if (isInitial) this.initialFragment = fragment;
+			// Too narrow for both panels: open the lobby tab but keep Home showing instead of the right panel
+			if (isInitial && fragment === 'lobby' && this.rooms['lobby'] && this.rooms['lobby'].isSideRoom && this.curRoom && this.curRoom.id === '' && !this.curSideRoom) {
+				this.navigate('', { replace: true });
+				this.updateTitle(this.curRoom);
+				return;
+			}
 			this.tryJoinRoom(fragment);
 			this.updateTitle(this.rooms[fragment]);
 		},
@@ -817,6 +827,7 @@ function toId() { // toId has been renamed toID
 				return;
 			}
 			this.send('/utm ' + packedTeam);
+			if (team && team.trainer && !(team.capacity > 10)) this.send('/utmtrainer ' + team.trainer); // /utm resets it, so it goes second
 			callback();
 		},
 		// Receive from sim server
@@ -1061,6 +1072,7 @@ function toId() { // toId has been renamed toID
 			for (var i = 0; i < ignoreList.length; i++) { ignore[ignoreList[i]] = 1; }
 			return ignore;
 		},
+		//region Groups & Formats
 		parseGroups: function (groupsList) {
 			var data = null;
 			try { data = JSON.parse(groupsList); } 
@@ -1147,7 +1159,7 @@ function toId() { // toId has been renamed toID
 					var teambuilderFormatName = '';
 					if (isTeambuilderFormat) {
 						teambuilderFormatName = name;
-						if (id.slice(0, 3) !== 'gen') { teambuilderFormatName = '[Gen 6] ' + name; }
+						if (id.slice(0, 3) !== 'gen') { teambuilderFormatName = '[Gen 9] ' + name; }
 						var parenPos = teambuilderFormatName.indexOf('(');
 						if (parenPos > 0 && name.slice(-1) === ')') { teambuilderFormatName = $.trim(teambuilderFormatName.slice(0, parenPos)); } // variation of existing tier
 						if (teambuilderFormatName !== name) {
@@ -1209,6 +1221,7 @@ function toId() { // toId has been renamed toID
 			if (columnChanged) app.supports['formatColumns'] = true;
 			this.trigger('init:formats');
 		},
+		//region Replays & Global Listeners
 		uploadReplay: function (data) {
 			var id = data.id;
 			var serverid = Config.server.id && toID(Config.server.id.split(':')[0]);
@@ -1374,7 +1387,20 @@ function toId() { // toId has been renamed toID
 				'lobby': ChatRoom,
 				'staff': ChatRoom,
 				'resources': ResourceRoom,
+				'dex': DexRoom,
+				'damage-calc': DamageCalcRoom,
+				'battlecalc': BattleCalcRoom,
+				'priority-chart': PriorityChartRoom,
+				'formats-rules': FormatsRulesRoom,
+				'mechanics': MechanicsRoom,
+				'type-chart': TypeChartRoom,
+				'speed-tiers': SpeedTiersRoom,
+				'height-tiers': HeightTiersRoom,
+				'weight-tiers': WeightTiersRoom,
+				'changelog': ChangelogRoom,
+				'patch-notes': PatchNotesRoom,
 				'testbattle': TestBattleRoom,
+				'ytpanelcreator': YtPanelRoom,
 				'constructor': ChatRoom
 			};
 			var typeTable = {
@@ -1390,6 +1416,7 @@ function toId() { // toId has been renamed toID
 			if (!type) {
 				if (id.startsWith('battle-') || id.startsWith('game-')) { type = BattleRoom; } 
 				else if (id.startsWith('view-')) { type = HTMLRoom; } 
+				else if (id.startsWith('patchnote-')) { type = PatchNoteRoom; } 
 				else { type = ChatRoom; }
 			}
 			var room = this.rooms[id] = new type({
@@ -1403,8 +1430,11 @@ function toId() { // toId has been renamed toID
 				if (this.curSideRoom === oldRoom) this.curSideRoom = room;
 				if (this.sideRoom === oldRoom) this.sideRoom = room;
 			}
-			if (['', 'teambuilder', 'ladder', 'rooms', 'resources'].indexOf(room.id) < 0) {
-				if (room.isSideRoom) { this.sideRoomList.push(room); } 
+			// A tool tab (Dex, Height Tiers, ...) comes back on the side it was last put on, so a refresh doesn't send it to the left.
+			var savedSide = this.getSavedRoomSide(room.id);
+			if (savedSide) room.isSideRoom = savedSide === 'right';
+			if (['', 'rooms'].indexOf(room.id) < 0) {
+				if (room.isSideRoom) { this.sideRoomList.push(room); }
 				else { this.roomList.push(room); }
 			}
 			return room;
@@ -1441,8 +1471,9 @@ function toId() { // toId has been renamed toID
 				room.focus(null, true);
 				return true;
 			}
-			if (this.curSideRoom === room) { this.sideRoom = this.curSideRoom = this.sideRoomList[0] || null; }
+			if (this.curSideRoom === room) { this.sideRoom = this.curSideRoom = this.findQueuedSideRoom(); }
 			room.isSideRoom = false;
+			this.saveRoomSide(room, 'left');
 			if (this.curRoom) {
 				this.curRoom.hide();
 				this.curRoom = null;
@@ -1461,6 +1492,7 @@ function toId() { // toId has been renamed toID
 			}
 			if (this.curRoom === room) { this.curRoom = this.roomList[this.roomList.length - 1] || this.rooms['']; }
 			room.isSideRoom = true;
+			this.saveRoomSide(room, 'right');
 			if (this.curSideRoom) {
 				this.curSideRoom.hide();
 				this.curSideRoom = null;
@@ -1469,6 +1501,42 @@ function toId() { // toId has been renamed toID
 			this.updateLayout();
 			// if (this.curRoom.id === id) this.navigate(id);
 			room.focus(null, true);
+		},
+		findQueuedSideRoom: function () { return this.sideRoomList[0] || null; },
+		// Which side each tool tab was last on, kept in prefs. Chat and battle rooms have their own rules (autojoin, the right-panel-battles option).
+		SIDE_REMEMBERED_ROOMS: ['teambuilder', 'ladder', 'battles', 'resources', 'dex', 'damage-calc', 'battlecalc', 'priority-chart', 'formats-rules', 'mechanics', 'type-chart', 'speed-tiers', 'height-tiers', 'weight-tiers', 'testbattle', 'ytpanelcreator', 'changelog', 'patch-notes'],
+		getSavedRoomSide: function (id) {
+			if (this.SIDE_REMEMBERED_ROOMS.indexOf(id) < 0) return null;
+			var sides = Dex.prefs('roomsides');
+			return (sides && sides[id]) || null;
+		},
+		saveRoomSide: function (room, side) {
+			if (this.SIDE_REMEMBERED_ROOMS.indexOf(room.id) < 0) return;
+			var sides = $.extend({}, Dex.prefs('roomsides') || {});
+			if (sides[room.id] === side) return;
+			sides[room.id] = side;
+			Storage.prefs('roomsides', sides);
+		},
+		openRoomOnSide: function (id, side) {
+			var room = this.rooms[id];
+			if (room) {
+				if (room.rejoin) room.rejoin();
+			} else {
+				room = this._addRoom(id);
+			}
+			var wantRight = (side === 'right');
+			// Move the tab between lists like moveRoomBy.
+			var fromList = wantRight ? this.roomList : this.sideRoomList;
+			var index = fromList.indexOf(room);
+			if (index >= 0) {
+				fromList.splice(index, 1);
+				if (wantRight) this.sideRoomList.unshift(room);
+				else this.roomList.push(room);
+			}
+			if (!wantRight) return this.focusRoomLeft(id);
+			this.focusRoomRight(id);
+			// Too narrow for a split: show it in full, the same way a right-panel battle does.
+			if (this.curSideRoom !== room) this.focusRoom(id);
 		},
 		// This is the function for handling the two-panel layout
 		updateLayout: function () {
@@ -1495,11 +1563,13 @@ function toId() { // toId has been renamed toID
 			var available = $(window).width();
 			if (this.curRoom.isSideRoom) {
 				// we're trying to focus a side room
-				if (available >= this.rooms[''].tinyWidth + leftMinMain) {
+				var fixedSide = !!this.curRoom.preferredSideWidth;
+				if (fixedSide ? available >= this.rooms[''].menuWidth + leftMin : available >= this.rooms[''].tinyWidth + leftMinMain) {
 					// it fits to the right of the main menu, so do that
 					this.curSideRoom = this.sideRoom = this.curRoom;
 					this.curRoom = this.rooms[''];
 					leftMin = this.curRoom.tinyWidth;
+					if (fixedSide) leftMinMain = this.curRoom.menuWidth;
 					rightMin = (this.sideRoom.minWidth || this.sideRoom.bestWidth);
 				} else if (this.sideRoom) {
 					// nooo, doesn't fit
@@ -1514,7 +1584,7 @@ function toId() { // toId has been renamed toID
 				}
 			} else if (this.curRoom.id === '') {
 				leftMin = this.curRoom.tinyWidth;
-				leftMinMain = leftMin;
+				leftMinMain = this.sideRoom.preferredSideWidth ? this.curRoom.menuWidth : leftMin;
 			}
 			// curRoom and sideRoom are now set so that curRoom is the left room and sideRoom is the intended right room
 			if (available < leftMinMain + rightMin) {
@@ -1530,6 +1600,18 @@ function toId() { // toId has been renamed toID
 				return;
 			}
 			this.curSideRoom = this.sideRoom;
+			if (this.curRoom.id === '' && this.sideRoom.preferredSideWidth) {
+				// Home shrinks to its menu column so a fixed-layout side room gets its full width.
+				var homeWidth = Math.max(this.curRoom.menuWidth, available - this.sideRoom.preferredSideWidth);
+				if (homeWidth < this.curRoom.tinyWidth) {
+					// Home's own content only needs its fixed menu column, not the mobile-stacked tiny-layout.
+					this.curRoom.$el.removeClass('tiny-layout');
+					this.curRoom.show('left', homeWidth);
+					this.curSideRoom.show('right', homeWidth);
+					this.topbar.updateTabbar();
+					return;
+				}
+			}
 			if (leftMin === this.curRoom.tinyWidth) {
 				if (available < this.curRoom.bestWidth + 770) {
 					// there's only room for the tiny layout :(
@@ -1795,6 +1877,7 @@ function toId() { // toId has been renamed toID
 			return source;
 		}
 	});
+	//region Room Base
 	this.Room = Backbone.View.extend({
 		className: 'ps-room',
 		constructor: function (options) {
@@ -1919,6 +2002,7 @@ function toId() { // toId has been renamed toID
 		notificationClass: '',
 		notifications: null,
 		subtleNotification: false,
+		//region Notifications
 		notify: function (title, body, tag, once) {
 			if (once && app.focused && (this === app.curRoom || this === app.curSideRoom)) return;
 			if (!tag) tag = 'message';
@@ -2082,6 +2166,7 @@ function toId() { // toId has been renamed toID
 			delete this.app;
 		}
 	});
+	//region Popup Base
 	var Popup = this.Popup = Backbone.View.extend({
 		// If type is 'modal', background will turn gray and popup won't be
 		// dismissible except by interacting with it.
@@ -2200,6 +2285,7 @@ function toId() { // toId has been renamed toID
 			this.callback(data.data);
 		}
 	});
+	//region User Popups
 	Config.groups = Config.groups || {
 		'#': {
 			name: "Room Owner (#)",
@@ -2455,6 +2541,7 @@ function toId() { // toId has been renamed toID
 			app.dismissPopups();
 		}
 	});
+	//region System Popups
 	var ReconnectPopup = this.ReconnectPopup = Popup.extend({
 		type: 'modal',
 		initialize: function (data) {

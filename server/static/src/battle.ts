@@ -79,6 +79,7 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	level = 100;
 	gender: Dex.GenderName = 'N';
 	shiny = false;
+	appearance: 'regular' | 'dull' | 'shiny' = 'regular';
 	hpcolor: HPColor = 'g';
 	moves: string[] = [];
 	ability = '';
@@ -149,7 +150,12 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	webArmorCur = 0;
 	webArmorMax = 0;
 	maxStockpile = 6;
+	/** Toxic Terrain poison buildup, mirrored from the sim via `-toxicterrainbuildup`; persists across switching and drains once terrain is left. */
+	toxicTerrainBuildup = 0;
+	toxicTerrainThreshold = 3;
 	guardActionMoveId = '';
+	/** The set's own Guard Action, revealed when it was used without an item/ability forcing it. */
+	guardActionBaseId = '' as ID;
 	guardActionCur = 0;
 	guardActionMax = 0;
 	/** Dreamer's dreamed species so far this cycle (up to 3, oldest first), mirrored from the sim via `-dreamerdream`. */
@@ -187,6 +193,7 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 		this.name = data.name;
 		this.level = data.level;
 		this.shiny = data.shiny;
+		this.appearance = data.appearance || (data.shiny ? 'shiny' : 'regular');
 		this.gender = data.gender || 'N';
 		this.ident = data.ident;
 		this.terastallized = data.terastallized || '';
@@ -307,6 +314,7 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 		if (details === this.details) return true;
 		if (this.searchid) return false;
 		if (details.includes(', shiny')) { if (this.checkDetails(details.replace(', shiny', ''))) return true; }
+		if (details.includes(', dull')) { if (this.checkDetails(details.replace(', dull', ''))) return true; }
 		// the actual forme was hidden on Team Preview
 		details = details.replace(/(-[A-Za-z0-9-]+)?(, |$)/, '-*$2');
 		return (details === this.details);
@@ -316,9 +324,9 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 		return this.ident.substr(0, 2) + slots[this.slot] + this.ident.substr(2);
 	}
 	removeVolatile(volatile: ID) {
-		this.side.battle.scene.removeEffect(this, volatile);
 		if (!this.hasVolatile(volatile)) return;
 		delete this.volatiles[volatile];
+		this.side.battle.scene.removeEffect(this, volatile);
 	}
 	addVolatile(volatile: ID, ...args: any[]) {
 		if (this.hasVolatile(volatile) && !args.length) return;
@@ -653,31 +661,14 @@ export class Side {
 	behindy(offset: number) { return this.y + (!this.isFar ? 1 : -1) * offset; }
 	leftof(offset: number) { return (!this.isFar ? -1 : 1) * offset; }
 	behind(offset: number) { return this.z + (!this.isFar ? -1 : 1) * offset; }
-	/**
-	 * Snapshots anything genuinely learned this game into setKnowledge, before the Pokemon
-	 * objects that learned it are destroyed. Called from the 'gamenum' handler (fires at the
-	 * start of every game in a Best-of set, whether or not the format uses team preview) -
-	 * NOT from clearPokemon() itself, since a format without team preview never sends
-	 * |clearpoke| between games and this knowledge still needs to survive that transition.
-	 */
 	snapshotKnowledge() {
 		for (let i = 0; i < this.pokemon.length; i++) {
 			const pokemon = this.pokemon[i];
 			const known = this.setKnowledge[i] || {};
 			if (pokemon.trueItem) known.item = pokemon.trueItem;
-			// trueAbility, not baseAbility - this format's Skill Swap deliberately swaps
-			// baseAbility along with ability (see Pokemon.swapAbilities), so baseAbility alone
-			// can't tell a genuinely-native ability from a swapped-in one. Not bulletproof:
-			// trueAbility itself is only as good as the first non-borrowed rememberAbility()
-			// call, and a Skill Swap that lands before this Pokemon's own ability was ever
-			// otherwise revealed will still end up recorded as if it were native.
 			if (pokemon.trueAbility) known.ability = pokemon.trueAbility;
 			if (pokemon.teraType) known.teraType = pokemon.teraType;
 			if (pokemon.speciesForme) known.species = pokemon.speciesForme;
-			// '*'-prefixed entries are moves borrowed via Transform, not genuinely learned by
-			// this Pokemon's own set - exclude those. Union with anything already known from
-			// an earlier game rather than overwriting, since different games can reveal
-			// different moves out of the same 4-move set.
 			const newMoves = pokemon.moveTrack.map(entry => entry[0]).filter(name => !name.startsWith('*'));
 			if (newMoves.length) { known.moves = Array.from(new Set([...(known.moves || []), ...newMoves])); }
 			this.setKnowledge[i] = known;
@@ -956,7 +947,7 @@ export class Side {
 		pokemon.details = pokemon.details.replace(/, tera:[a-z]+/i, '');
 		pokemon.searchid = pokemon.searchid.replace(/, tera:[a-z]+/i, '');
 		if (pokemon.side.faintCounter < 100) pokemon.side.faintCounter++;
-		if (toID(pokemon.getSpeciesForme()) === 'necrozmaultra') this.battle.scene.necrozmaUltraFaintCheck(pokemon);
+		this.battle.scene.updateNecrozmaBgm();
 		this.battle.scene.animFaint(pokemon);
 	}
 	destroy() {
@@ -989,6 +980,7 @@ export interface PokemonDetails {
 	speciesForme: string;
 	level: number;
 	shiny: boolean;
+	appearance?: 'regular' | 'dull' | 'shiny';
 	gender: Dex.GenderName | '';
 	ident: string;
 	terastallized: string;
@@ -1022,7 +1014,6 @@ export interface ServerPokemon extends PokemonDetails, PokemonHealth {
 	/** currently an ID, will revise to name */
 	ability?: string;
 	/** currently an ID, will revise to name */
-	/** currently an ID, will revise to name */
 	baseAbility2?: string;
 	/** currently an ID, will revise to name */
 	ability2?: string;
@@ -1036,9 +1027,10 @@ export interface ServerPokemon extends PokemonDetails, PokemonHealth {
 	weaponDurability?: number;
 	maxWeaponDurability?: number;
 	weaponRecoveryLeft?: number;
-	heightmm?: number;
+	heightcm?: number;
 	weighthg?: number;
 	size?: string;
+	guardAction?: string;
 }
 export class Battle {
 	scene: BattleSceneStub;
@@ -1138,7 +1130,7 @@ export class Battle {
 	lastGameWinnerSeat: 'p1' | 'p2' | null = null;
 	/** Ready-up/pause state between games of a Best-of set; null outside that window. See 'bestofwait'. */
 	bestOfWait: BestOfWaitState | null = null;
-	gameType: 'singles' | 'doubles' | 'triples' | 'multi' | 'freeforall' | 'rotation' = 'singles';
+	gameType: 'singles' | 'doubles' | 'multi' | 'freeforall' | 'rotation' = 'singles';
 	compatMode = true;
 	rated: string | boolean = false;
 	rules: { [ruleName: string]: 1 | undefined } = {};
@@ -1213,7 +1205,7 @@ export class Battle {
 			const scale = (width / 640);
 			this.scene.$frame?.css('transform', `scale(${scale})`);
 			this.scene.$frame?.css('transform-origin', 'top left');
-			this.scene.$frame?.css('margin-bottom', `${360 * scale - 360}px`);
+			this.scene.$frame?.css('margin-bottom', `${540 * scale - 540}px`);
 			// this.$foeHint.css('transform', 'scale(' + scale + ')');
 		} else {
 			this.scene.$frame?.css('transform', 'none');
@@ -1239,9 +1231,6 @@ export class Battle {
 		for (const [pseudoWeatherName] of this.pseudoWeather) { if (weather === pseudoWeatherName) { return true; } }
 		return false;
 	}
-	// Terrain isn't tracked as a pseudoWeather (see `terrain`/`terrainTimeLeft` above) - it has
-	// its own field, set via the '-terrain' message. Use this instead of hasPseudoWeather()
-	// for terrain checks; hasPseudoWeather() will never match a terrain name.
 	isTerrain(terrain: string) {
 		return this.terrain === toID(terrain);
 	}
@@ -1398,8 +1387,7 @@ export class Battle {
 			return;
 		}
 		if (weather) {
-			if (exactDuration !== undefined) {
-				// Indigo Starstorm doesn't hide exact field-effect duration - use the real value if the server sent one.
+			if (exactDuration !== undefined) { //Indigo Starstorm shows the actual timer, not a guess
 				this.weatherTimeLeft = exactDuration;
 				this.weatherMinTimeLeft = 0;
 			} else {
@@ -1492,9 +1480,7 @@ export class Battle {
 		}
 	}
 	updateTurnCounters() {
-		// Timebreak pauses every other duration-driven timer (see the matching skip in
-		// sim/battle.ts's fieldEvent) - single-tick per-turn flags (clearTurnstatuses) aren't a
-		// "timer" and still reset normally, matching the sim's own single-tick exemption there.
+		// Timebreak pauses every other duration-driven timer
 		const timebreakActive = this.pseudoWeather.some(([name]) => toID(name) === 'timebreak');
 		if (!timebreakActive) {
 			for (const pWeather of this.pseudoWeather) {
@@ -1636,6 +1622,47 @@ export class Battle {
 		}
 		this.scene.animReset(pokemon);
 	}
+	/** Reveals the item/ability behind a used Guard Action when it's the only candidate that could have produced it. */
+	inferGuardActionSource(poke: Pokemon, usedId: ID, baseId: ID) {
+		if (baseId === usedId) return;
+		// With a base, an upgrade changed it; without one, an item/ability forced it.
+		const produces = (source: Dex.Item | Dex.Ability) => baseId ?
+			(source.guardActionUpgrades?.[baseId] === usedId || source.guardActionConditions.some(c => c.upgrades[baseId] === usedId)) :
+			toID(source.forcedGuardAction) === usedId;
+		const known = [poke.item && this.dex.items.get(poke.item), poke.ability && this.dex.abilities.get(poke.ability),
+			poke.ability2 && this.dex.abilities.get(poke.ability2)];
+		if (known.some(source => source && source.exists && produces(source))) return;
+		const species = this.dex.species.get(poke.getSpeciesForme());
+		const speciesAbilities = Object.values(species.abilities) as string[];
+		const abilitiesKnown = !!poke.ability && (!!poke.ability2 || speciesAbilities.length < 2);
+		const abilityCandidates = abilitiesKnown ? [] : speciesAbilities.map(name => this.dex.abilities.get(name))
+			.filter((ability, i, all) => ability.exists && produces(ability) && all.findIndex(a => a.id === ability.id) === i);
+		let itemNames = poke.item ? [] : poke.side.teamsheetItems.filter((name): name is string => !!name);
+		if (!poke.item && !itemNames.length) itemNames = Object.keys(window.BattleItems || {});
+		for (const teammate of poke.side.pokemon) {
+			if (teammate === poke || !teammate.item) continue;
+			const teammateItemId = toID(teammate.item);
+			for (let i = 0; i < itemNames.length; i++) {
+				if (toID(itemNames[i]) !== teammateItemId) continue;
+				itemNames.splice(i, 1);
+				break;
+			}
+		}
+		const itemCandidates = itemNames.map(name => this.dex.items.get(name))
+			.filter((item, i, all) => item.exists && produces(item) && all.findIndex(it => it.id === item.id) === i);
+		if (abilityCandidates.length + itemCandidates.length !== 1) return;
+		if (itemCandidates.length) {
+			poke.item = itemCandidates[0].name;
+			poke.revealedItem = itemCandidates[0].name;
+			poke.rememberTrueItem(itemCandidates[0].name);
+			this.scene.updateTeamBar();
+			return;
+		}
+		const ability = abilityCandidates[0];
+		const slot = speciesAbilities.findIndex(name => toID(name) === ability.id) % 2 === 1 ? 2 : 1;
+		poke.rememberAbility(ability.name, false, slot);
+		if (slot === 2) { poke.revealedAbility2 = ability.name; } else { poke.revealedAbility = ability.name; }
+	}
 	activateAbility(pokemon: Pokemon | null, effectOrName: Dex.Effect | string, isNotBase?: boolean, slot: 1 | 2 = 1, isCounter?: boolean) {
 		if (!pokemon || !effectOrName) return;
 		if (typeof effectOrName !== 'string') {
@@ -1647,16 +1674,6 @@ export class Battle {
 		const revealedName = Dex.abilities.get(effectOrName).name;
 		if (slot === 2) { pokemon.revealedAbility2 = revealedName; } else { pokemon.revealedAbility = revealedName; }
 	}
-	// The effectiveness-tooltip chain payload can name a specific ability (Thick Fat resisting Fire,
-	// Sap Sipper blocking Grass, ...) that the type chart alone would never have revealed - the popup
-	// showing it up is itself a genuine reveal, exactly like an explicit ability-activation message,
-	// so it has to feed Pokemon#rememberAbility the same way or the separate "Ability Set" tooltip
-	// never finds out this happened. No abilityActivateAnim here (unlike activateAbility above) -
-	// this fires on every hit that merely *displays* the row, most of which the player has already
-	// seen the caption banner for; a flashy activation banner on top would be redundant, not new
-	// information. Every current tag names the *defending* Pokemon's own ability except Phantom
-	// Frost, the sole attacker-side source shipped so far - excluded here since attributing it would
-	// need the attacker, not `poke` (this message's target).
 	revealAbilitiesFromChain(poke: Pokemon, kwArgs: KWArgs) {
 		const entriesStr = kwArgs.chain?.split('##')[1];
 		if (!entriesStr) return;
@@ -1989,18 +2006,10 @@ export class Battle {
 		case '-resisted': {
 			let poke = this.getPokemon(args[1]);
 			if (poke) {
-				// A genuine immunity (the type chart's fully-immune sentinel, or a flag-based
-				// immunity like Flying's `sweep` or Grass's `powder`) is routed through '-resisted'
-				// rather than '-immune' so it still carries the '[chain]' payload the effectiveness
-				// tooltip needs - but that's an implementation detail, not a real resist, so the
-				// floating battle popup should read the same as '-immune' does, not 'Resist'.
 				const isActuallyImmune = args[2] === "It's immune..." || args[2] === "It doesn't affect [POKEMON]...";
 				this.scene.resultAnim(poke, isActuallyImmune ? 'Immune' : 'Resist', 'neutral');
 				this.revealAbilitiesFromChain(poke, kwArgs);
 			}
-			// A plain type-chart immunity/resist never carries '[from]' - only an ability blocking
-			// the hit itself (Battle#abilityImmuneMessage) does, so this only ever fires for those,
-			// matching how '-immune' has always shown its own "[Pokemon's Ability]" banner.
 			if (kwArgs.from && poke) { this.activateAbility(this.getPokemon(kwArgs.of) || poke, Dex.getEffect(kwArgs.from)); }
 			if (this.activeMoveIsSpread) kwArgs.spread = '.';
 			this.log(args, kwArgs);
@@ -2019,6 +2028,9 @@ export class Battle {
 			if (poke) {
 				poke.guardActionCur = parseInt(args[2], 10) || 0;
 				poke.guardActionMax = parseInt(args[3], 10) || 0;
+				if (args[4]) poke.guardActionMoveId = toID(args[4]);
+				if (args[5]) poke.guardActionBaseId = toID(args[5]);
+				if (args[4]) this.inferGuardActionSource(poke, toID(args[4]), toID(args[5]));
 			}
 			break;
 		}
@@ -2074,7 +2086,7 @@ export class Battle {
 		case '-heightweight': {
 			let poke = this.getPokemon(args[1]);
 			if (poke) {
-				const heightm = Number(args[2]) / 1000;
+				const heightm = Number(args[2]) / 100;
 				const weightkg = Number(args[3]) / 10;
 				poke.currentHeightm = heightm;
 				poke.currentWeightkg = weightkg;
@@ -2340,6 +2352,14 @@ export class Battle {
 			this.scene.updateStatbarIfExists(poke);
 			break;
 		}
+		case '-toxicterrainbuildup': {
+			const poke = this.getPokemon(args[1]);
+			if (!poke) break;
+			const [currentText, maxText] = (args[2] || '').split('/');
+			poke.toxicTerrainBuildup = parseInt(currentText || '0', 10) || 0;
+			poke.toxicTerrainThreshold = parseInt(maxText || '3', 10) || 3;
+			break;
+		}
 		case '-terashell': {
 			const poke = this.getPokemon(args[1]);
 			if (poke) { poke.teraShellUsed = args[2] ? args[2].split(',') : []; }
@@ -2367,10 +2387,6 @@ export class Battle {
 			this.syncServerItem(poke, item.id);
 			poke.removeVolatile('airballoon' as ID);
 			if (item.id === 'airballoon') poke.addVolatile('airballoon' as ID);
-			// Only a handful of these effect.id values genuinely reveal poke's OWN set item -
-			// pickup (a scavenged item, not poke's own), magician/pickpocket/thief/covet
-			// (stolen, not poke's own), bestow/switcheroo/trick (received via a transfer, not
-			// poke's own) all put a DIFFERENT item in poke's hands and must NOT count here.
 			if (!effect.id || ['frisk', 'recycle', 'harvest'].includes(effect.id)) { poke.rememberTrueItem(item.name); }
 			if (effect.id) {
 				switch (effect.id) {
@@ -2394,9 +2410,6 @@ export class Battle {
 					// falls through
 				case 'thief':
 				case 'covet':
-					// simulate the removal of the item from the ofpoke - item.name here is
-					// ofpoke's own true original item (the one just stolen from them), not
-					// poke's, so it's ofpoke whose trueItem this reveals.
 					ofpoke!.item = '';
 					ofpoke!.itemEffect = '';
 					ofpoke!.prevItem = item.name;
@@ -2437,9 +2450,6 @@ export class Battle {
 			let poke = this.getPokemon(args[1])!;
 			let item = Dex.items.get(args[2]);
 			let effect = Dex.getEffect(kwArgs.from);
-			// This always reveals poke's own true item - whether it's self-consumed (eaten
-			// berry, gem) or externally ended (Knock Off, Fling target), poke is always the
-			// item's real owner here.
 			poke.rememberTrueItem(item.name);
 			if (this.gen > 4 || effect.id !== 'knockoff') {
 				poke.item = '';
@@ -2603,6 +2613,7 @@ export class Battle {
 			poke.details = args[2];
 			poke.searchid = args[1].substr(0, 2) + args[1].substr(args[1].indexOf(':')) + '|' + args[2];
 			this.scene.animTransform(poke, true, true);
+			this.scene.updateNecrozmaBgm();
 			this.log(args, kwArgs);
 			break;
 		}
@@ -2620,9 +2631,10 @@ export class Battle {
 			const speciesForme = (targetForme && !targetForme[1].endsWith('-Gmax')) ? targetForme[1] : tpoke.speciesForme;
 			const pokemon = tpoke;
 			const shiny = tpoke.shiny;
+			const appearance = tpoke.appearance;
 			const gender = tpoke.gender;
 			const level = tpoke.level;
-			poke.addVolatile('transform' as ID, pokemon, shiny, gender, level);
+			poke.addVolatile('transform' as ID, pokemon, shiny, gender, level, appearance);
 			poke.addVolatile('formechange' as ID, speciesForme);
 			for (const trackedMove of tpoke.moveTrack) { poke.rememberMove(trackedMove[0], 0); }
 			this.scene.animTransform(poke);
@@ -2630,6 +2642,13 @@ export class Battle {
 			this.log(['-transform', args[1], args[2], tpoke.speciesForme], kwArgs);
 			break;
 		}
+		// PLACEHOLDER (custom forme shift animation scrapped for now: the Ride formes use the standard forme change animation). The server no longer sends |-formeshift|; kept here to bring the custom animation back.
+		// case '-formeshift': {
+		// // |-formeshift|POKEMON|FROM|TO - the server's custom forme transition (Koraidon / Miraidon Ride formes); the |detailschange| right after it applies the new forme.
+		// let poke = this.getPokemon(args[1])!;
+		// this.scene.animFormeShift(poke, args[2], args[3]);
+		// break;
+		// }
 		case '-formechange': {
 			let poke = this.getPokemon(args[1])!;
 			let species = Dex.species.get(args[2]);
@@ -2643,6 +2662,7 @@ export class Battle {
 			if (!kwArgs.silent) { this.activateAbility(poke, fromeffect); }
 			poke.addVolatile('formechange' as ID, species.name); // the formechange volatile reminds us to revert the sprite change on switch-out
 			this.scene.animTransform(poke, true);
+			this.scene.updateNecrozmaBgm();
 			this.log(args, kwArgs);
 			break;
 		}
@@ -2675,31 +2695,18 @@ export class Battle {
 			}
 			this.scene.animTransform(poke, true, lockForme);
 			this.scene.resetStatbar(poke);
-			// Refresh immediately so the topbar's Tera badge appears (full opacity) the moment
-			// this happens, rather than waiting on some unrelated event to next call
-			// updateStatbars()/updateTeamBar().
 			this.scene.updateTeamBar();
 			this.log(args, kwArgs);
 			break;
 		}
 		case '-unterastallize': {
 			const poke = this.getPokemon(args[1])!;
-			// args[2] is usually the previous tera type, but we don't really need it to revert visuals
-			// const prevType = Dex.types.get(args[2]).name;
-			// Undo the visible/state changes made in -terastallize
 			poke.terastallized = '';
-			// IMPORTANT: do NOT clear poke.teraType permanently — that's the mon's tera type
-			// (your request-side data uses teraType to re-enable tera later)
-			// So leave poke.teraType as-is.
-			// Remove the ", tera:Type" tag you appended to details/searchid in -terastallize
 			poke.details = poke.details.replace(/, tera:[^,]+/i, '');
 			poke.searchid = poke.searchid.replace(/, tera:[^,]+/i, '');
 			// Revert the sprite and refresh the statbar
 			this.scene.animTransform(poke, true);
 			this.scene.resetStatbar(poke);
-			// Dim the topbar's Tera badge back down immediately - Tera isn't permanent in this
-			// format (the Tera Charge mechanic lets it drain and revert mid-game), so the badge
-			// needs to react to this exact event, not just to a fresh game starting.
 			this.scene.updateTeamBar();
 			this.log(args, kwArgs);
 			break;
@@ -2713,11 +2720,6 @@ export class Battle {
 			this.activateAbility(ofpoke || poke, fromeffect);
 			switch (effect.id) {
 			case 'typechange':
-				// Deliberately ignored while Terastallized for every other source (Soak, Camouflage,
-				// Reflect Type, etc. - none of those apply over a Tera type per the real sim logic
-				// either) - but Tera Shell is a genuine, sim-verified exception: it adds a real
-				// second type on top of the Tera type (see Pokemon#getTypes in sim/pokemon.ts), and
-				// this exact message is how the client learns what that second type actually is.
 				if (poke.terastallized && fromeffect.id !== 'terashell') break;
 				if (ofpoke && fromeffect.id === 'reflecttype') { poke.copyTypesFrom(ofpoke); } 
 				else {
@@ -2943,6 +2945,12 @@ export class Battle {
 					break;
 				case 'substitute':
 					this.scene.resultAnim(poke, 'Faded', 'bad');
+					break;
+				case 'shadowclone':
+					for (const id of ['substitute', 'transform', 'formechange', 'typechange', 'typeadd']) poke.removeVolatile(id as ID);
+					poke.ability = poke.baseAbility;
+					poke.ability2 = poke.baseAbility2;
+					this.scene.resultAnim(poke, 'Clone faded', 'bad');
 					break;
 				case 'stockpile':
 					poke.removeVolatile('stockpile1' as ID);
@@ -3228,11 +3236,6 @@ export class Battle {
 		case '-sideend': {
 			let side = this.getSide(args[1]);
 			let effect = Dex.getEffect(args[2]);
-			// let from = Dex.getEffect(kwArgs.from);
-			// let ofpoke = this.getPokemon(kwArgs.of);
-			// Stealth Rock's "lifted into the air" removal animation is specifically for being
-			// swept away by Turbulent Winds/Delta Stream - any other removal (Rapid Spin, Defog,
-			// Court Change, etc.) should just vanish instantly, not fly upward for no reason.
 			const windSwept = effect.id === 'stealthrock' &&
 				['turbulentwinds', 'deltastream'].includes(toID(kwArgs.from));
 			side.removeSideCondition(effect.name, effect.id === 'stealthrock' && !windSwept);
@@ -3245,7 +3248,7 @@ export class Battle {
 			this.log(args, kwArgs);
 			break;
 		}
-				case '-weather': {
+		case '-weather': {
 			let effect = Dex.getEffect(args[1]);
 			let poke = this.getPokemon(kwArgs.of) || undefined;
 			let ability = Dex.getEffect(kwArgs.from);
@@ -3315,11 +3318,6 @@ export class Battle {
 			break;
 		}
 		case '-hint': case '-message': case '-candynamax': {
-			// Unlike '-resisted'/'-supereffective', a plain '-message' effectiveness line (the
-			// "neutrally effective" case, fired when nothing was immune and the total nets to
-			// exactly 0 - exactly what an ability's own contribution canceling a natural weakness
-			// looks like) never names a target in its own args at all. The chain header still does,
-			// so resolve it there instead of skipping the reveal for this one message type.
 			if (args[0] === '-message' && kwArgs.chain) {
 				const targetName = kwArgs.chain.split('##')[0]?.split('~')[5];
 				const poke = targetName ? this.getAllActive().find(p => p.name === targetName) : null;
@@ -3334,36 +3332,6 @@ export class Battle {
 		}
 		}
 	}
-	/*
-	parseSpriteData(name) {
-		let siden = 0,
-			foe = false;
-		while (true) {
-			if (name.substr(0, 6) === 'foeof-') {
-				foe = true;
-				name = name.substr(6);
-			} else if (name.substr(0, 9) === 'switched-') name = name.substr(9);
-			else if (name.substr(0, 9) === 'existing-') name = name.substr(9);
-			else if (name.substr(0, 4) === 'foe-') {
-				siden = this.p2.n;
-				name = name.substr(4);
-			} else if (name.substr(0, 5) === 'ally-') {
-				siden = this.p1.n;
-				name = name.substr(5);
-			} else break;
-		}
-		if (name.substr(name.length - 1) === ')') {
-			let parenIndex = name.lastIndexOf('(');
-			if (parenIndex > 0) {
-				let species = name.substr(parenIndex + 1);
-				name = species.substr(0, species.length - 1);
-			}
-		}
-		if (foe) siden = (siden ? 0 : 1);
-		let data = Dex.species.get(name);
-		return data.spriteData[siden];
-	}
-	*/
 	/**
 	 * @param name Leave blank for Team Preview
 	 * @param pokemonid Leave blank for Team Preview
@@ -3377,6 +3345,7 @@ export class Battle {
 		output.speciesForme = name;
 		output.level = 100;
 		output.shiny = false;
+		output.appearance = 'regular';
 		output.gender = '';
 		output.ident = (!isTeamPreview ? pokemonid : '');
 		output.searchid = (!isTeamPreview ? `${pokemonid}|${details}` : '');
@@ -3387,6 +3356,11 @@ export class Battle {
 		}
 		if (splitDetails[splitDetails.length - 1] === 'shiny') {
 			output.shiny = true;
+			output.appearance = 'shiny';
+			splitDetails.pop();
+		}
+		if (splitDetails[splitDetails.length - 1] === 'dull') {
+			output.appearance = 'dull';
 			splitDetails.pop();
 		}
 		if (splitDetails[splitDetails.length - 1] === 'M' || splitDetails[splitDetails.length - 1] === 'F') {
@@ -3455,14 +3429,6 @@ export class Battle {
 			let pokemon = side.pokemon[i];
 			if (pokemon.fainted) continue;
 			if (pokemon.searchid === searchid) { // exact match
-				// Checked before the "already active" guard below: a |split| pair sends the
-				// same switch-in twice (once per perspective), and this client doesn't
-				// consume/collapse |split| - both lines reach here. If this exact Pokemon is
-				// already active, this is the redundant second line, not a genuinely new
-				// switch; returning the same object (instead of falling through to "not
-				// found") avoids spawning a duplicate that gets pushed to the end of
-				// side.pokemon and desyncs anything indexed against the original team order
-				// (the topbar's item pool in particular).
 				if (slot >= 0) pokemon.slot = slot;
 				return pokemon;
 			}
@@ -3486,12 +3452,6 @@ export class Battle {
 		const side = this.sides[siden];
 		const pokemon = side.addPokemon('', '', details);
 		side.sidebarPokemon.push(pokemon);
-		// Re-apply anything already known about this team slot from an earlier game in the
-		// same Best-of set (see Side.setKnowledge / snapshotKnowledge()) - this is knowledge
-		// the player already legitimately has, independent of whether it's been re-revealed
-		// yet this specific game. Also seed trueItem/trueAbility directly (not just
-		// item/ability) so this doesn't look "not genuinely learned this game" and get lost
-		// at the next snapshot if nothing happens to re-trigger it this game.
 		const known = side.setKnowledge[side.pokemon.length - 1];
 		if (known) {
 			if (known.item) { pokemon.item = known.item; pokemon.trueItem = known.item; }
@@ -3551,7 +3511,6 @@ export class Battle {
 	 * PS's preempt system is intended to show chat messages immediately,
 	 * instead of waiting for the battle to get to the point where the
 	 * message was said.
-	 *
 	 * In addition to being a nice quality-of-life feature, it's also
 	 * important to make sure timer updates happen in real-time.
 	 */
@@ -3559,6 +3518,19 @@ export class Battle {
 		this.run(command, true);
 		this.preemptStepQueue.push(command);
 		this.add(command);
+	}
+	resetBattleState() {
+		this.turn = -1;
+		this.started = false;
+		this.ended = false;
+		this.weather = '' as ID;
+		this.weatherTimeLeft = 0;
+		this.weatherMinTimeLeft = 0;
+		this.pseudoWeather = [];
+		this.lastMove = '';
+		for (const side of this.sides) { if (side) side.reset(); }
+		this.myPokemon = null;
+		this.myAllyPokemon = null;
 	}
 	runMajor(args: Args, kwArgs: KWArgs, preempt?: boolean) {
 		switch (args[0]) {
@@ -3594,23 +3566,28 @@ export class Battle {
 				}
 				if (this.tier.includes(`Let's Go`)) { this.dex = Dex.mod('gen7letsgo' as ID); }
 				if (this.tier.includes('Super Staff Bros')) { this.dex = Dex.mod('gen9ssb' as ID); }
-				if (this.tier.includes('Indigo Starstorm') || this.tier.includes('ISL Regulation Set')) { this.dex = Dex.mod('gen9indigostarstorm' as ID); }
+				if (this.tier.includes('Indigo Starstorm') || this.tier.includes('ISL Regulation Set')) {
+					this.dex = Dex.mod('gen9indigostarstorm' as ID);
+					if (this.scene instanceof BattleScene) this.scene.mod = 'gen9indigostarstorm';
+				}
 				this.log(args);
 				break;
 			}
 			case 'gamenum': { // gamenum|GAMENUMBER|BESTOF - only sent for battles that are part of a Best-of set.
 				// Snapshot outgoing knowledge, then do a clean per-game reset, unconditionally -
-				// done here (not on |clearpoke|) so this works identically whether or not the
-				// format uses team preview (a format without one never sends |clearpoke|
-				// between games at all, and without this, a no-preview game 2 would otherwise
-				// start still showing game 1's stale fainted/HP state until fresh switches
-				// happened to overwrite it). Harmless no-op the first time it ever runs (game 1,
-				// nothing to snapshot yet) and harmless if |clearpoke| also runs right after
-				// (already empty).
 				for (const side of this.sides) {
 					side?.snapshotKnowledge();
-					side?.clearPokemon();
+					side?.reset();
 				}
+				this.weather = '' as ID;
+				this.weatherTimeLeft = 0;
+				this.weatherMinTimeLeft = 0;
+				this.terrain = '' as ID;
+				this.terrainTimeLeft = 0;
+				this.terrainMinTimeLeft = 0;
+				this.terrainBoosted = false;
+				this.pseudoWeather = [];
+				this.scene.clearFieldForNewGame();
 				this.gameNumber = parseInt(args[1], 10) || 0;
 				this.bestOf = parseInt(args[2], 10) || 0;
 				this.p1wins = parseInt(args[3], 10) || 0;
@@ -3658,6 +3635,9 @@ export class Battle {
 				this.subscription?.('bestof');
 				break;
 			}
+			case 'bestofset': { // bestofset|WINNERSEAT - set result, read by the client's daily record
+				break;
+			}
 			case 'gametype': {
 				this.gameType = args[1] as any;
 				this.compatMode = false;
@@ -3686,7 +3666,6 @@ export class Battle {
 					this.nearSide.active = [null, null];
 					this.farSide.active = [null, null];
 					break;
-				case 'triples':
 				case 'rotation':
 					this.nearSide.active = [null, null, null];
 					this.farSide.active = [null, null, null];
@@ -3832,10 +3811,6 @@ export class Battle {
 				break;
 			}
 			case 'teareveal': {
-				// Unlike itemreveal, this is a direct 1:1 attribution (the Tera Type Preview
-				// rule reveals exactly which Pokemon has which Tera Type, not just the set of
-				// types in play) - so it's written straight onto each Pokemon's teraType field
-				// instead of going through the item pool's unattributed-pool mechanism.
 				const { siden } = this.parsePokemonId(args[1]);
 				const side = this.sides[siden];
 				const types = args[2].split(',');
@@ -3884,7 +3859,9 @@ export class Battle {
 				side.clearPokemon();
 				side.teamsheetItems = [];
 				for (const set of team) {
-					const details = set.species + (!set.level || set.level === 100 ? '' : `, L${set.level}`) + (!set.gender || set.gender === 'N' ? '' : `, ${set.gender}`) + (set.shiny ? ', shiny' : '');
+					const appearance = set.appearance || (set.shiny ? 'shiny' : 'regular');
+					const appearanceToken = appearance === 'dull' ? ', dull' : appearance === 'shiny' ? ', shiny' : '';
+					const details = set.species + (!set.level || set.level === 100 ? '' : `, L${set.level}`) + (!set.gender || set.gender === 'N' ? '' : `, ${set.gender}`) + appearanceToken;
 					const pokemon = side.addPokemon('', '', details);
 					// Item is deliberately NOT written to pokemon.item here - open team sheets reveals it as
 					// known-but-unattributed (pooled in the topbar) until it's genuinely revealed in battle.
@@ -3907,8 +3884,9 @@ export class Battle {
 					if (poke.side.active[slot]) { poke.side.switchOut(poke.side.active[slot], kwArgs); }
 					poke.side.switchIn(poke, kwArgs);
 				} 
-				else if (args[0] === 'replace') { poke.side.replace(poke); } 
+				else if (args[0] === 'replace') { poke.side.replace(poke); }
 				else { poke.side.dragIn(poke); }
+				this.scene.updateNecrozmaBgm();
 				this.scene.updateWeather();
 				this.log(args, kwArgs);
 				break;

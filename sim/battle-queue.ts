@@ -56,7 +56,7 @@ export interface FieldAction {
 }
 /** A generic action done by a single pokemon */
 export interface PokemonAction {
-	choice: 'megaEvo' | 'megaEvoX' | 'megaEvoY' | 'megaEvoZ' | 'megaEvoA' | 'megaEvoQ' | 'shift' | 'runSwitch' | 'event' | 'terastallize' | 'teraEmpower' | 'guard';
+	choice: 'megaEvo' | 'megaEvoX' | 'megaEvoY' | 'megaEvoZ' | 'megaEvoA' | 'megaEvoQ' | 'runSwitch' | 'event' | 'terastallize' | 'teraEmpower' | 'guard';
 	priority: number; // priority of the action (higher first)
 	speed: number; // speed of pokemon doing action (higher first if priority tie) 
 	pokemon: Pokemon; // the pokemon doing action 
@@ -126,7 +126,6 @@ export class BattleQueue {
 				teraEmpower: 107,
 				priorityChargeMove: 108,
 				guard: 200,
-				shift: 200,
 				// default is 200 (for moves)
 				residual: 300,
 			};
@@ -200,7 +199,7 @@ export class BattleQueue {
 		}
 	}
 	willAct() {
-		for (const action of this.list) { if (['move', 'switch', 'instaswitch', 'shift'].includes(action.choice)) { return action; } }
+		for (const action of this.list) { if (['move', 'switch', 'instaswitch'].includes(action.choice)) { return action; } }
 		return null;
 	}
 	willMove(pokemon: Pokemon) {

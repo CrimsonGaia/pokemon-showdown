@@ -1,6 +1,7 @@
 import { Dex, toID } from './dex';
 import { moveDisplayCategory } from './dex-moves';
-const CHOOSABLE_TARGETS = new Set(['normal', 'any', 'adjacentAlly', 'adjacentAllyOrSelf', 'adjacentFoe']);
+import { PROTECT_EFFECTS, PROTECT_SIDE_CONDITIONS, type EffectivenessChainEntry } from './pokemon';
+const CHOOSABLE_TARGETS = new Set(['normal', 'adjacentAlly', 'adjacentAllyOrSelf', 'adjacentFoe']);
 /** Move fields that abilities reshape before damage is calculated; Ability Shield restores their pre-ability values. */
 const SHIELD_MOVE_KEYS = ['type', 'type2', 'flags', 'ignoreImmunity', 'critRatio', 'willCrit'];
 export class BattleActions {
@@ -14,7 +15,6 @@ export class BattleActions {
 	}
 	canUseWeaponMove(pokemon: Pokemon, move: ActiveMove) {
 		if (!move.weaponmove) return true;
-		if (move.weaponmoveCallback) return !!move.weaponmoveCallback.call(this.battle, pokemon);
 		if (pokemon.maxWeaponDurability <= 0) return true;
 		return pokemon.weaponDurability > 0;
 	}
@@ -24,6 +24,7 @@ export class BattleActions {
 		return move.weaponDamage || 0;
 	}
 	applyWeaponMoveDamage(pokemon: Pokemon, move: ActiveMove, reason: 'hit' | 'protect') {
+		if (pokemon.maxWeaponDurability <= 0) return 0;
 		const amount = this.getWeaponMoveDamage(move, reason);
 		if (amount <= 0) return 0;
 		return pokemon.damageWeapon(amount);
@@ -366,6 +367,8 @@ export class BattleActions {
 		move = this.battle.runEvent('ModifyMove', pokemon, target, move, move);
 		if (baseTarget !== move.target) { target = this.battle.getRandomTarget(pokemon, move); }
 		if (!move || pokemon.fainted) { return false; }
+		// Ride formes (Koraidon-Ride / Miraidon-Ride) shift back to their base forme before a damaging move is used.
+		if (move.category !== 'Status') this.leaveRideForme(pokemon, move);
 		let attrs = '';
 		let movename = move.name;
 		if (sourceEffect) attrs += `|[from] ${sourceEffect.fullname}`;
@@ -484,7 +487,7 @@ export class BattleActions {
 		if (move.id === 'helpinghand') return new Array(targets.length).fill(true);
 		const hitResults: boolean[] = [];
 		for (const [i, target] of targets.entries()) {
-			if (target.volatiles['commanding']) { hitResults[i] = false; } 
+			if (target.volatiles['commanding'] || (target.volatiles['hitchhiking'] && target !== pokemon)) { hitResults[i] = false; } 
 			else if (move.id === 'toxic' && pokemon.hasType('Poison')) { hitResults[i] = true; }
 			else { hitResults[i] = this.battle.runEvent('Invulnerability', target, pokemon, move); }
 			if (hitResults[i] === false) {
@@ -530,8 +533,8 @@ export class BattleActions {
 		for (let i = 0; i < targets.length; i++) {
 			if (hitResults[i] === false && move.pierce && !breakImmune[i]) {
 				const target = targets[i];
-				const protectedByVolatile = [ 'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield', 'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2' ].some(effectid => target.volatiles[effectid]);
-				const protectedBySide = [ 'craftyshield', 'matblock', 'quickguard', 'wideguard', ].some(effectid => target.side.getSideCondition(effectid));
+				const protectedByVolatile = PROTECT_EFFECTS.some(effectid => target.volatiles[effectid]);
+				const protectedBySide = PROTECT_SIDE_CONDITIONS.some(effectid => target.side.getSideCondition(effectid));
 				if (protectedByVolatile || protectedBySide) {
 					hitResults[i] = true;
 					target.getMoveHitData(move).pierced = move.pierce;
@@ -545,9 +548,6 @@ export class BattleActions {
 		for (let i = 0; i < targets.length; i++) {
 			if (hitResults[i] !== this.battle.NOT_FAIL) hitResults[i] = hitResults[i] || false;
 			if (hitResults[i] === false) { targets[i].tryLightCharge(pokemon, move); }
-			// a self-targeted light move (e.g. Moonlight) never deals damage to reach the
-			// DamagingHit-based trigger below, and never gets blocked to reach the line above -
-			// count it here instead, regardless of whether its own effect (the heal) succeeds.
 			else if (move.target === 'self') { targets[i].tryLightCharge(pokemon, move); }
 		}
 		return hitResults;
@@ -698,8 +698,8 @@ export class BattleActions {
 			for (const target of targets) {
 				if (this.isProtectionBreakImmune(target, pokemon, move)) continue;
 				let broke = false;
-				for (const effectid of [ 'banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield', 'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2' ]) { if (target.removeVolatile(effectid)) broke = true; }
-				for (const effectid of ['craftyshield', 'matblock', 'quickguard', 'wideguard']) { if (target.side.removeSideCondition(effectid)) broke = true; }
+				for (const effectid of PROTECT_EFFECTS) { if (target.removeVolatile(effectid)) broke = true; }
+				for (const effectid of PROTECT_SIDE_CONDITIONS) { if (target.side.removeSideCondition(effectid)) broke = true; }
 				if (broke) {
 					if (move.id === 'feint') { this.battle.add('-activate', target, 'move: Feint'); }
 					else { this.battle.add('-activate', target, `move: ${move.name}`, '[broken]'); }
@@ -791,9 +791,8 @@ export class BattleActions {
 		let moveDamage: (number | boolean | undefined)[] = [];
 		const isSleepUsable = move.sleepUsable || this.dex.moves.get(move.sourceEffect).sleepUsable;
 		let targetsCopy: (Pokemon | false | null)[] = targets.slice(0);
-		// For move.smartTarget, tracks which actual Pokemon was hit on each iteration (1:1 with
-		// moveDamage) - needed because hit count can exceed targets.length (e.g. Triple Kick's 3
-		// hits vs. 2 possible foes), so `targets[i]`/flat damage[i] indexing isn't safe to reuse.
+		// For move.smartTarget, tracks which actual Pokemon was hit on each iteration - needed because hit count can exceed targets.length 
+		// (e.g. Triple Kick's 3 hits vs. 2 possible foes), so `targets[i]`/flat damage[i] indexing isn't safe to reuse.
 		const smartTargetLog: Pokemon[] = [];
 		let hit: number;
 		for (hit = 1; hit <= targetHits; hit++) {
@@ -805,9 +804,8 @@ export class BattleActions {
 				targetsCopy = [targets[hit - 1]];
 				damage = [damage[hit - 1]];
 			} else if (move.smartTarget && targets.length > 1) {
-				const protectEffects = ['banefulbunker', 'burningbulwark', 'defendorder', 'detect', 'kingsshield', 'obstruct', 'protect', 'silktrap', 'spikyshield', 'mirrorshield', 'guard', 'guardlv2',];
 				const aliveTargets = targets.filter(t => t?.hp);
-				const nonProtecting = aliveTargets.filter(t => !protectEffects.some(id => t.volatiles[id]));
+				const nonProtecting = aliveTargets.filter(t => !PROTECT_EFFECTS.some(id => t.volatiles[id]));
 				const pool = nonProtecting.length ? nonProtecting : aliveTargets;
 				const smartTargetMon = pool[(hit - 1) % pool.length];
 				targetsCopy = [smartTargetMon];
@@ -1014,6 +1012,10 @@ export class BattleActions {
 						t.addVolatile('charge');
 						this.battle.add('-start', t, 'charge', '[from] Electric type');
 					}
+				}
+				if (move.flags?.explosive) {
+					const item = t.getItem();
+					if (item.isFragile || item.isVolatile) t.breakItem(pokemon, move);
 				}
 				t.tryLightCharge(pokemon, move);
 				t.tryGrassLightHeal(move);
@@ -1292,11 +1294,15 @@ export class BattleActions {
 		// every other crit-boosting effect in the game uses.
 		let critRatio = (move.critRatio || 0) + (source.boosts.crit || 0);
 		critRatio = this.battle.runEvent('ModifyCritRatio', source, target, move, critRatio);
-		critMult = [96, 64, 48, 24, 16, 12, 8, 6, 4, 3, 2, 1.5, 1.333, 1.2, 1];
+		// [numerator, denominator] per stage; stage 4 is +0 (1/24), matching the client's BattleTooltips.CRIT_CHANCES.
+		critMult = [[1, 96], [1, 64], [1, 48], [1, 32], [1, 24], [1, 16], [1, 12], [1, 8], [1, 6], [1, 4], [1, 3], [1, 2], [2, 3], [3, 4], [5, 6], [1, 1]];
 		const moveHit = target.getMoveHitData(move);
 		moveHit.crit = move.willCrit || false;
-		if (move.willCrit === undefined) {  // If critRatio <= 0, never crit
-			if (critRatio > 0) { moveHit.crit = this.battle.randomChance(1, critMult[critRatio]); }
+		if (move.willCrit === undefined) {  // If critRatio < 0, never crit
+			if (critRatio >= 0) {
+				const [num, den] = critMult[Math.min(critRatio, critMult.length - 1)];
+				moveHit.crit = this.battle.randomChance(num, den);
+			}
 			else { moveHit.crit = false; }
 		}
 		if (moveHit.crit) { moveHit.crit = this.battle.runEvent('CriticalHit', target, null, move); }
@@ -1380,6 +1386,61 @@ export class BattleActions {
 		}
 		return 1 + flagModifier;
 	}
+	/** A move's clamped effectiveness against a target; announces it with the tooltip's [chain] data unless suppressed. */
+	runTypeEffectiveness(target: Pokemon, move: ActiveMove, suppressMessages = false) {
+		const chain: EffectivenessChainEntry[] = [];
+		let typeMod = target.runEffectiveness(move, chain);
+		// -99 is runEffectiveness's "fully immune" sentinel, so it skips the -6 to 6 clamp.
+		const isFullyImmune = typeMod <= -99;
+		if (!isFullyImmune) typeMod = Math.max(-6, Math.min(typeMod, 6));
+		const multiplier = isFullyImmune ? 0 : typeMod === 0 ? 1 : Math.pow(2, typeMod);
+		if (suppressMessages) return { typeMod, multiplier, isFullyImmune };
+		const chainKwarg = ['[chain] ' + this.effectivenessChainPayload(target, move, chain, typeMod)];
+		if (isFullyImmune) { this.battle.add('-resisted', target, "It's immune...", ...chainKwarg); }
+		else if (multiplier > 1) {
+			let text: string;
+			if (multiplier >= Math.sqrt(4 * 5)) text = "It's supremely effective!";
+			else if (multiplier >= Math.sqrt(3 * 4)) text = "It's extremely effective!";
+			else if (multiplier >= Math.sqrt(2 * 3)) text = "It's severely effective!";
+			else if (multiplier >= Math.sqrt(1.5 * 2)) text = "It's super effective!";
+			else text = "It's very effective!";
+			this.battle.add('-supereffective', target, text, ...chainKwarg);
+		} else if (multiplier < 1) {
+			let text: string;
+			if (multiplier <= Math.sqrt(0.2 * 0.25)) text = "It's ineffective...";
+			else if (multiplier <= Math.sqrt(0.25 * (1 / 3))) text = "It's barely effective...";
+			else if (multiplier <= Math.sqrt((1 / 3) * 0.5)) text = "It's hardly effective...";
+			else if (multiplier <= Math.sqrt(0.5 * (1 / 1.5))) text = "It's not very effective...";
+			else text = "It's mostly effective...";
+			this.battle.add('-resisted', target, text, ...chainKwarg);
+		} else if (chain.some(e => e.immune)) { this.battle.add('-resisted', target, "It's neutrally effective", ...chainKwarg); }
+		else { this.battle.add('-message', "It's neutrally effective", ...chainKwarg); }
+		return { typeMod, multiplier, isFullyImmune };
+	}
+	/** The "HEADER##ENTRIES" payload the client's effectiveness tooltip reads. */
+	effectivenessChainPayload(target: Pokemon, move: ActiveMove, chain: EffectivenessChainEntry[], typeMod: number) {
+		const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
+		// Report the types this hit actually used: pre-Tera when it ignored Tera (Teraform Blade, Magic).
+		const ignoresTera = !!(move as any).ignoresTera || !!move.flags?.magic;
+		const targetTypes = ignoresTera ? target.getTypes(false, true) : target.getTypes();
+		const header = [
+			move.name, move.type, move.type2 || '', moveDisplayCategory(move), moveFlags.join(','),
+			target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', typeMod,
+			target.terastallized ? '1' : '0',
+		].join('~');
+		const entries = chain.map(e => [
+			e.kind, e.label, e.defendingType, e.mod, e.effectLabel || '', e.immune ? '1' : '',
+			e.rawMod !== undefined ? e.rawMod : '',
+		].join('~')).join(';');
+		return header + '##' + entries;
+	}
+	/** The tooltip payload for a move against a target without announcing it in the log (used by the damage calculator). */
+	getEffectivenessPayload(target: Pokemon, move: ActiveMove) {
+		const chain: EffectivenessChainEntry[] = [];
+		let typeMod = target.runEffectiveness(move, chain);
+		if (typeMod > -99) typeMod = Math.max(-6, Math.min(typeMod, 6));
+		return this.effectivenessChainPayload(target, move, chain, typeMod);
+	}
 	modifyDamage( baseDamage: number, pokemon: Pokemon, target: Pokemon, move: ActiveMove, suppressMessages = false )  {
 		const tr = this.battle.trunc;
 		if (!move.type) move.type = '???';
@@ -1415,15 +1476,30 @@ export class BattleActions {
 		const isSTAB = matches.length > 0;
 		const matchesBoth = moveTypes.length === 2 && matches.length === 2 && moveTypes[0] !== moveTypes[1] && matches[0] !== matches[1];
 		if (isSTAB) {
-			if (matchesBoth) { stab = 1.7; } 
+			if (matchesBoth) { stab = 1.7; }
 			else { stab = 1.5; }
+		}
+		if (pokemon.terastallized && pokemon.terastallized !== 'Stellar') {
+			const teraType = pokemon.terastallized;
+			const originalTypes = pokemon.getTypes(false, true);
+			const teraMatch = move.forceSTAB || moveTypes.includes(teraType);
+			const originalMatches = move.forceSTAB ? moveTypes.length : moveTypes.filter(t => originalTypes.includes(t)).length;
+			if (originalTypes.includes(teraType)) {
+				// Tera into an original type stacks on top of the regular STAB.
+				if (teraMatch) stab = originalMatches >= 2 ? 2.2 : 2;
+			} else if (teraMatch) {
+				stab = originalMatches ? 1.7 : 1.5;
+			} else if (originalMatches) {
+				// Original types are suppressed after Terastallizing into a different type.
+				stab = originalMatches >= 2 ? 1.4 : 1.2;
+			}
 		}
 		if (pokemon.terastallized === 'Stellar') {
 			const originalTypes = pokemon.volatiles['stellaroriginal']?.types || [];
 			const isOriginal = moveTypes.some(t => originalTypes.includes(t));
 			const isStellar = moveTypes.includes('Stellar');
 			const isTerapagos = pokemon.species.name === 'Terapagos-Stellar';
-			const stellarOneTime14Forms = ['Glimmora-Mega-Stellar', 'Baxcalibur-Mega-Q-Stellar', 'Baxcalibur-Mega-Y-Stellar',];
+			const stellarOneTime14Forms = ['Glimmora-Mega-Stellar', 'Baxcalibur-Mega-Q-Stellar', 'Baxcalibur-Mega-Y-Stellar', 'Mantine-Mega-Stellar', 'Mantine-Mega-Stellar-Spooling',];
 			const isOneTime14 = stellarOneTime14Forms.includes(pokemon.species.name);
 			if (isOriginal) {
 				if (isTerapagos) { stab = 1.4; } 
@@ -1447,58 +1523,8 @@ export class BattleActions {
 			this.battle.debug(`Total flag modifier: ${flagAffinityModifier}x`);
 			baseDamage = this.battle.modify(baseDamage, flagAffinityModifier);
 		}
-		// types
-		const effectivenessChain: {
-			kind: 'type' | 'flag' | 'special', label: string, defendingType: string, mod: number,
-			effectLabel?: string, immune?: boolean, rawMod?: number,
-		}[] = [];
-		let typeMod = target.runEffectiveness(move, effectivenessChain);
-		// -99 is the "fully immune - 0x overall" sentinel from runEffectiveness - skip the normal
-		// clamp, which would otherwise crush it down to -6 and lose the distinction entirely.
-		const isFullyImmune = typeMod <= -99;
-		if (!isFullyImmune) {
-			// Clamp to -6 to 6 range (supports decimal values for flag effectiveness)
-			typeMod = Math.max(-6, Math.min(typeMod, 6));
-		}
+		const { typeMod, multiplier, isFullyImmune } = this.runTypeEffectiveness(target, move, suppressMessages);
 		target.getMoveHitData(move).typeMod = typeMod;
-		// Type effectiveness
-		const multiplier = isFullyImmune ? 0 : typeMod === 0 ? 1 : Math.pow(2, typeMod);
-		if (!suppressMessages) {
-			const moveFlags = Object.keys(move.flags || {}).filter(f => (move.flags as any)[f]);
-			// Show whichever type the computation above actually used - the target's pre-Tera type
-			// when this hit ignored Tera (Teraform Blade, Magic), its current (possibly Tera) type otherwise.
-			const ignoresTera = !!(move as any).ignoresTera || !!move.flags?.magic;
-			const targetTypes = ignoresTera ? target.getTypes(false, true) : target.getTypes();
-			const header = [
-				move.name, move.type, move.type2 || '', moveDisplayCategory(move), moveFlags.join(','),
-				target.name, target.species.name, targetTypes[0] || '', targetTypes[1] || '', typeMod,
-				target.terastallized ? '1' : '0',
-			].join('~');
-			const entries = effectivenessChain.map(e => [
-				e.kind, e.label, e.defendingType, e.mod, e.effectLabel || '', e.immune ? '1' : '',
-				e.rawMod !== undefined ? e.rawMod : '',
-			].join('~')).join(';');
-			const chainKwarg = ['[chain] ' + header + '##' + entries];
-			if (isFullyImmune) { this.battle.add('-resisted', target, "It's immune...", ...chainKwarg); } 
-			else if (multiplier > 1) {
-				let text: string;
-				if (multiplier >= Math.sqrt(4 * 5)) text = "It's supremely effective!"; // >=4.472
-				else if (multiplier >= Math.sqrt(3 * 4)) text = "It's extremely effective!"; // >=3.464
-				else if (multiplier >= Math.sqrt(2 * 3)) text = "It's severely effective!"; // >=2.449
-				else if (multiplier >= Math.sqrt(1.5 * 2)) text = "It's super effective!"; // >=1.732
-				else text = "It's very effective!";
-				this.battle.add('-supereffective', target, text, ...chainKwarg);
-			} else if (multiplier < 1) {
-				let text: string;
-				if (multiplier <= Math.sqrt(0.2 * 0.25)) text = "It's ineffective..."; // <=0.2236
-				else if (multiplier <= Math.sqrt(0.25 * (1 / 3))) text = "It's barely effective..."; // <=0.2887
-				else if (multiplier <= Math.sqrt((1 / 3) * 0.5)) text = "It's hardly effective..."; // <=0.4082
-				else if (multiplier <= Math.sqrt(0.5 * (1 / 1.5))) text = "It's not very effective..."; // <=0.5774
-				else text = "It's mostly effective...";
-				this.battle.add('-resisted', target, text, ...chainKwarg);
-			} else if (effectivenessChain.some(e => e.immune)) { this.battle.add('-resisted', target, "It's neutrally effective", ...chainKwarg); }
-			else { this.battle.add('-message', "It's neutrally effective", ...chainKwarg); }
-		}
 		if (typeMod && multiplier !== 0) { baseDamage = tr(baseDamage * multiplier); }
 		else if (isFullyImmune) { baseDamage = 0; }
 		if (isCrit && !suppressMessages) this.battle.add('-crit', target);
@@ -1692,11 +1718,34 @@ export class BattleActions {
 		(pokemon as any).teraOriginalSpecies = undefined;
 		if (pokemon.m.dragoncheer) pokemon.syncDragonCheerCrit();
 	}
+	shiftRideForme(pokemon: Pokemon, toName: string, effect: Effect, message: string) {
+		const to = this.dex.species.get(toName);
+		if (!to.exists) return false;
+		// PLACEHOLDER: the custom forme shift animation is unfinished
+		// this.battle.add('-formeshift', pokemon, pokemon.species.name, to.name);
+		pokemon.formeChange(to, effect, true, '0', undefined, true);
+		this.battle.add('-message', message);
+		return true;
+	}
+	/** Base forme -> Ride forme, before using Run Away. */
+	enterRideForme(pokemon: Pokemon, guardMove: ActiveMove) {
+		const ride = pokemon.baseSpecies.otherFormes?.find(name => this.dex.species.get(name).forme === 'Ride');
+		if (!ride || pokemon.transformed || pokemon.species.id !== pokemon.baseSpecies.id) return false;
+		if (!this.battle.canSwitch(pokemon.side)) return false;
+		return this.shiftRideForme(pokemon, ride, guardMove, `${pokemon.name} reverted to its ride forme!`);
+	}
+	/** Ride forme -> base forme, before a damaging move is used. */
+	leaveRideForme(pokemon: Pokemon, move: ActiveMove) {
+		// A Ride forme is a species whose forme is 'Ride'; it shifts back to the base species it is a forme of.
+		const species = pokemon.baseSpecies;
+		if (species.forme !== 'Ride' || pokemon.transformed || pokemon.species.id !== species.id) return false;
+		const base = species.baseSpecies;
+		return this.shiftRideForme(pokemon, base, move, `${pokemon.name} is battle ready!`);
+	}
 	/**
 	 * Guard Action: a standalone battle action, separate from the moveset, that runs
 	 * whichever move is currently equipped in the Pokemon's Guard Action slot
-	 * (see Pokemon#getGuardActionMove). Cooldown length comes from the move's own
-	 * `guardActionCD`, not a hardcoded constant.
+	 * (see Pokemon#getGuardActionMove). Cooldown length comes from the move's guardActionCD
 	 * @param pokemon - The Pokemon attempting to use its Guard Action
 	 * @returns the Move that would be used, or null if unavailable right now
 	 */
@@ -1735,6 +1784,8 @@ export class BattleActions {
 				pokemon.moveThisTurnResult = willTryMove;
 				return;
 			}
+			// Koraidon / Miraidon: Run Away as a Guard Action puts them in their Ride forme BEFORE the move is used (only if it can switch out).
+			if (guardMove.id === 'runaway') this.enterRideForme(pokemon, guardMove);
 			this.useMove(guardMove, pokemon, { sourceEffect: null });
 		} finally {
 			pokemon.usingGuardAction = false;
@@ -1745,6 +1796,8 @@ export class BattleActions {
 		// Broadcast the fresh cooldown immediately instead of only via this Pokemon's own next
 		// |request|, which could be a full turn away and left the tooltip badge stale until then.
 		const max = guardMove.guardActionCD ?? 2;
-		this.battle.add('-guardactioncd', pokemon, Math.max(0, max - pokemon.guardActionCooldown), max);
+		// The set's own base Guard Action is only revealed when no item/ability forced the one used.
+		const baseGuardAction = pokemon.getGuardActionOpinionSource() ? '' : this.dex.moves.get(pokemon.guardAction).name;
+		this.battle.add('-guardactioncd', pokemon, Math.max(0, max - pokemon.guardActionCooldown), max, guardMove.name, baseGuardAction);
 	}
 }

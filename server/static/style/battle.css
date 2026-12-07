@@ -41,20 +41,21 @@ License: GPLv2
 	border: 1px solid #AAAAAA;
 	background: #CFD5DA;
 	color: black;
-	width: 640px;
-	height: 430px;
+	width: 720px;
+	height: 645px;
 	overflow: hidden;
 
 	font-family: Verdana, sans-serif;
 	font-size: 10pt;
 }
 .backdrop {
-	width: 700px;
-	height: 500px;
+	width: 780px;
+	height: 580px;
 	position: absolute;
 	top: -40px;
 	left: -50px;
 	background: transparent url(../fx/bg-beach.png) no-repeat scroll left top;
+	background-size: cover;
 	opacity: 0.8;
 }
 .battle a {
@@ -65,8 +66,8 @@ License: GPLv2
 }
 .innerbattle {
 	position: relative;
-	width: 640px;
-	height: 360px;
+	width: 720px;
+	height: 540px;
 	overflow: hidden;
 }
 .battle-log-add {
@@ -75,8 +76,8 @@ License: GPLv2
 	border: 1px solid #AAAAAA;
 	background: #EEF2F5;
 	color: black;
-	top: 369px;
-	left: 640px;
+	top: 549px;
+	left: 720px;
 	right: -1px;
 
 	font-family: Verdana, sans-serif;
@@ -89,9 +90,9 @@ License: GPLv2
 	background: #EEF2F5;
 	color: black;
 	top: 9px;
-	left: 640px;
+	left: 720px;
 	right: -1px;
-	height: 360px;
+	height: 540px;
 
 	font-family: Verdana, sans-serif;
 	font-size: 10pt;
@@ -370,8 +371,8 @@ License: GPLv2
 }
 .battleteambar {
 	position: relative;
-	width: 640px;
-	min-height: 64px;
+	width: 720px;
+	min-height: 84px;
 	height: auto;
 	background: linear-gradient(to bottom, rgba(0,0,0,0.7), rgba(0,0,0,0.5));
 	border-bottom: 2px solid rgba(100,100,100,0.8);
@@ -381,6 +382,125 @@ License: GPLv2
 	padding: 2px 0px;
 	z-index: 1;
 }
+.leftbar.isl-layout,
+.rightbar.isl-layout {
+	display: none;
+}
+.battleteambar.isl-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	column-gap: 0;
+	align-items: start;
+	box-sizing: border-box;
+	min-height: 84px;
+}
+.battleteambar.isl-layout .battleteambar-side {
+	display: flex;
+	align-items: flex-start;
+	gap: 0;
+	min-width: 0;
+	align-self: start;
+}
+.battleteambar.isl-layout .battleteambar-side-p1 {
+	justify-content: flex-start;
+}
+.battleteambar.isl-layout .battleteambar-side-p2 {
+	justify-content: flex-end;
+}
+.battleteambar.isl-layout .battleteambar-player {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: 190px;
+	flex: 0 0 190px;
+	min-width: 0;
+	position: relative;
+	z-index: 1;
+}
+.battleteambar.isl-layout .battleteambar-side-p1 .battleteambar-player {
+	transform: translateX(-10px);
+}
+.battleteambar.isl-layout .battleteambar-side-p2 .battleteambar-player {
+	transform: translateX(10px);
+}
+.battleteambar.isl-layout .battleteambar-p1,
+.battleteambar.isl-layout .battleteambar-p2 {
+	width: 190px;
+	max-width: 190px;
+	flex: 0 0 auto;
+	align-content: flex-start;
+}
+.battleteambar.isl-layout .battleteambar-p2 {
+	justify-content: flex-end;
+}
+.battleteambar-playername {
+	position: absolute;
+	top: 66px;
+	width: calc(100% + 32px);
+	box-sizing: border-box;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: #fff;
+	font-size: 16px;
+	font-weight: bold;
+	line-height: 18px;
+	text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+}
+.battleteambar-side-p1 .battleteambar-playername {
+	padding-left: 20px;
+	text-align: left;
+}
+.battleteambar-side-p2 .battleteambar-playername {
+	padding-right: 20px;
+	text-align: right;
+}
+.battleteambar-trainer {
+	position: relative;
+	top: 5px;
+	width: 80px;
+	height: 84px;
+	flex: 0 0 80px;
+	background-repeat: no-repeat;
+	opacity: 0.9;
+	z-index: 0;
+}
+.battleteambar-trainer-p1 {
+	left: -5px;
+	transform: scaleX(-1);
+}
+.battleteambar-trainer-p2 {
+	right: -15px;
+}
+.battleteambar.isl-layout .battleteambar-pool {
+	flex: 0 0 42px;
+	width: 52px;
+	min-height: 0;
+	align-self: flex-start;
+	z-index: 1;
+}
+.battleteambar.isl-layout .battleteambar-poolrow {
+	gap: 4px !important;
+}
+.battleteambar.isl-layout .battleteambar-gamecenter {
+	position: absolute;
+	left: 50%;
+	top: 2px;
+	transform: translateX(-50%);
+	width: 72px;
+	white-space: normal;
+	font-size: 11px;
+	margin-top: 0;
+	text-align: center;
+}
+.battleteambar.isl-layout .battleteambar-center {
+	position: absolute;
+	left: 50%;
+	top: 0;
+	transform: translateX(-50%);
+	width: 72px;
+	z-index: 2;
+}
 .battleteambar-pools {
 	display: flex;
 	align-items: center;
@@ -389,12 +509,10 @@ License: GPLv2
 }
 .battleteambar-pool {
 	display: flex;
-	gap: 2px;
+	gap: 6px;
 	min-height: 24px;
 	align-items: center;
 }
-/* Temporary placement - deliberately left overlapping the item pool for now; will be
-   repositioned once the Best-of-set feature is otherwise functional. */
 .battleteambar-gamecenter {
 	position: absolute;
 	left: 50%;
@@ -445,6 +563,9 @@ License: GPLv2
 	margin: 0 -2px 0 0;
 	line-height: 30px;
 	position: relative;
+}
+.battleteambar.isl-layout .battleteambar-sprite {
+	margin-right: -4px;
 }
 .battleteambar-sprite .itemicon {
 	position: absolute;
@@ -542,7 +663,7 @@ License: GPLv2
 	position: absolute;
 	display: block;
 	top: 10px;
-	left: 110px;
+	left: 10px;
 	font-size: 13pt;
 	font-weight: bold;
 	margin: 0;
@@ -564,6 +685,21 @@ License: GPLv2
 	border-radius: 6px;
 	padding: 4px 6px 0 6px;
 	overflow: hidden;
+}
+.messagebar-p1 {
+	left: 10px;
+	right: auto;
+	bottom: 10px;
+	width: 28%;
+	box-sizing: border-box;
+}
+.messagebar-p2 {
+	top: 10px;
+	right: 10px;
+	bottom: auto;
+	left: auto;
+	width: 28%;
+	box-sizing: border-box;
 }
 .messagebar strong {
 	color: #ffffff;
@@ -589,7 +725,7 @@ License: GPLv2
 }
 .weather em {
 	display: block;
-	margin: 24px 0 0 115px;
+	margin: 54px 0 0 10px;
 	font-size: 12pt;
 }
 .weather em small {
@@ -738,7 +874,7 @@ License: GPLv2
 	80%  { opacity: 0.45; }
 	100% { transform: translate(var(--dx, 0px), -60px) scale(1.25); opacity: 0; }
 }
-/* Teravolt/Turboblaze Overdrive - see updateWeather/randomizeOverdriveArcs in battle-animations.ts. */
+/* Teravolt/Turboblaze Overdrive - see updateWeather/randomizeOverdrive in battle-animations.ts. */
 .overdrivefx {
 	position: absolute;
 	top: 0; left: 0; right: 0; bottom: 0;
@@ -801,27 +937,50 @@ License: GPLv2
 	mask-image: linear-gradient(to bottom, transparent 8%, black 22%, black 78%, transparent 92%);
 	-webkit-mask-image: linear-gradient(to bottom, transparent 8%, black 22%, black 78%, transparent 92%);
 }
-.overdrivehaze-glow {
+/* Ground layer below the sprites; perspective-origin is set in JS to a horizon point above the Turboblaze holder. */
+.overdriveground {
 	position: absolute;
 	inset: 0;
-	overflow: visible;
-}
-/* A few large, blurred blobs clustered around the Turboblaze holder - one continuous aura, not particles. */
-.aureglow {
-	position: absolute;
-	border-radius: 50%;
-	background: radial-gradient(circle, rgba(255, 120, 45, 0.65) 0%, rgba(255, 90, 30, 0.32) 45%, rgba(255, 80, 20, 0) 75%);
-	filter: blur(22px);
+	overflow: hidden;
+	pointer-events: none;
 	opacity: 0;
-	animation-name: aureglow-drift;
-	animation-iteration-count: infinite;
-	animation-timing-function: ease-in-out;
+	transition: opacity 0.6s ease;
+	perspective: 1200px;
 }
-@keyframes aureglow-drift {
-	0%   { transform: translate(0, 0) scale(0.85); opacity: 0; }
-	30%  { opacity: 1; }
-	70%  { opacity: 0.85; }
-	100% { transform: translate(var(--dx, 0px), var(--dy, -10px)) scale(1.15); opacity: 0; }
+.overdriveground.active { opacity: 1; }
+/* Heat rings lying on the ground, spreading from the Turboblaze holder's feet. */
+.overdriveground .overdrive-heatwave {
+	position: absolute;
+	width: 240px;
+	height: 240px;
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(255, 110, 40, 0) 28%, rgba(255, 120, 45, 0.35) 42%, rgba(255, 125, 50, 0.55) 52%,
+		rgba(255, 95, 30, 0.3) 62%, rgba(255, 80, 20, 0) 72%);
+	filter: blur(6px);
+	opacity: 0;
+	animation-name: overdrive-heatwave;
+	animation-iteration-count: infinite;
+	animation-timing-function: cubic-bezier(0.35, 0.2, 0.65, 1);
+}
+@keyframes overdrive-heatwave {
+	0%   { transform: translate(-50%, -50%) rotateX(70deg) scale(0.15); opacity: 0; }
+	12%  { opacity: 0.76; }
+	65%  { opacity: 0.52; }
+	100% { transform: translate(-50%, -50%) rotateX(70deg) scale(5); opacity: 0; }
+}
+.overdriveground .overdrive-heatcore {
+	position: absolute;
+	width: 200px;
+	height: 150px;
+	border-radius: 50%;
+	background: radial-gradient(ellipse, rgba(255, 120, 45, 0.45) 0%, rgba(255, 90, 30, 0.2) 45%, rgba(255, 80, 20, 0) 72%);
+	filter: blur(10px);
+	transform: translate(-50%, -50%);
+	animation: overdrive-heatcore 2.4s ease-in-out infinite;
+}
+@keyframes overdrive-heatcore {
+	0%, 100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0.7; }
+	50%      { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
 }
 .gravityweather {
 	background: #DDAAEE url(../fx/weather-gravity.png) no-repeat scroll left top;
@@ -1348,20 +1507,61 @@ License: GPLv2
 	width: 64px;
 	height: 16px;
 }
-/* Move tooltip header's flag icons: a compact 2-wide grid (mirroring the teambuilder's
-   move-grid-flags) anchored to the top-right corner of the (position:relative) <h2> and taken
-   out of flow, so it never adds height on its own. Each row after the first is also shifted
-   horizontally from the one above it (in addition to being pulled closer vertically) - since
-   these flag icons are quite wide relative to their height, that horizontal stagger is what lets
-   the rows sit closer together without directly overlapping pixels. */
+/* Move tooltip header: name/type on the left, flag grid then range grid in the top-right corner. */
+#tooltipwrapper .tooltip .movetooltip-header {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+}
+#tooltipwrapper .tooltip .movetooltip-title {
+	flex: 1 1 auto;
+	white-space: nowrap;
+}
+#tooltipwrapper .tooltip .movetooltip-corner {
+	flex: none;
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+}
 #tooltipwrapper .tooltip .movetooltip-flaggrid {
-	position: absolute;
-	top: 0;
-	right: 0;
 	display: flex;
 	flex-direction: column;
 	align-items: flex-end;
 }
+.moverange-wrap {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+/* Matches the "Crit Ratio" caption in renderCritRatio. */
+.moverange-label {
+	font-size: 6pt;
+	line-height: 6px;
+	font-weight: normal;
+	opacity: 0.7;
+	white-space: nowrap;
+	margin-top: 2px;
+}
+.moverange {
+	display: grid;
+	grid-template-columns: repeat(2, 20px);
+	grid-auto-rows: 10px;
+	gap: 2px;
+	margin-top: 2px;
+}
+.moverange-cell {
+	--range-top: #4a86d6;
+	--range-bottom: var(--range-top);
+	border: 1px solid transparent;
+	border-radius: 3px;
+	background: linear-gradient(to bottom right, var(--range-top) 50%, var(--range-bottom) 50%) padding-box,
+		linear-gradient(to bottom right, color-mix(in srgb, var(--range-top) 55%, #000) 50%, color-mix(in srgb, var(--range-bottom) 55%, #000) 50%) border-box;
+}
+.moverange-hit { --range-top: #d64545; }
+.moverange-heal { --range-top: #43a047; }
+.moverange-choice { --range-top: #ff9d1a; --range-bottom: #d64545; }
+.moverange-choiceheal { --range-top: #ff9d1a; --range-bottom: #43a047; }
+.moverange-random { --range-top: #9b59d0; --range-bottom: #d64545; }
 #tooltipwrapper .tooltip .movetooltip-flagrow {
 	display: flex;
 	gap: 2px;

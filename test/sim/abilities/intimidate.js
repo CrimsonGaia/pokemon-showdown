@@ -54,23 +54,6 @@ describe('Intimidate', () => {
 		assert.statStage(battle.p1.active[1], 'atk', 0);
 	});
 
-	it('should affect adjacent foes only', () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-			{ species: "Bulbasaur", item: 'leftovers', ability: 'overgrow', moves: ['vinewhip'] },
-			{ species: "Charmander", item: 'leftovers', ability: 'blaze', moves: ['ember'] },
-			{ species: "Squirtle", item: 'leftovers', ability: 'torrent', moves: ['bubble'] },
-		], [
-			{ species: "Greninja", ability: 'protean', moves: ['uturn'] },
-			{ species: "Mew", ability: 'synchronize', moves: ['softboiled'] },
-			{ species: "Gyarados", ability: 'intimidate', moves: ['splash'] },
-		]]);
-
-		const [frontPokemon, centerPokemon, farPokemon] = battle.p1.active;
-
-		assert.statStage(frontPokemon, 'atk', -1);
-		assert.statStage(centerPokemon, 'atk', -1);
-		assert.statStage(farPokemon, 'atk', 0);
-	});
 
 	it('should wait until all simultaneous switch ins at the beginning of a battle have completed before activating', () => {
 		battle = common.createBattle({ preview: true }, [[

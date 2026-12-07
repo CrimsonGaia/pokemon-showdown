@@ -16,6 +16,10 @@ import { Dex, toID, type ID, type SpriteData } from './battle-dex';
 import { BattleNatures } from './battle-dex-data';
 import { BattleTooltips } from './battle-tooltips';
 import { BattleTextParser, type Args, type KWArgs } from './battle-text-parser';
+
+// Additional opponent-side reduction beyond the existing near/far perspective scale.
+const FAR_SIDE_POKEMON_SCALE = 0.75;
+
 /*
 Most of this file is: CC0 (public domain)
   <http://creativecommons.org/publicdomain/zero/1.0/>
@@ -91,17 +95,44 @@ function buildEdgeWisps(count: number, cls: string, sizeMin: number, sizeMax: nu
 	return html;
 }
 // A few huge, blurred glow blobs spread across the field - full coverage through their own overlap, not a flat tint.
-function buildAuraGlow(count: number, sizeMin: number, sizeMax: number, distMin: number, distMax: number, durMin: number, durMax: number) {
-	let html = '';
-	for (let i = 0; i < count; i++) {
-		const size = dustRand(sizeMin, sizeMax);
-		const { dx, dy } = dustDriftOffset(dustRand(distMin, distMax));
-		const left = dustBandPos(i, count, 1);
-		const top = dustRand(-15, 85);
-		html += `<span class="aureglow" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%;` +
-			`width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;` +
-			`--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;` +
-			`animation-duration:${dustRand(durMin, durMax).toFixed(2)}s;animation-delay:${dustRand(0, 3).toFixed(2)}s;"></span>`;
+/** Overdrive's heat: staggered rings of heat pressure expanding out of the Turboblaze holder, plus a pulsing core. */
+/** Screen y (px) the heat rings' far edges recede toward: just behind where the far side's Pokemon stand. */
+const OVERDRIVE_HORIZON_Y = 140;
+/**
+ * Where each Overdrive species' tail sits, as a fraction of its own sprite box - front vs back,
+ * separately for the 3D ('ani') and pixel-art ('gen5') sprite sets. Only feeds the heat-ring
+ * origin point and the ambient-arc cluster point (see abilityHolderCenter). The glow on the
+ * sprite itself comes from the battle-only '<Species>-Overdrive' formes (see battle-dex.ts).
+ */
+const OVERDRIVE_TAIL_POS: {
+	[speciesid: string]: { gen5: { front: [number, number], back: [number, number] }, ani: { front: [number, number], back: [number, number] } },
+} = {
+	reshiram: { gen5: { front: [0.70, 0.66], back: [0.28, 0.75] }, ani: { front: [0.64, 0.66], back: [0.37, 0.67] } },
+	zekrom: { gen5: { front: [0.75, 0.57], back: [0.42, 0.75] }, ani: { front: [0.66, 0.70], back: [0.44, 0.63] } },
+	kyuremwhite: { gen5: { front: [0.70, 0.66], back: [0.35, 0.72] }, ani: { front: [0.58, 0.76], back: [0.53, 0.62] } },
+	kyuremblack: { gen5: { front: [0.80, 0.62], back: [0.25, 0.75] }, ani: { front: [0.73, 0.68], back: [0.40, 0.66] } },
+};
+/** Which OVERDRIVE_TAIL_POS sprite set a sprite URL belongs to. */
+function overdriveSpriteSet(url: string): 'gen5' | 'ani' | null {
+	if (/\/gen5(ani)?(-back)?(-shiny)?\//.test(url)) return 'gen5';
+	if (/\/ani(-back)?(-shiny)?\//.test(url)) return 'ani';
+	return null;
+}
+/** Tail position for the sprite at this URL (the file is exactly what's drawn, even under Illusion/Transform). */
+function overdriveTailPos(url: string, isFrontSprite: boolean) {
+	const set = overdriveSpriteSet(url);
+	const species = OVERDRIVE_TAIL_POS[toID(url.split('/').pop()!.replace(/\.\w+$/, ''))];
+	if (!set || !species) return null;
+	const [x, y] = species[set][isFrontSprite ? 'front' : 'back'];
+	return { x, y };
+}
+function buildOverdriveHeatWaves(source: { x: number, y: number, ringX: number, ringY: number }) {
+	const ringCount = 3;
+	const duration = 10;
+	let html = `<span class="overdrive-heatcore" style="left:${source.x.toFixed(1)}px;top:${source.y.toFixed(1)}px;"></span>`;
+	for (let i = 0; i < ringCount; i++) {
+		html += `<span class="overdrive-heatwave" style="left:${source.ringX.toFixed(1)}px;top:${source.ringY.toFixed(1)}px;` +
+			`animation-duration:${duration}s;animation-delay:${(-duration * i / ringCount).toFixed(2)}s;"></span>`;
 	}
 	return html;
 }
@@ -153,12 +184,23 @@ function boltPathData(points: { x: number, y: number }[]) {
 // displacement path (see above) with its own random reach and raggedness, not a fixed shape or
 // fixed length, so no two arcs (and no two flashes of the same arc) look alike; about a third
 // also spawn a short branching fork partway down, like real lightning.
-function buildOverdriveArcs(count: number) {
+function buildOverdriveArcs(
+	count: number, cluster: { x: number, y: number } | null,
+	// How much of the way toward the holder each arc is pulled, and the screen-Y band (% of
+	// field height) it's drawn from before that pull is applied - defaults exactly match the
+	// original close-in tier, so that tier's own call site is untouched by these extra params.
+	pullRange: [number, number] = [0.35, 0.75], topRange: [number, number] = [10, 80]
+) {
 	let html = '';
 	for (let i = 0; i < count; i++) {
 		const size = dustRand(14, 24);
 		const deg = arcRotation();
-		const left = dustBandPos(i, count, 1);
+		// Each arc's random spot is pulled part of the way toward the Teravolt holder.
+		const pull = cluster ? dustRand(pullRange[0], pullRange[1]) : 0;
+		const fieldX = dustBandPos(i, count, 1) * 6.4;
+		const fieldY = dustRand(topRange[0], topRange[1]) * 3.6;
+		const left = (fieldX + ((cluster?.x ?? fieldX) - fieldX) * pull) / 6.4;
+		const top = (fieldY + ((cluster?.y ?? fieldY) - fieldY) * pull) / 3.6;
 		const duration = dustRand(1.75, 3.25);
 		const delay = dustRand(0, 4);
 		// The bolt only spans a random fraction of its own box (instead of always edge-to-edge),
@@ -180,7 +222,7 @@ function buildOverdriveArcs(count: number) {
 			fork = `<path class="overdrive-arc-fork" d="${forkPath.d}" style="--len:${forkPath.length.toFixed(1)};` +
 				`animation-duration:${duration.toFixed(2)}s;animation-delay:${(delay + duration * 0.03).toFixed(2)}s;" />`;
 		}
-		html += `<svg class="overdrive-arc" viewBox="0 0 10 16" style="left:${left.toFixed(1)}%;top:${dustRand(10, 80).toFixed(1)}%;` +
+		html += `<svg class="overdrive-arc" viewBox="0 0 10 16" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%;` +
 			`width:${size.toFixed(1)}px;height:${(size * 1.6).toFixed(1)}px;--rot:${deg.toFixed(1)}deg;">` +
 			`<path class="overdrive-arc-bolt" d="${bolt.d}" style="--len:${bolt.length.toFixed(1)};` +
 			`animation-duration:${duration.toFixed(2)}s;animation-delay:${delay.toFixed(2)}s;" />${fork}</svg>`;
@@ -231,6 +273,10 @@ export const BattleBGMTracks: BattleBGMTrackData[] = [
 export const NECROZMA_ULTRA_BGM_NUM = 20;
 /** bgmNum for the between-game waiting track, once one exists (see BattleScene#waitingBgmTrack). */
 export const WAITING_BGM_NUM = 21;
+/** Mid-battle track swaps: the outgoing track fades out, and a resumed track joins partway through (a J cut). */
+const BGM_FADE_OUT_MS = 3000;
+const BGM_FADE_IN_DELAY_MS = 1500;
+const BGM_FADE_IN_MS = 3000;
 //region BattleScene start
 export class BattleScene implements BattleSceneStub {
 	battle: Battle;
@@ -239,7 +285,7 @@ export class BattleScene implements BattleSceneStub {
 	/** Note: Not the actual generation of the battle, but the gen of the sprites/background */
 	gen = 7;
 	mod = '';
-	/** 1 = singles, 2 = doubles, 3 = triples */
+	/** 1 = singles, 2 = doubles, 3 = rotation */
 	activeCount = 1;
 	numericId = 0;
 	$frame: JQuery;
@@ -253,7 +299,11 @@ export class BattleScene implements BattleSceneStub {
 	$overdriveFilter: JQuery = null!;
 	$shadowShieldFilter: JQuery = null!;
 	$overdriveFx: JQuery = null!;
+	/** The farthest, sparsest tier of Overdrive's electric arcs - behind every sprite, so it reads as reaching past the far/enemy side. */
+	$overdriveFxBack: JQuery = null!;
 	$overdriveHaze: JQuery = null!;
+	/** Overdrive's heat rings, on the ground below the sprites so Pokemon standing on them cover them. */
+	$overdriveGround: JQuery = null!;
 	$bgEffect: JQuery = null!;
 	$bg: JQuery = null!;
 	$sprite: JQuery = null!;
@@ -266,6 +316,9 @@ export class BattleScene implements BattleSceneStub {
 	$battleteambar: JQuery = null!;
 	$turn: JQuery = null!;
 	$messagebar: JQuery = null!;
+	$messagebarP1: JQuery = null!;
+	$messagebarP2: JQuery = null!;
+	$messagebars: JQuery = null!;
 	$delay: JQuery = null!;
 	$hiddenMessage: JQuery = null!;
 	$tooltips: JQuery = null!;
@@ -276,10 +329,13 @@ export class BattleScene implements BattleSceneStub {
 	bgm: BattleBGM | null = null;
 	backdropImage = '';
 	bgmNum = 0;
-	/** bgmNum to restore once the last active Ultra Necrozma leaves the field; null = not overridden. */
+	/** bgmNum to restore once no Ultra Necrozma is left on the field; null = not overridden. */
 	preNecrozmaBgmNum: number | null = null;
-	/** Pokemon currently on the field as Necrozma-Ultra, tracked so 2 at once (one per side) resolves correctly. */
-	ultraNecrozmaActive: Set<Pokemon> = new Set();
+	/** Music time this game, in ms; only advances while music would be playing. */
+	musicElapsedMs = 0;
+	musicPlayingSince: number | null = null;
+	/** Music time at which each bgmNum first started, so a track swapped back in resumes where it would have been. */
+	bgmStartedAt: { [bgmNum: number]: number } = {};
 	/** bgmNum to restore once the between-game wait ends; null = not currently in a wait. */
 	preWaitBgmNum: number | null = null;
 	/** No waiting-music track exists yet, so waits are silent - set this once one does. */
@@ -287,6 +343,7 @@ export class BattleScene implements BattleSceneStub {
 	lastRolledBgmNum: number | null = null;
 	preloadCache: { [url: string]: HTMLImageElement } = {};
 	messagebarOpen = false;
+	teamItemsMessageIndex = 0;
 	customControls = false;
 	interruptionCount = 1;
 	curWeather = '';
@@ -302,6 +359,7 @@ export class BattleScene implements BattleSceneStub {
 	activeAnimations = $();
 	constructor(battle: Battle, $frame: JQuery, $logFrame: JQuery) {
 		this.battle = battle;
+		this.mod = battle.dex.modid || '';
 		$frame.addClass('battle');
 		this.$frame = $frame;
 		this.log = new BattleLog($logFrame[0] as HTMLDivElement, this);
@@ -376,7 +434,7 @@ export class BattleScene implements BattleSceneStub {
 			'<feTurbulence type="fractalNoise" baseFrequency="0.007 0.026" numOctaves="2" seed="11" result="overdrive-air-noise">' +
 			'<animate attributeName="baseFrequency" dur="6s" values="0.006 0.022;0.010 0.030;0.006 0.022" repeatCount="indefinite" />' +
 			'</feTurbulence>' +
-			'<feDisplacementMap in="SourceGraphic" in2="overdrive-air-noise" scale="7.72" xChannelSelector="R" yChannelSelector="G" />' +
+			'<feDisplacementMap in="SourceGraphic" in2="overdrive-air-noise" scale="4.76" xChannelSelector="R" yChannelSelector="G" />' +
 			'</filter>' +
 			'</svg>'
 		);
@@ -392,7 +450,10 @@ export class BattleScene implements BattleSceneStub {
 			'</svg>'
 		);
 		this.$overdriveFx = $('<div class="overdrivefx"></div>');
+		this.$overdriveFxBack = $('<div class="overdrivefx"></div>');
 		this.$overdriveHaze = $('<div class="overdrivehaze"></div>');
+		this.$overdriveGround = $('<div class="overdriveground"></div>');
+		this.overdriveShown = false;
 		this.$bgEffect = $('<div></div>');
 		this.$sprite = $('<div></div>');
 		this.$sprites = [$('<div></div>'), $('<div></div>')];
@@ -404,10 +465,15 @@ export class BattleScene implements BattleSceneStub {
 		this.$sprite.append(this.$sprites[0]);
 		this.$stat = $('<div role="complementary" aria-label="Active Pokemon"></div>');
 		this.$fx = $('<div></div>');
-		this.$leftbar = $('<div class="leftbar" role="complementary" aria-label="Your Team"></div>');
-		this.$rightbar = $('<div class="rightbar" role="complementary" aria-label="Opponent\'s Team"></div>');
+		const hideSidebars = !this.battle.tier || this.isISLFormat();
+		const sidebarDisplay = hideSidebars ? 'none' : '';
+		this.$leftbar = $('<div class="leftbar" role="complementary" aria-label="Your Team"></div>').css('display', sidebarDisplay);
+		this.$rightbar = $('<div class="rightbar" role="complementary" aria-label="Opponent\'s Team"></div>').css('display', sidebarDisplay);
 		this.$turn = $('<div></div>');
 		this.$messagebar = $('<div class="messagebar message"></div>');
+		this.$messagebarP1 = $('<div class="messagebar message messagebar-p1"></div>');
+		this.$messagebarP2 = $('<div class="messagebar message messagebar-p2"></div>');
+		this.$messagebars = this.$messagebar.add(this.$messagebarP1).add(this.$messagebarP2);
 		this.$delay = $('<div></div>');
 		this.$hiddenMessage = $('<div class="message" style="position:absolute;display:block;visibility:hidden"></div>');
 		this.$tooltips = $('<div class="tooltips"></div>');
@@ -418,6 +484,8 @@ export class BattleScene implements BattleSceneStub {
 		this.$battle.append(this.$overdriveFilter);
 		this.$battle.append(this.$shadowShieldFilter);
 		this.$battle.append(this.$bgEffect);
+		this.$battle.append(this.$overdriveGround);
+		this.$battle.append(this.$overdriveFxBack);
 		this.$battle.append(this.$sprite);
 		// Must stay here: below $stat so its backdrop-filter warps bg/sprites but leaves the UI crisp.
 		this.$battle.append(this.$overdriveHaze);
@@ -429,12 +497,13 @@ export class BattleScene implements BattleSceneStub {
 		this.$battle.append(this.$leftbar);
 		this.$battle.append(this.$rightbar);
 		this.$battle.append(this.$turn);
-		this.$battle.append(this.$messagebar);
+		this.$battle.append(this.$messagebars);
 		this.$battle.append(this.$delay);
 		this.$battle.append(this.$hiddenMessage);
 		this.$battle.append(this.$tooltips);
 		if (!this.animating) { this.$battle.append('<div class="seeking"><strong>seeking...</strong></div>'); }
 		this.messagebarOpen = false;
+		this.teamItemsMessageIndex = 0;
 		this.timeOffset = 0;
 		this.pokemonTimeOffset = 0;
 		this.curTerrain = '';
@@ -448,7 +517,7 @@ export class BattleScene implements BattleSceneStub {
 		this.$frame.find('div.playbutton').remove();
 		this.stopAnimation();
 		this.animating = false;
-		this.$messagebar.empty().css({ opacity: 0, height: 0, });
+		this.$messagebars.empty().css({ display: 'none', opacity: 0, height: 0 });
 	}
 	stopAnimation() {
 		this.interruptionCount++;
@@ -610,27 +679,52 @@ export class BattleScene implements BattleSceneStub {
 		return this.activeAnimations.promise();
 	}
 	preemptCatchup() { this.log.preemptCatchup(); }
+	getMessagebar(message: string) {
+		if (!/\bteam items:/i.test(message)) return this.$messagebar;
+		const p2Name = this.battle.sides[1]?.name;
+		const p1Name = this.battle.sides[0]?.name;
+		const p1Matches = !!p1Name && (message.includes(p1Name) || message.includes(BattleLog.escapeHTML(p1Name)));
+		const p2Matches = !!p2Name && (message.includes(p2Name) || message.includes(BattleLog.escapeHTML(p2Name)));
+		if (p1Matches && p2Matches) {
+			if (p1Name && p2Name && p1Name.length !== p2Name.length) {
+				return p1Name.length > p2Name.length ? this.$messagebarP1 : this.$messagebarP2;
+			}
+			return this.teamItemsMessageIndex++ % 2 === 0 ? this.$messagebarP1 : this.$messagebarP2;
+		}
+		if (p1Matches) return this.$messagebarP1;
+		if (p2Matches) return this.$messagebarP2;
+		return this.$messagebar;
+	}
 	message(message: string) {
+		const $messagebar = this.getMessagebar(message);
 		if (!this.messagebarOpen) {
 			this.log.addSpacer();
 			if (this.animating) {
-				this.$messagebar.empty();
-				this.$messagebar.css({ display: 'block', opacity: 0, height: 'auto', });
-				this.$messagebar.animate({ opacity: 1, }, 
-				this.battle.messageFadeTime / this.acceleration);
+				this.$messagebars.empty().css({ display: 'none', opacity: 0, height: 0 });
+				$messagebar.css({ display: 'block', opacity: 0, height: 'auto' });
+				$messagebar.animate({ opacity: 1 }, this.battle.messageFadeTime / this.acceleration);
 			}
+		} else if (this.animating && $messagebar.css('display') === 'none') {
+			$messagebar.css({ display: 'block', opacity: 0, height: 'auto' });
+			$messagebar.animate({ opacity: 1 }, this.battle.messageFadeTime / this.acceleration);
 		}
 		if (this.battle.hardcoreMode && message.startsWith('<small>(')) { message = ''; }
 		if (message && this.animating) {
 			this.$hiddenMessage.append('<p></p>');
 			let $message = this.$hiddenMessage.children().last();
 			$message.html(message);
-			$message.css({ display: 'block', opacity: 0, });
-			$message.animate({ height: 'hide', }, 
-			1, () => {
-				$message.appendTo(this.$messagebar);
-				$message.animate({ height: 'show', 'padding-bottom': 4, opacity: 1, }, this.battle.messageFadeTime / this.acceleration);
-			});
+			$message.css({ display: 'block', opacity: 0 });
+			$message.animate(
+				{ height: 'hide' },
+				1,
+				() => {
+					$message.appendTo($messagebar);
+					$message.animate(
+						{ height: 'show', 'padding-bottom': 4, opacity: 1 },
+						this.battle.messageFadeTime / this.acceleration
+					);
+				}
+			);
 			this.waitFor($message);
 		}
 		this.messagebarOpen = true;
@@ -647,9 +741,11 @@ export class BattleScene implements BattleSceneStub {
 		if (this.messagebarOpen) {
 			this.messagebarOpen = false;
 			if (this.animating) {
-				this.$messagebar.delay(this.battle.messageShownTime / this.acceleration).animate({ opacity: 0, }, 
-				this.battle.messageFadeTime / this.acceleration);
-				this.waitFor(this.$messagebar);
+				this.$messagebars.delay(this.battle.messageShownTime / this.acceleration).animate(
+					{ opacity: 0 },
+					this.battle.messageFadeTime / this.acceleration
+				);
+				this.waitFor(this.$messagebars);
 			}
 			return true;
 		}
@@ -733,6 +829,10 @@ export class BattleScene implements BattleSceneStub {
 		return BattleLog.escapeHTML(name);
 	}
 	//region Battle Topbar
+	private isISLFormat(): boolean {
+		const tier = this.battle.tier?.toLowerCase() || '';
+		return this.mod === 'gen9indigostarstorm' || tier.includes('indigostarstorm') || tier.includes('isl');
+	}
 	getTeamBarHTML(side: Side, isP1: boolean): string { //teambar is the canonical source of info revealed over a set. NOTHING is omniscient here
 		let html = '';
 		const s = side as any;
@@ -795,6 +895,14 @@ export class BattleScene implements BattleSceneStub {
 		return html;
 	}
 	updateTeamBar() {
+		const isISLFormat = this.isISLFormat();
+		const hideSidebars = !this.battle.tier || isISLFormat;
+		this.$battle.toggleClass('isl-layout', isISLFormat);
+		this.$battleteambar.toggleClass('isl-layout', isISLFormat);
+		this.$leftbar.toggleClass('isl-layout', isISLFormat);
+		this.$rightbar.toggleClass('isl-layout', isISLFormat);
+		this.$leftbar.css('display', hideSidebars ? 'none' : '');
+		this.$rightbar.css('display', hideSidebars ? 'none' : '');
 		const p1Side = this.battle.nearSide;
 		const p2Side = this.battle.farSide;
 		const sidesWithKeys: [Side, string][] = [[p1Side, 'p1'], [p2Side, 'p2']];
@@ -830,12 +938,48 @@ export class BattleScene implements BattleSceneStub {
 		const p2HTML = this.getTeamBarHTML(p2Side, false);
 		const p1PoolHTML = this.getTeamBarPoolHTML(p1Side, true);
 		const p2PoolHTML = this.getTeamBarPoolHTML(p2Side, false);
-		this.$battleteambar.html(
-			`<div class="battleteambar-p1">${p1HTML}</div>` +
-			`<div class="battleteambar-pools" style="display:flex;flex-direction:row;gap: 80px;">${p1PoolHTML}${p2PoolHTML}</div>` +
-			`<div class="battleteambar-p2">${p2HTML}</div>` +
-			this.getGameCenterHTML()
-		);
+		if (isISLFormat) {
+			const p1Name = BattleLog.escapeHTML(p1Side.name || '');
+			const p2Name = BattleLog.escapeHTML(p2Side.name || '');
+			const p1Rating = p1Side.rating ? ` title="Rating: ${BattleLog.escapeHTML(p1Side.rating)}"` : '';
+			const p2Rating = p2Side.rating ? ` title="Rating: ${BattleLog.escapeHTML(p2Side.rating)}"` : '';
+			const p1Trainer = [
+				`<div class="battleteambar-trainer battleteambar-trainer-p1"${p1Rating}`,
+				`style="background-image:url(${Dex.resolveAvatar(p1Side.avatar)})" aria-hidden="true"></div>`,
+			].join(' ');
+			const p2Trainer = [
+				`<div class="battleteambar-trainer battleteambar-trainer-p2"${p2Rating}`,
+				`style="background-image:url(${Dex.resolveAvatar(p2Side.avatar)})" aria-hidden="true"></div>`,
+			].join(' ');
+			const teamBarHTML = [
+				`<div class="battleteambar-side battleteambar-side-p1">`,
+				p1Trainer,
+				`<div class="battleteambar-player">`,
+				`<div class="battleteambar-p1">${p1HTML}</div>`,
+				`<div class="battleteambar-playername" title="${p1Name}">${p1Name}</div>`,
+				`</div>`,
+				p1PoolHTML,
+				`</div>`,
+				`<div class="battleteambar-center">${this.getGameCenterHTML(false)}`,
+				`</div>`,
+				`<div class="battleteambar-side battleteambar-side-p2">`,
+				p2PoolHTML,
+				`<div class="battleteambar-player">`,
+				`<div class="battleteambar-p2">${p2HTML}</div>`,
+				`<div class="battleteambar-playername" title="${p2Name}">${p2Name}</div>`,
+				`</div>`,
+				p2Trainer,
+				`</div>`,
+			].join('');
+			this.$battleteambar.html(teamBarHTML);
+		} else {
+			this.$battleteambar.html(
+				`<div class="battleteambar-p1">${p1HTML}</div>` +
+				`<div class="battleteambar-pools" style="display: flex;flex-direction: row;gap: 70px;">${p1PoolHTML}${p2PoolHTML}</div>` +
+				`<div class="battleteambar-p2">${p2HTML}</div>` +
+				this.getGameCenterHTML()
+			);
+		}
 		preRects.forEach((fromRect, slotKey) => {
 			const $target = this.$battleteambar.find(`[data-teambar-item="${slotKey}"]`);
 			if (!$target.length) return;
@@ -867,7 +1011,7 @@ export class BattleScene implements BattleSceneStub {
 	//region Battle Sidebar
 	getSidebarHTML(side: Side, posStr: string): string {
 		let noShow = this.battle.hardcoreMode && this.battle.gen < 7;
-		const isISLFormat = this.battle.tier?.toLowerCase().includes('indigostarstorm') || this.battle.tier?.toLowerCase().includes('isl');
+		const isISLFormat = this.isISLFormat();
 		if (isISLFormat) {
 			const sidebarCount = 6;
 			const sidebarIcons: (Pokemon | null)[] = [];
@@ -905,7 +1049,7 @@ export class BattleScene implements BattleSceneStub {
 				}
 				badgehtml += '</span>';
 			}
-			return (`<div class="trainer trainer-${posStr}"${faded}><strong>${BattleLog.escapeHTML(side.name)}</strong>` + `<div class="trainersprite"${ratinghtml} style="background-image:url(${Dex.resolveAvatar(side.avatar)})">` + `</div>${badgehtml}${pokemonhtml}</div>`);
+			return (`<div class="trainer trainer-${posStr}"${faded}>` + `<div class="trainersprite"${ratinghtml} style="background-image:url(${Dex.resolveAvatar(side.avatar)})">` + `</div>${badgehtml}${pokemonhtml}</div>`);
 		}
 		const sidebarCount = side.totalPokemon;
 		const pokemonToShow = side.pokemon;
@@ -1008,12 +1152,15 @@ export class BattleScene implements BattleSceneStub {
 			this.updateTeamBar();
 		});
 	}
-	getGameCenterHTML(): string {
+	getGameCenterHTML(includePlayerNames = true): string {
 		const gameNumber = this.battle.gameNumber || 1;
 		const bestOf = this.battle.bestOf || 1;
 		let html = `<div class="battleteambar-gamecenter">`;
 		html += `<div class="battleteambar-gamecenter-game">Game ${gameNumber}</div>`;
 		html += `<div class="battleteambar-gamecenter-bestof">Best of ${bestOf}</div>`;
+		const p1Name = BattleLog.escapeHTML(this.battle.p1.name || '');
+		const p2Name = BattleLog.escapeHTML(this.battle.p2.name || '');
+		if (includePlayerNames && (p1Name || p2Name)) html += `<div class="battleteambar-playernames">${p1Name}${p1Name && p2Name ? ' / ' : ''}${p2Name}</div>`;
 		if (!this.battle.inTeamPreview) {
 			const formatWins = (n: number) => n === 0 ? '—' : `${n}`;
 			const nearIsP1 = this.battle.nearSide.sideid === 'p1';
@@ -1064,11 +1211,19 @@ export class BattleScene implements BattleSceneStub {
 		this.$tooltips.html(tooltipBuf);
 	}
 	teamPreview() {
+		this.teamItemsMessageIndex = 0;
 		let newBGNum = 0;
+		const fieldHeight = this.$battle.height() || 540;
+		const teamCenterY = fieldHeight / 2;
+		const teamHalfGapY = fieldHeight / 6;
+		const teamPreviewSpacing = 63;
+		const teamPreviewLeftShift = 40;
+		const teamPreviewOpponentRightShift = this.mod === 'gen9indigostarstorm' ? 60 : 0;
 		for (let siden = 0; siden < 2 || (this.battle.gameType === 'multi' && siden < 4); siden++) {
 			let side = this.battle.sides[siden];
 			side.fullTeam = side.pokemon.slice();
 			const spriteIndex = +this.battle.viewpointSwitched ^ (siden % 2);
+			const p1TeamShift = siden === 0 ? (this.battle.viewpointSwitched ? 60 : -60) : 0;
 			let textBuf = '';
 			let buf = '';
 			let buf2 = '';
@@ -1080,21 +1235,36 @@ export class BattleScene implements BattleSceneStub {
 				if (pokemon.speciesForme === 'Xerneas-*') { pokemon.speciesForme = 'Xerneas-Neutral'; }
 				if (pokemon.speciesForme === 'Ludicolo') ludicoloCount++;
 				if (pokemon.speciesForme === 'Lombre') lombreCount++;
-				let spriteData = Dex.getSpriteData(pokemon, !!spriteIndex, { gen: this.gen, noScale: true, mod: this.mod, });
+				let spriteData = Dex.getSpriteData(pokemon, !!spriteIndex, { gen: this.gen, mod: this.mod, });
 				let y = 0;
 				let x = 0;
 				if (spriteIndex) {
-					y = 48 + 50 + 3 * (i + 6 - side.pokemon.length);
-					x = 48 + 180 + 50 * (i + 6 - side.pokemon.length);
+					y = teamCenterY - teamHalfGapY + 3 * (i + 6 - side.pokemon.length);
+					x = 48 + 180 - teamPreviewLeftShift + teamPreviewSpacing * (i + 6 - side.pokemon.length) + p1TeamShift + teamPreviewOpponentRightShift;
 				} else {
-					y = 48 + 200 + 3 * i;
-					x = 48 + 100 + 50 * i;
+					y = teamCenterY + teamHalfGapY + 3 * i;
+					x = 48 + 100 - teamPreviewLeftShift + teamPreviewSpacing * i + p1TeamShift;
 				}
 				if (textBuf) textBuf += ' / ';
 				textBuf += pokemon.speciesForme;
 				let url = spriteData.url;
+				const farSideScale = this.mod === 'gen9indigostarstorm' && spriteIndex ? FAR_SIDE_POKEMON_SCALE : 1;
+				let previewWidth = Math.round(spriteData.w * farSideScale);
+				let previewHeight = Math.round(spriteData.h * farSideScale);
+				if (this.mod === 'gen9indigostarstorm') {
+					const baseHeightm = pokemon.getSpecies().heightm || 0;
+					const sizeInfo = (window as any).BattleIndigoSizePlan?.[String(pokemon.getSpecies().num)];
+					const planScale = sizeInfo?.scale;
+					const tiny = baseHeightm > 0 && baseHeightm < 0.5;
+					const modifier = tiny && typeof planScale === 'number'
+						? 1 / Math.max(0.75, Math.min(1.25, planScale))
+						: 1;
+					previewWidth = Math.round(96 * baseHeightm / 1.6674 * modifier * farSideScale);
+					previewHeight = Math.round(96 * baseHeightm / 1.6674 * modifier * farSideScale);
+				}
 				// if (this.paused) url.replace('/xyani', '/xy').replace('.gif', '.png');
-				buf += `<img src="${url}" width="${spriteData.w}" height="${spriteData.h}" style="position:absolute;top:${Math.floor(y - spriteData.h / 2)}px;left:${Math.floor(x - spriteData.w / 2)}px" />`;
+				const indigoUrlAttr = this.mod === 'gen9indigostarstorm' && url?.includes('/indigostarstorm-anim/') ? ` data-indigowidth="${previewWidth}" data-indigoheight="${previewHeight}" data-previewy="${y}" data-previewx="${x}"` : '';
+				buf += `<img src="${url}" width="${previewWidth}" height="${previewHeight}"${indigoUrlAttr} style="position:absolute;top:${Math.floor(y - previewHeight / 2)}px;left:${Math.floor(x - previewWidth / 2)}px" />`;
 				buf2 += `<div style="position:absolute;top:${y + 45}px;left:${x - 40}px;width:80px;font-size:10px;text-align:center;color:#FFF;">`;
 				const gender = pokemon.gender;
 				if (gender === 'M' || gender === 'F') { buf2 += `<img src="${Dex.fxPrefix}gender-${gender.toLowerCase()}.png" alt="${gender}" width="7" height="10" class="pixelated" style="margin-bottom:-1px" /> `; }
@@ -1106,6 +1276,23 @@ export class BattleScene implements BattleSceneStub {
 			side.totalPokemon = side.pokemon.length;
 			if (textBuf) { this.log.addDiv('chat battle-history', `<strong>${BattleLog.escapeHTML(side.name)}'s team:</strong> <em style="color:#445566;display:block;">${BattleLog.escapeHTML(textBuf)}</em>`); }
 			this.$sprites[spriteIndex].html(buf + buf2);
+			if (this.mod === 'gen9indigostarstorm') {
+				this.$sprites[spriteIndex].find('img[data-indigowidth]').each((_i, el) => {
+					const $img = $(el);
+					const applyNaturalSize = () => {
+						const img = el as HTMLImageElement;
+						if (!img.naturalWidth || !img.naturalHeight) return;
+						const targetHeight = Number($img.attr('data-indigoheight')) || img.naturalHeight;
+						const targetWidth = Math.max(1, Math.round(targetHeight * img.naturalWidth / img.naturalHeight));
+						const y = Number($img.attr('data-previewy')) || 0;
+						const x = Number($img.attr('data-previewx')) || 0;
+						$img.attr({ width: targetWidth, height: targetHeight });
+						$img.css({ top: `${Math.floor(y - targetHeight / 2)}px`, left: `${Math.floor(x - targetWidth / 2)}px` });
+					};
+					$img.on('load', applyNaturalSize);
+					if ((el as HTMLImageElement).complete) applyNaturalSize();
+				});
+			}
 			if (!newBGNum) {
 				if (ludicoloCount >= 2) { newBGNum = -3; } 
 				else if (ludicoloCount + lombreCount >= 2) { newBGNum = -2; }
@@ -1233,11 +1420,50 @@ export class BattleScene implements BattleSceneStub {
 		for (let k = 0; k < desired; k++) shown.add(Math.floor(k * poolSize / desired));
 		$clouds.each((i, el) => { $(el).toggleClass('shown', shown.has(i)); });
 	}
-	randomizeOverdriveArcs() { this.$overdriveFx.html(buildOverdriveArcs(9)); }
-	// A handful of huge, soft blobs spread across the field - reads like a tint through their own overlap.
-	randomizeOverdriveHaze() {
-		const glow = buildAuraGlow(7, 460, 620, 10, 20, 7, 10);
-		this.$overdriveHaze.html(`<div class="overdrivehaze-glow">${glow}</div>`);
+	/** Body center and heat-ring origin (px within the 640x360 field) of the active Pokemon with this ability, if one is known. */
+	abilityHolderCenter(abilityId: ID): { x: number, y: number, ringX: number, ringY: number } | null {
+		for (const side of this.battle.sides) {
+			for (const pokemon of side.active) {
+				if (!pokemon || pokemon.fainted) continue;
+				if (toID(pokemon.ability) !== abilityId && toID(pokemon.ability2) !== abilityId) continue;
+				const sprite = pokemon.sprite;
+				const pos = this.pos({ x: sprite.x, y: sprite.y, z: sprite.z }, sprite.sp);
+				// The tail turbine when the species has one mapped, otherwise the feet.
+				const tail = overdriveTailPos(sprite.sp?.url || '', sprite.isFrontSprite);
+				const [fx, fy] = tail ? [tail.x, tail.y] : [0.5, 0.9];
+				return {
+					x: pos.left + pos.width / 2, y: pos.top + pos.height / 2,
+					ringX: pos.left + pos.width * fx, ringY: pos.top + pos.height * fy,
+				};
+			}
+		}
+		return null;
+	}
+	/** Whether Overdrive's visuals are (or are scheduled to be) on; see updateWeather. */
+	overdriveShown = false;
+	applyOverdriveVisuals() {
+		const on = this.overdriveShown;
+		if (on && !this.$overdriveFx.hasClass('active')) this.randomizeOverdrive();
+		this.$overdriveFx.toggleClass('active', on);
+		this.$overdriveFxBack.toggleClass('active', on);
+		this.$overdriveHaze.toggleClass('active', on);
+		this.$overdriveGround.toggleClass('active', on);
+	}
+	randomizeOverdrive() {
+		const heatSource = this.abilityHolderCenter('turboblaze' as ID) || { x: 320, y: 180, ringX: 320, ringY: 230 };
+		this.$overdriveGround.html(buildOverdriveHeatWaves(heatSource));
+		// Vanishing point straight above the source at the far side's ground line, so rings recede instead of climbing.
+		this.$overdriveGround.css('perspective-origin', `${heatSource.ringX.toFixed(1)}px ${OVERDRIVE_HORIZON_Y}px`);
+		const teravolt = this.abilityHolderCenter('teravolt' as ID);
+		// Close in on the Teravolt holder - unchanged from before.
+		let frontArcs = buildOverdriveArcs(10, teravolt);
+		// Middle distance: fewer, pulled toward the holder much less, still in front of every sprite.
+		frontArcs += buildOverdriveArcs(6, teravolt, [0.10, 0.28]);
+		this.$overdriveFx.html(frontArcs);
+		// Farthest reach: sparsest of all, barely pulled toward the holder, and drawn behind every
+		// sprite (see the DOM order in reset()) - biased toward the far side's screen band, so they
+		// read as passing beyond the opponent rather than just floating oddly close to the player.
+		this.$overdriveFxBack.html(buildOverdriveArcs(4, teravolt, [0, 0.08], [3, 50]));
 	}
 	updateWeather(instant?: boolean) {
 		if (!this.animating) return;
@@ -1268,10 +1494,12 @@ export class BattleScene implements BattleSceneStub {
 		this.$mistyWisps.toggleClass('active', showMistyClouds);
 		this.updateMistyParticleCount();
 		const showOverdrive = this.battle.pseudoWeather.some(pw => toID(pw[0]) === 'overdrive');
-		const overdriveWasOff = !this.$overdriveFx.hasClass('active');
-		if (showOverdrive && overdriveWasOff) { this.randomizeOverdriveArcs(); this.randomizeOverdriveHaze(); }
-		this.$overdriveFx.toggleClass('active', showOverdrive);
-		this.$overdriveHaze.toggleClass('active', showOverdrive);
+		if (showOverdrive !== this.overdriveShown) {
+			this.overdriveShown = showOverdrive;
+			// Lands on the step's timeline, so it starts with the ability pop-up announcing it rather than ahead of it.
+			if (instant || !this.timeOffset) { this.applyOverdriveVisuals(); }
+			else { this.$overdriveFx.delay(this.timeOffset).queue(next => { this.applyOverdriveVisuals(); next(); }); }
+		}
 		const terrainClass = () => terrain ? 'weather terrainbox ' + terrain + 'weather' + (this.battle.terrainBoosted ? ' terrainboosted' : '') : 'weather terrainbox';
 		const applyFreshTerrainClass = () => {
 			this.$terrain.css('transition', 'none');
@@ -1508,7 +1736,14 @@ export class BattleScene implements BattleSceneStub {
 			delete this.sideConditions[siden][id];
 		}
 	}
-	resetSideConditions() { 
+	clearFieldForNewGame() {
+		for (const conditions of this.sideConditions) { for (const id in conditions) { for (const sprite of conditions[id]) sprite.destroy(); } }
+		this.sideConditions = this.sideConditions.map(() => ({})) as typeof this.sideConditions;
+		// Also sweeps orphaned lifted Stealth Rock sprites, which removeSideCondition leaves on screen.
+		for (const $layer of this.$spritesFront) $layer.empty();
+		this.updateWeather(true);
+	}
+	resetSideConditions() {
 		for (let siden = 0; siden < this.sideConditions.length; siden++) {
 			for (const id in this.sideConditions[siden]) { this.removeSideCondition(siden, id as ID); }
 			for (const id in this.battle.sides[siden].sideConditions) { this.addSideCondition(siden, id as ID, true); }
@@ -1527,10 +1762,10 @@ export class BattleScene implements BattleSceneStub {
 		if (turn <= 0) return;
 		const $prevTurn = this.$turn.children();
 		const $newTurn = $(`<div class="turn has-tooltip" data-tooltip="field" data-ownheight="1">Turn ${turn}</div>`);
-		$newTurn.css({ opacity: 0, left: 160, });
+		$newTurn.css({ opacity: 0, });
 		this.$turn.append($newTurn);
-		$newTurn.animate({ opacity: 1, left: 110, }, 500).animate({ opacity: 0.4, }, 1500);
-		$prevTurn.animate({ opacity: 0, left: 60, }, 500, () => { $prevTurn.remove(); });
+		$newTurn.animate({ opacity: 1, }, 500).animate({ opacity: 0.4, }, 1500);
+		$prevTurn.animate({ opacity: 0, }, 500, () => { $prevTurn.remove(); });
 		this.updateAcceleration();
 		this.wait(500 / this.acceleration);
 	}
@@ -1599,8 +1834,14 @@ export class BattleScene implements BattleSceneStub {
 		$hp.animate({ width: w, 'border-right-width': w ? 1 : 0, }, 350, callback);
 	}
 	//region Sprite methods
-	removeEffect(pokemon: Pokemon, id: ID, instant?: boolean) { return pokemon.sprite.removeEffect(id, instant); }
-	addEffect(pokemon: Pokemon, id: ID, instant?: boolean) { return pokemon.sprite.addEffect(id, instant); }
+	removeEffect(pokemon: Pokemon, id: ID, instant?: boolean) {
+		pokemon.sprite.removeEffect(id, instant);
+		pokemon.sprite.updateAirborneIdle(pokemon, instant);
+	}
+	addEffect(pokemon: Pokemon, id: ID, instant?: boolean) {
+		pokemon.sprite.updateAirborneIdle(pokemon, instant);
+		pokemon.sprite.addEffect(id, instant);
+	}
 	animSummon(pokemon: Pokemon, slot: number, instant?: boolean) { return pokemon.sprite.animSummon(pokemon, slot, instant); }
 	animUnsummon(pokemon: Pokemon, instant?: boolean) { return pokemon.sprite.animUnsummon(pokemon, instant); }
 	animDragIn(pokemon: Pokemon, slot: number) { return pokemon.sprite.animDragIn(pokemon, slot); }
@@ -1610,6 +1851,7 @@ export class BattleScene implements BattleSceneStub {
 	updateStatbarIfExists(pokemon: Pokemon, updatePrevhp?: boolean, updateHp?: boolean) { return pokemon.sprite.updateStatbarIfExists(pokemon, updatePrevhp, updateHp); }
 	updateHeightScale(pokemon: Pokemon) { return pokemon.sprite.updateHeightScale(pokemon); }
 	animTransform(pokemon: Pokemon, useSpeciesAnim?: boolean, isPermanent?: boolean) { return pokemon.sprite.animTransform(pokemon, useSpeciesAnim, isPermanent); }
+	// PLACEHOLDER (custom forme shift animation scrapped for now: the Ride formes use the standard forme change animation). animFormeShift(pokemon: Pokemon, fromName: string, toName: string) { return pokemon.sprite.animFormeShift(pokemon, fromName, toName); }
 	clearEffects(pokemon: Pokemon) { return pokemon.sprite.clearEffects(); }
 	removeTransform(pokemon: Pokemon) { return pokemon.sprite.removeTransform(); }
 	animFaint(pokemon: Pokemon) { return pokemon.sprite.animFaint(pokemon);}
@@ -1660,36 +1902,35 @@ export class BattleScene implements BattleSceneStub {
 	setBgm(bgmNum: number) {
 		if (this.bgmNum === bgmNum) return;
 		this.bgmNum = bgmNum;
-		if (bgmNum >= 1 && bgmNum <= BattleBGMTracks.length) {
-			const track = BattleBGMTracks[bgmNum - 1];
-			this.bgm = BattleSound.loadBgm(track.url, track.loopstart, track.loopend, this.bgm);
-			return;
-		}
-		switch (bgmNum) {
-		case 0: // silence - no track loaded (all pool tracks disabled, or a wait with no waiting music yet)
-			if (this.bgm) { this.bgm.destroy(); this.bgm = null; }
-			break;
-		case 16: this.bgm = BattleSound.loadBgm('audio/sv-star-barrage.mp3', 34969, 434964, this.bgm);
-			break;
-		case 17: this.bgm = BattleSound.loadBgm('audio/PLACEHOLDER.mp3', 8323, 89230, this.bgm);
-			break;
-		case 18: this.bgm = BattleSound.loadBgm('audio/svtm-carmine.mp3', 7744, 13100, this.bgm);
-			break;
-		case 19: this.bgm = BattleSound.loadBgm('audio/PLACEHOLDER.mp3', 8323, 89230, this.bgm);
-			break;
-		case NECROZMA_ULTRA_BGM_NUM:
-			// Loop points are an untuned placeholder - adjust by ear.
-			this.bgm = BattleSound.loadBgm('audio/usum-ultra-necrozma.mp3', 8323, 89230, this.bgm);
-			break;
-		case WAITING_BGM_NUM:
-			if (this.waitingBgmTrack) {
-				this.bgm = BattleSound.loadBgm(this.waitingBgmTrack.url, this.waitingBgmTrack.loopstart, this.waitingBgmTrack.loopend, this.bgm);
-			} else if (this.bgm) { this.bgm.destroy(); this.bgm = null; }
-			break;
-		default: this.bgm = BattleSound.loadBgm('audio/PLACEHOLDER.mp3', 11389, 62158, this.bgm);
-			break;
+		const fadeOutMs = this.musicPlayingSince !== null ? BGM_FADE_OUT_MS : 0;
+		const track = this.getBgmTrack(bgmNum);
+		if (!track) {
+			if (this.bgm && fadeOutMs) { this.bgm.fadeOut(fadeOutMs); }
+			else if (this.bgm) { this.bgm.destroy(); }
+			this.bgm = null;
+		} else {
+			this.bgm = BattleSound.loadBgm(track.url, track.loopstart, track.loopend, this.bgm, fadeOutMs);
+			const elapsed = this.musicElapsed();
+			if (bgmNum in this.bgmStartedAt) { this.bgm.seekTo(elapsed - this.bgmStartedAt[bgmNum], BGM_FADE_IN_MS, BGM_FADE_IN_DELAY_MS); } 
+			else { this.bgmStartedAt[bgmNum] = elapsed; }
 		}
 		this.updateBgm();
+	}
+	musicElapsed() { return this.musicElapsedMs + (this.musicPlayingSince !== null ? Date.now() - this.musicPlayingSince : 0); }
+	/** File and loop points (ms) for a bgmNum; null means silence. */
+	getBgmTrack(bgmNum: number): { url: string, loopstart: number, loopend: number } | null {
+		if (bgmNum >= 1 && bgmNum <= BattleBGMTracks.length) return BattleBGMTracks[bgmNum - 1];
+		switch (bgmNum) {
+		case 0: return null; // all pool tracks disabled, or a wait with no waiting music yet
+		case 16: return { url: 'audio/sv-star-barrage.mp3', loopstart: 34969, loopend: 434964 };
+		case 17: return { url: 'audio/PLACEHOLDER.mp3', loopstart: 8323, loopend: 89230 };
+		case 18: return { url: 'audio/svtm-carmine.mp3', loopstart: 7744, loopend: 13100 };
+		case 19: return { url: 'audio/PLACEHOLDER.mp3', loopstart: 8323, loopend: 89230 };
+		// Loop points are an untuned placeholder - adjust by ear.
+		case NECROZMA_ULTRA_BGM_NUM: return { url: 'audio/usum-ultra-necrozma.mp3', loopstart: 8323, loopend: 89230 };
+		case WAITING_BGM_NUM: return this.waitingBgmTrack;
+		default: return { url: 'audio/PLACEHOLDER.mp3', loopstart: 11389, loopend: 62158 };
+		}
 	}
 	updateBgm() {
 		/**
@@ -1703,32 +1944,37 @@ export class BattleScene implements BattleSceneStub {
 		 */
 		const nowPlaying = ( this.battle.turn >= 0 && !this.battle.ended && !this.battle.paused );
 		if (nowPlaying) {
+			if (this.musicPlayingSince === null) this.musicPlayingSince = Date.now();
 			if (!this.bgm) this.rollBgm();
 			if (this.bgm) this.bgm.resume();
-		} else if (this.bgm) { this.bgm.pause(); }
-	}
-	resetBgm() { if (this.bgm) this.bgm.stop(); }
-	/** Called when a Necrozma-Ultra becomes active (Ultra Burst) - switches to its theme once, restored on faint. */
-	necrozmaUltraBurstCheck(pokemon: Pokemon) {
-		if (this.ultraNecrozmaActive.has(pokemon)) return;
-		this.ultraNecrozmaActive.add(pokemon);
-		if (this.ultraNecrozmaActive.size === 1) {
-			this.preNecrozmaBgmNum = this.bgmNum;
-			this.setBgm(NECROZMA_ULTRA_BGM_NUM);
+		} else {
+			if (this.musicPlayingSince !== null) {
+				this.musicElapsedMs += Date.now() - this.musicPlayingSince;
+				this.musicPlayingSince = null;
+			}
+			if (this.bgm) this.bgm.pause();
 		}
 	}
-	/** Called when a Necrozma-Ultra faints - restores the prior track once none are left on the field. */
-	necrozmaUltraFaintCheck(pokemon: Pokemon) {
-		if (!this.ultraNecrozmaActive.delete(pokemon)) return;
-		if (this.ultraNecrozmaActive.size === 0 && this.preNecrozmaBgmNum !== null) {
-			this.setBgm(this.preNecrozmaBgmNum);
+	resetBgm() { if (this.bgm) this.bgm.stop(); }
+	/** Plays the Ultra Necrozma theme while any Necrozma-Ultra is on the field, restoring the prior track once none is. */
+	updateNecrozmaBgm() {
+		const ultraActive = this.battle.sides.some(side => side?.active.some(poke =>
+			poke && !poke.fainted && toID(poke.getSpeciesForme()) === 'necrozmaultra'));
+		if (ultraActive && this.preNecrozmaBgmNum === null) {
+			this.preNecrozmaBgmNum = this.bgmNum;
+			this.setBgm(NECROZMA_ULTRA_BGM_NUM);
+		} else if (!ultraActive && this.preNecrozmaBgmNum !== null) {
+			const restoreBgmNum = this.preNecrozmaBgmNum;
 			this.preNecrozmaBgmNum = null;
+			this.setBgm(restoreBgmNum);
 		}
 	}
 	/** Called between games so a stale Necrozma/waiting track can't carry over and a fresh one gets rolled. */
 	resetBgmForNewGame() {
-		this.ultraNecrozmaActive.clear();
 		this.preNecrozmaBgmNum = null;
+		this.musicElapsedMs = 0;
+		this.musicPlayingSince = null;
+		this.bgmStartedAt = {};
 		this.preWaitBgmNum = null;
 		this.bgmNum = 0;
 		if (this.bgm) { this.bgm.destroy(); this.bgm = null; }
@@ -1784,6 +2030,10 @@ interface InitScenePos {
 	scale?: number; xscale?: number; yscale?: number;
 	opacity?: number; time?: number; display?: string;
 }
+// PLACEHOLDER (custom forme shift animation scrapped for now: the Ride formes use the standard forme change animation). 
+// /** How long (ms) the battle waits on a forme shift GIF before the new forme is swapped in (the GIFs are 24 game frames, about 0.4 s). */
+// const FORMESHIFT_MS = 500;
+
 export class Sprite {
 	scene: BattleScene; $el: JQuery = null!; sp: SpriteData;
 	x: number; y: number; z: number;
@@ -1792,7 +2042,8 @@ export class Sprite {
 		let sp = null;
 		if (spriteData) {
 			sp = spriteData;
-			let rawHTML = sp.rawHTML || `<img src="${sp.url!}" style="display:none;position:absolute"${sp.pixelated ? ' class="pixelated"' : ''} />`;
+			const fallbackAttr = sp.fallbackUrls?.length ? ` data-fallbacks="${sp.fallbackUrls.join('|')}" onerror="Dex.spriteNext(this)"` : '';
+			let rawHTML = sp.rawHTML || `<img src="${sp.url!}" style="display:none;position:absolute"${sp.pixelated ? ' class="pixelated"' : ''}${fallbackAttr} />`;
 			this.$el = $(rawHTML);
 		} 
 		else { sp = { w: 0, h: 0, url: '', }; }
@@ -1945,10 +2196,12 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		//region IS volatile tags
 		bubbletrap: ['Bubble Trap', 'bad'],
 		burrow: ['Burrowed', 'good'],
+		coil: ['Coiled', 'good'],
 		defeathered: ['Defeathered', 'bad'],
 		disperse: ['Dispersed', 'good'],
 		fairylockfree: ['Freed', 'good'],
 		harden: ['Hardened', 'good'],
+		hitchhiking: ['Hitchhiking', 'good'],
 		hyperspacebarrier: ['Hyperspace Barrier', 'good'],
 		lagging: ['Lagging', 'bad'],
 		leap: ['Sky High', 'good'],
@@ -1982,6 +2235,10 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 	heightScale = 1;
 	/** This Pokemon's y before Magnet Rise lifted it - null while not currently risen. Lets removeEffect restore the exact resting position instead of guessing back the raise amount. */
 	magnetRiseBaseY: number | null = null;
+	/** Last rendered Indigo airborne idle state and the resting y used by the generic airborne rise. */
+	airborneIdleActive: boolean | null = null;
+	airborneIdleBaseY: number | null = null;
+	airborneIdleCheck = 0;
 	$statbar: JQuery | null = null;
 	isFrontSprite: boolean;
 	isMissedPokemon = false;
@@ -1990,6 +2247,9 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 	 * SpriteData and sprite.oldsp will hold the original form's SpriteData
 	 */
 	oldsp: SpriteData | null = null;
+	// PLACEHOLDER (custom forme shift animation scrapped for now: the Ride formes use the standard forme change animation). 
+	// /** Set by animFormeShift: the |detailschange| that follows swaps the sprite in without the generic transform animation. */
+	// skipTransformAnim = false;
 	statbarLeft = 0;
 	statbarTop = 0;
 	left = 0;
@@ -1999,6 +2259,128 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		super(spriteData, pos, scene);
 		this.cryurl = this.sp.cryurl;
 		this.isFrontSprite = isFrontSprite;
+		this.applyFarSideScale(this.sp);
+	}
+	private static indigoAssetCache = new Map<string, Promise<boolean>>();
+	private applyFarSideScale(sp: SpriteData) {
+		if (this.scene.mod !== 'gen9indigostarstorm' || !this.isFrontSprite) return;
+		sp.w = Math.round(sp.w * FAR_SIDE_POKEMON_SCALE);
+		sp.h = Math.round(sp.h * FAR_SIDE_POKEMON_SCALE);
+		if (sp.y !== undefined) sp.y = Math.round(sp.y * FAR_SIDE_POKEMON_SCALE);
+	}
+	private setSpriteData(sp: SpriteData) {
+		this.applyFarSideScale(sp);
+		this.sp = sp;
+		const $el = this.isSubActive ? this.$sub! : this.$el;
+		if (!$el) return;
+		$el.attr('src', sp.url!);
+		$el.css('object-fit', sp.url?.includes('/indigostarstorm-anim/') ? 'contain' : '');
+		const el = $el[0] as HTMLImageElement;
+		el.dataset.fallbacks = (sp.fallbackUrls || []).join('|');
+		if (sp.fallbackUrls?.length) el.setAttribute('onerror', 'Dex.spriteNext(this)');
+		else el.removeAttribute('onerror');
+	}
+	private updateIndigoFrameSize(pokemon: Pokemon, sp: SpriteData) {
+		if (this.scene.mod !== 'gen9indigostarstorm') return;
+		if (!sp.url?.includes('/indigostarstorm-anim/')) return;
+		const $el = this.isSubActive ? this.$sub! : this.$el;
+		if (!$el) return;
+		$el.css('object-fit', 'contain');
+		const expectedSrc = sp.url;
+		const applyNaturalSize = () => {
+			const el = $el[0] as HTMLImageElement;
+			const currentEl = this.isSubActive ? this.$sub?.[0] : this.$el[0];
+			if (this.sp !== sp || currentEl !== el) return;
+			if (el.getAttribute('src') !== expectedSrc || !el.src.includes('/indigostarstorm-anim/')) return;
+			if (!el.naturalWidth || !el.naturalHeight) return;
+			const baseHeightm = pokemon.getSpecies().heightm || 0;
+			if (!baseHeightm) return;
+			const tinySpecies = baseHeightm < 0.5;
+			const sizeInfo = (window as any).BattleIndigoSizePlan?.[String(pokemon.getSpecies().num)];
+			const planScale = sizeInfo?.scale;
+			let sizeModifier = 1;
+			if (tinySpecies && typeof planScale === 'number') { sizeModifier = 1 / Math.max(0.75, Math.min(1.25, planScale)); }
+			const referenceHeight = 96 * baseHeightm / 1.6674 * sizeModifier;
+			const farSideScale = this.isFrontSprite ? FAR_SIDE_POKEMON_SCALE : 1;
+			sp.w = Math.max(1, Math.round(referenceHeight * el.naturalWidth / el.naturalHeight * farSideScale));
+			sp.h = Math.max(1, Math.round(referenceHeight * farSideScale));
+			sp.pixelated = false;
+			const opacity = parseFloat($el.css('opacity') || '1');
+			$el.css(this.scene.pos({ x: this.x, y: this.y, z: this.z, scale: this.heightScale, opacity: Number.isFinite(opacity) ? opacity : 1, }, sp));
+		};
+		const el = $el[0] as HTMLImageElement;
+		$el.off('load.indigo-size');
+		const onLoad = () => {
+			if ($el.queue('fx').length) {
+				$el.promise('fx').done(applyNaturalSize);
+				return;
+			}
+			applyNaturalSize();
+		};
+		$el.on('load.indigo-size', onLoad);
+		if (el.complete) onLoad();
+	}
+	protected animIdleTransition(from: 'ground' | 'air', to: 'ground' | 'air', instant?: boolean) {
+		// Reserved for future ground-air and air-ground idle transition assets.
+	}
+	private indigoAssetAvailable(url: string): Promise<boolean> {
+		let result = PokemonSprite.indigoAssetCache.get(url);
+		if (!result) {
+			result = fetch(url, { cache: 'force-cache' }).then(response => response.ok).catch(() => false);
+			PokemonSprite.indigoAssetCache.set(url, result);
+		}
+		return result;
+	}
+	updateAirborneIdle(pokemon: Pokemon, instant?: boolean) {
+		if (this.scene.mod !== 'gen9indigostarstorm') return;
+		const isAirborne = !pokemon.isGrounded();
+		const sp = Dex.getSpriteData(pokemon, this.isFrontSprite, {
+			gen: this.scene.gen,
+			mod: this.scene.mod,
+			airborne: isAirborne,
+		});
+		this.setSpriteData(sp);
+		this.updateIndigoFrameSize(pokemon, sp);
+
+		if (isAirborne && pokemon.hasVolatile('magnetrise' as ID) && this.airborneIdleBaseY !== null) {
+			this.y = this.airborneIdleBaseY;
+			this.airborneIdleBaseY = null;
+		}
+		if (isAirborne && this.airborneIdleActive === isAirborne &&
+			!pokemon.hasVolatile('magnetrise' as ID) && this.airborneIdleBaseY === null &&
+			this.magnetRiseBaseY === null) {
+				this.airborneIdleCheck++;
+				const check = this.airborneIdleCheck;
+				void this.indigoAssetAvailable(sp.url!).then(available => {
+					if (!available || check !== this.airborneIdleCheck || !this.airborneIdleActive) return;
+					if (this.airborneIdleBaseY !== null || pokemon.hasVolatile('magnetrise' as ID)) return;
+					this.airborneIdleBaseY = this.y;
+					this.y += 30;
+					this.anim({ scale: this.heightScale, time: instant ? 0 : 500 }, 'decel');
+				});
+			}
+		if (this.airborneIdleActive === isAirborne) return;
+		this.airborneIdleActive = isAirborne;
+		this.airborneIdleCheck++;
+		const check = this.airborneIdleCheck;
+		if (isAirborne) {
+			this.animIdleTransition('ground', 'air', instant);
+			void this.indigoAssetAvailable(sp.url!).then(available => {
+				if (!available || check !== this.airborneIdleCheck || !this.airborneIdleActive) return;
+				if (pokemon.hasVolatile('magnetrise' as ID) || this.magnetRiseBaseY !== null) return;
+				if (this.airborneIdleBaseY !== null) return;
+				this.airborneIdleBaseY = this.y;
+				this.y += 30;
+				this.anim({ scale: this.heightScale, time: instant ? 0 : 500 }, 'decel');
+			});
+		} else {
+			this.animIdleTransition('air', 'ground', instant);
+			if (this.airborneIdleBaseY !== null) {
+				this.y = this.airborneIdleBaseY;
+				this.airborneIdleBaseY = null;
+				this.anim({ scale: this.heightScale, time: instant ? 0 : 500 }, 'decel');
+			}
+		}
 	}
 	override destroy() {
 		if (this.$el) this.$el.remove();
@@ -2033,6 +2415,10 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		this.oldsp = null;
 		const $el = this.isSubActive ? this.$sub! : this.$el;
 		$el.attr('src', sp.url!);
+		const el = $el[0] as HTMLImageElement;
+		el.dataset.fallbacks = (sp.fallbackUrls || []).join('|');
+		if (sp.fallbackUrls?.length) el.setAttribute('onerror', 'Dex.spriteNext(this)');
+		else el.removeAttribute('onerror');
 		$el.css(this.scene.pos({ x: this.x, y: this.y, z: (this.isSubActive ? this.behind(30) : this.z), opacity: (this.$sub ? 0.3 : 1), }, sp));
 	}
 	// cloneSpecies (Shadow Clone) shows that species' own sprite in the "sub" role instead of the
@@ -2168,7 +2554,8 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		if (this.$el) {
 			this.$el.stop(true, false);
 			this.$el.remove();
-			const $newEl = $(`<img src="${this.sp.url!}" style="display:none;position:absolute"${this.sp.pixelated ? ' class="pixelated"' : ''} />`);
+			const fallbackAttr = this.sp.fallbackUrls?.length ? ` data-fallbacks="${this.sp.fallbackUrls.join('|')}" onerror="Dex.spriteNext(this)"` : '';
+			const $newEl = $(`<img src="${this.sp.url!}" style="display:none;position:absolute"${this.sp.pixelated ? ' class="pixelated"' : ''}${fallbackAttr} />`);
 			this.$el = $newEl;
 		}
 		if (!pokemon.isActive()) {
@@ -2192,6 +2579,7 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		for (const id in pokemon.volatiles) this.addEffect(id as ID, true);
 		for (const id in pokemon.turnstatuses) this.addEffect(id as ID, true);
 		for (const id in pokemon.movestatuses) this.addEffect(id as ID, true);
+		this.updateAirborneIdle(pokemon, true);
 	}
 	animReset() {
 		if (!this.scene.animating) return;
@@ -2256,6 +2644,29 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 					this.x += 12; 
 				}
 			}
+			if (moreActive === 1 && this.scene.activeCount === 2 && !isFFA && this.scene.gen > 4) {
+				// Expand each side around its own center, then center the four-slot group.
+				const frontTeamCenter = this.sp.pixelated ? -26 : -13.5;
+				const backTeamCenter = this.sp.pixelated ? 38 : 25.5;
+				const teamCenter = this.isFrontSprite ? frontTeamCenter : backTeamCenter;
+				const groupCenter = (frontTeamCenter + backTeamCenter) / 2;
+				this.x = teamCenter + (this.x - teamCenter) * 1.2 - groupCenter;
+
+				const positionScale = this.scene.gen === 5 ?
+					2 - (this.z / 200) :
+					1.5 - 0.5 * (this.z / 200);
+				// Move both sides outward by 10% each to increase their vertical separation by 20%.
+				const sideSpacing = 11 / positionScale;
+				this.y += this.isFrontSprite ? sideSpacing : -sideSpacing;
+				// Center the visible four-sprite group in the battlefield.
+				this.x += 56 / positionScale;
+				this.y -= 57 / positionScale;
+				if (slot === 1) {
+					const partnerSpacing = ((this.sp.pixelated ? 100 : 75) + 12) * 1.2;
+					this.x += (this.isFrontSprite ? -1 : 1) * partnerSpacing * 0.25;
+					this.y -= 10 / positionScale;
+				}
+			}
 			if (this.isFrontSprite) statbarOffset = 17 * slot;
 			if (this.isFrontSprite && !moreActive && this.sp.pixelated) statbarOffset = 15;
 			if (!this.isFrontSprite) statbarOffset = -7 * slot;
@@ -2280,6 +2691,13 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		if (!this.scene.animating) return;
 		this.scene.$sprites[+this.isFrontSprite].append(this.$el);
 		this.recalculatePos(slot);
+		if (this.scene.mod === 'gen9indigostarstorm' && !pokemon.isGrounded() &&
+			!pokemon.hasVolatile('magnetrise' as ID) && this.airborneIdleBaseY === null) {
+			this.airborneIdleBaseY = this.y;
+			this.y += 30;
+		}
+		if (!instant) { this.$el.css(this.scene.pos({ display: 'block', x: this.x, y: this.y - 10, z: this.z, scale: 0, opacity: 0, }, this.sp)); }
+		this.updateAirborneIdle(pokemon, instant);
 		// 'z-index': (this.isFrontSprite ? 4-slot : 1+slot),
 		if (instant) {
 			this.$el.css('display', 'block');
@@ -2387,9 +2805,33 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 	 * @param useSpeciesAnim false = Transform the move or Imposter the ability
 	 * @param isPermanent false = reverts on switch-out
 	 */
+	// PLACEHOLDER (custom forme shift animation scrapped for now: the Ride formes use the standard forme change animation). Un-comment this method, the FORMESHIFT_MS constant, skipTransformAnim and the case in battle.ts to bring it back.
+	// /**
+	//  * Indigo Starstorm forme shift (|-formeshift|POKEMON|FROM|TO|, sent by the server just before the |detailschange|): plays the one-shot
+	//  * "Formeshift <from> to <to>" GIF of the Pokemon's CURRENT (starting) forme, e.g. sprites/indigostarstorm-anim/front/Formeshift ride to base/koraidon-ride_0-regular.gif.
+	//  * <from> / <to> are the formes' ids, 'base' for a base forme. The |detailschange| that follows then swaps the new forme in WITHOUT the generic transform animation.
+	//  * With no such GIF (or a non Indigo Starstorm sprite) nothing is skipped: the missing GIF falls back to the idle sprite, and the generic animation runs for a non Indigo Starstorm sprite.
+	//  */
+	// animFormeShift(pokemon: Pokemon, fromName: string, toName: string) {
+	// if (!this.scene.animating || !pokemon.isActive()) return;
+	// const sp = Dex.getSpriteData(pokemon, this.isFrontSprite, { gen: this.scene.gen, mod: this.scene.mod, });
+	// const token = (name: string) => { const forme = Dex.species.get(name).forme; return forme ? toID(forme) : 'base'; };
+	// if (!sp.url) return;
+	// const url = sp.url.replace(/\/(front|back)\/Battle Idle(?: \(Airborne\))?\//, `/$1/Formeshift ${token(fromName)} to ${token(toName)}/`);
+	// if (url === sp.url) return;
+	// const fallbacks = [sp.url, ...(sp.fallbackUrls || [])].join('|');
+	// // the query string makes the GIF start from its first frame every time
+	// const $newEl = $('<img src="' + url + '?' + Date.now() + '" data-fallbacks="' + fallbacks + '" onerror="Dex.spriteNext(this)" style="display:block;position:absolute"' + (sp.pixelated ? ' class="pixelated"' : '') + ' />');
+	// $newEl.css(this.scene.pos({ x: this.x, y: this.y, z: this.z, opacity: 1, }, sp));
+	// this.$el.replaceWith($newEl);
+	// this.$el = $newEl;
+	// this.skipTransformAnim = true;
+	// this.scene.wait(FORMESHIFT_MS);
+	// }
 	animTransform(pokemon: Pokemon, useSpeciesAnim?: boolean, isPermanent?: boolean) {
 		if (!this.scene.animating && !isPermanent) return;
 		let sp = Dex.getSpriteData(pokemon, this.isFrontSprite, { gen: this.scene.gen, mod: this.scene.mod, });
+		this.applyFarSideScale(sp);
 		let oldsp = this.sp;
 		if (isPermanent) { this.oldsp = null; } 
 		else if (!this.oldsp) { this.oldsp = oldsp; }
@@ -2399,6 +2841,7 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		let speciesid = toID(pokemon.getSpeciesForme());
 		let doCry = false;
 		let skipAnim = !pokemon.isActive();
+		// PLACEHOLDER (custom forme shift animation scrapped for now: the Ride formes use the standard forme change animation). was: let skipAnim = !pokemon.isActive() || this.skipTransformAnim; this.skipTransformAnim = false;
 		const scene = this.scene;
 		if (useSpeciesAnim && !skipAnim) {
 			if (speciesid === 'kyogreprimal') {
@@ -2410,11 +2853,10 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 			} else if (speciesid === 'necrozmaultra') {
 				BattleOtherAnims.ultraburst.anim(scene, [this]);
 				doCry = true;
-				scene.necrozmaUltraBurstCheck(pokemon);
 			} else if (speciesid === 'zygardecomplete') { BattleOtherAnims.powerconstruct.anim(scene, [this]); } 
 			else if (speciesid === 'wishiwashischool' || speciesid === 'greninjaash') { BattleOtherAnims.schoolingin.anim(scene, [this]); } 
 			else if (speciesid === 'wishiwashi') { BattleOtherAnims.schoolingout.anim(scene, [this]); } 
-			else if (speciesid === 'mimikyubusted' || speciesid === 'aegislash' || speciesid === 'aegislashblade') {} 
+			else if (speciesid === 'mimikyubusted' || speciesid === 'feraligatrmegabusted' || speciesid === 'aegislash' || speciesid === 'aegislashblade') {} 
 			else if (speciesid === 'palafinhero') { skipAnim = true; } 
 			else {
 				BattleOtherAnims.megaevo.anim(scene, [this]);
@@ -2422,7 +2864,8 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 			}
 		}
 		// Constructing here gives us 300ms extra time to preload the new sprite
-		let $newEl = $('<img src="' + sp.url + '" style="display:block;opacity:0;position:absolute"' + (sp.pixelated ? ' class="pixelated"' : '') + ' />');
+		const fallbackAttr = sp.fallbackUrls?.length ? ` data-fallbacks="${sp.fallbackUrls.join('|')}" onerror="Dex.spriteNext(this)"` : '';
+		let $newEl = $('<img src="' + sp.url + '" style="display:block;opacity:0;position:absolute"' + (sp.pixelated ? ' class="pixelated"' : '') + fallbackAttr + ' />');
 		$newEl.css(this.scene.pos({ x: this.x, y: this.y, z: this.z, yscale: 0, xscale: 0, opacity: 0, }, sp));
 		if (skipAnim) {
 			this.$el.replaceWith($newEl);
@@ -2433,6 +2876,9 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 				if (this.cryurl && doCry) { BattleSound.playEffect(this.cryurl); }
 				this.$el.replaceWith($newEl);
 				this.$el = $newEl;
+				this.sp = sp;
+				this.updateIndigoFrameSize(pokemon, sp);
+				this.$el.css(scene.pos({ x: this.x, y: this.y, z: this.z, yscale: 0, xscale: 0, opacity: 0, }, sp));
 				this.$el.animate(scene.pos({ x: this.x, y: this.y, z: this.z, opacity: 1, }, sp), 300);
 			});
 			this.scene.wait(500);
@@ -2440,6 +2886,7 @@ export class PokemonSprite extends Sprite { // HTML strings are constructed from
 		this.scene.updateSidebars();
 		if (isPermanent) { this.resetStatbar(pokemon); } 
 		else { this.updateStatbar(pokemon); }
+		this.updateAirborneIdle(pokemon, isPermanent);
 	}
 	pokeEffect(id: ID) { if (id === 'protect' || id === 'magiccoat' || id === 'guard' || id === 'mirrorshield') { this.effects[id][0].anim({ scale: 1.2, opacity: 1, time: 100, }).anim({ opacity: 0.4, time: 300, }); } }
 	addEffect(id: ID, instant?: boolean) {

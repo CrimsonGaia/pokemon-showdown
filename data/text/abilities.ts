@@ -378,7 +378,6 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 	},
 	dragonsmaw: {
 		name: "Dragon's Maw",
-		shortDesc: "This Pokemon's offensive stat is multiplied by 1.5 while using a Dragon-type attack.",
 	},
 	drizzle: {
 		name: "Drizzle",
@@ -1056,6 +1055,11 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 		desc: "This Pokemon's Attack is raised by 1 stage if it attacks and knocks out another Pokemon.",
 		shortDesc: "This Pokemon's Attack is raised by 1 stage if it attacks and KOes another Pokemon.",
 	},
+	tagalong: {
+		name: "Tagalong",
+		desc: "If an active ally is a Mantine (or Mega Mantine), this Pokemon cannot be hit by moves from other Pokemon, but can only use Status moves and moves with the airborne, beam, breath, bullet, pulse, or sound flags. If an active ally is a Mantyke, this Pokemon blocks Pursuit against it as it switches out, and takes the damage in its place if a move would knock it out. While a Mantyke, Mantine, or Mega Mantine ally is active, this Pokemon cannot be forced to switch out. If the Mantine ally has Aqua Ring, this Pokemon is also healed by it. After that ally attacks, this Pokemon immediately follows up with Water Gun.",
+		shortDesc: "Mantine ally: untargetable, limited moves. Mantyke ally: guards it. Either: follows up with Water Gun.",
+	},
 	multiscale: {
 		name: "Multiscale",
 		shortDesc: "If this Pokemon is at full HP, damage taken from attacks is halved.",
@@ -1137,8 +1141,8 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 	},
 	oblivious: {
 		name: "Oblivious",
-		desc: "This Pokemon cannot be infatuated or taunted. Gaining this Ability while infatuated or taunted cures it. This Pokemon is immune to the effect of the Intimidate Ability.",
-		shortDesc: "This Pokemon cannot be infatuated or taunted. Immune to Intimidate.",
+		desc: "This Pokemon cannot be infatuated or taunted. Gaining this Ability while infatuated or taunted cures it. This Pokemon is immune to the effect of the Intimidate Ability and to Perish Song.",
+		shortDesc: "This Pokemon cannot be infatuated or taunted. Immune to Intimidate and Perish Song.",
 		gen7: {
 			desc: "This Pokemon cannot be infatuated or taunted. Gaining this Ability while infatuated or taunted cures it.",
 			shortDesc: "This Pokemon cannot be infatuated or taunted.",
@@ -1343,7 +1347,6 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 	},
 	prismarmor: {
 		name: "Prism Armor",
-		shortDesc: "This Pokemon receives 3/4 damage from supereffective attacks.",
 	},
 	propellertail: {
 		name: "Propeller Tail",
@@ -1964,6 +1967,11 @@ export const AbilitiesText: { [id: IDEntry]: AbilityText } = {
 	teraformzero: {
 		name: "Teraform Zero",
 		shortDesc: "Terapagos: Terastallizing ends the effects of weather and terrain. Once per battle.",
+	},
+	teraformturbine: {
+		name: "Teraform Turbine",
+		desc: "This Pokemon is immune to Water-type moves and Wind moves. When it is hit by one, it gains the Spooling volatile: its Water-type and Wind moves have 1.5x power for as long as it remains active and has this Ability. This Pokemon's Water-type and Wind moves ignore the target's Terastallization.",
+		shortDesc: "Water/Wind immunity; when hit by one: Spooling (1.5x Water/Wind). User's Water/Wind moves ignore Tera.",
 	},
 	terashell: {
 		name: "Tera Shell",

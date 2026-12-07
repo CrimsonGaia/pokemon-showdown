@@ -876,6 +876,8 @@ export const TypeChart: import('../sim/dex-data').TypeDataTable = {
 	},
 	stellar: {
 		damageTaken: {
+			// Immune
+			Banal: 3,
 			// Weak
 			Normal: 1,
 			// Neutral
@@ -899,7 +901,6 @@ export const TypeChart: import('../sim/dex-data').TypeDataTable = {
 			Water: 0,
 			// Resist
 			magic: 2,
-			Banal: 2,
 		},
 		affinity: {
 			aura: 5,

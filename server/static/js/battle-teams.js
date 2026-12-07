@@ -57,6 +57,8 @@
 
 
 
+
+
 var Teams=new(function(){function _class(){}var _proto=_class.prototype;_proto.
 pack=function pack(team){
 if(!team)return'';
@@ -286,7 +288,8 @@ text+=set.jvs[_stat]+" "+BattleStatNames[_stat];
 if(!first){text+="\n";}
 
 if(set.level&&set.level!==100){text+="Level: "+set.level+"\n";}
-if(set.shiny){text+=!newFormat?"Shiny: Yes\n":"Shiny\n";}
+var appearance=set.appearance||(set.shiny?'shiny':'regular');
+text+="Colors: "+(appearance==='dull'?'Dull':appearance==='shiny'?'Shiny':'Regular')+"\n";
 if(typeof set.happiness==='number'&&set.happiness!==255&&!isNaN(set.happiness)){text+="Happiness: "+set.happiness+"\n";}
 if(set.teraType){text+="Tera Type: "+set.teraType+"\n";}
 if(set.size){text+="Size: "+set.size+"\n";}
@@ -354,7 +357,10 @@ if(line.startsWith('Ability 2: ')){set.ability2=line.slice(11);}else
 if(line.startsWith('Item: ')){set.item=line.slice(6);}else
 if(line.startsWith('Nickname: ')){set.name=line.slice(10);}else
 if(line.startsWith('Species: ')){set.species=line.slice(9);}else
-if(line==='Shiny: Yes'||line==='Shiny'){set.shiny=true;}else
+if(line==='Colors: Dull'||line==='Appearance: Dull'){set.appearance='dull';delete set.shiny;}else
+if(line==='Colors: Regular'||line==='Appearance: Regular'){set.appearance='regular';delete set.shiny;}else
+if(line==='Colors: Shiny'||line==='Appearance: Shiny'||line==='Shiny: Yes'||line==='Shiny'){set.appearance='shiny';set.shiny=true;}else
+if(line==='Shiny: No'){set.appearance='regular';delete set.shiny;}else
 if(line.startsWith('Level: ')){set.level=+line.slice(7);}else
 if(line.startsWith('Happiness: ')){set.happiness=+line.slice(11);}else
 if(line.startsWith('Pokeball: ')){set.pokeball=line.slice(10);}else

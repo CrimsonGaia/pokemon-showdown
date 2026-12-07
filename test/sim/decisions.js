@@ -61,41 +61,6 @@ const DOUBLES_TEAMS = {
 	]],
 };
 
-const TRIPLES_TEAMS = {
-	forcePass: [[
-		{ species: 'Bulbasaur', ability: 'overgrow', moves: ['synthesis'] },
-		{ species: 'Clefable', ability: 'unaware', moves: ['healingwish'] },
-		{ species: 'Latias', ability: 'levitate', moves: ['lunardance'] },
-		{ species: 'Venusaur', ability: 'overgrow', moves: ['synthesis'] },
-	], [
-		{ species: 'Charmander', ability: 'blaze', moves: ['scratch'] },
-		{ species: 'Clefable', ability: 'unaware', moves: ['recover'] },
-		{ species: 'Latias', ability: 'blaze', moves: ['roost'] },
-	]],
-	full: [[
-		{ species: 'Bulbasaur', ability: 'overgrow', moves: ['tackle'] },
-		{ species: 'Ivysaur', ability: 'overgrow', moves: ['tackle'] },
-		{ species: 'Venusaur', ability: 'overgrow', moves: ['tackle'] },
-		{ species: 'Charmander', ability: 'blaze', moves: ['tackle'] },
-		{ species: 'Charmeleon', ability: 'blaze', moves: ['tackle'] },
-		{ species: 'Charizard', ability: 'blaze', moves: ['tackle'] },
-	], [
-		{ species: 'Squirtle', ability: 'torrent', moves: ['tackle'] },
-		{ species: 'Wartortle', ability: 'torrent', moves: ['tackle'] },
-		{ species: 'Blastoise', ability: 'torrent', moves: ['tackle'] },
-	]],
-	default: [[
-		{ species: 'Bulbasaur', ability: 'overgrow', moves: ['synthesis'] },
-		{ species: 'Clefable', ability: 'unaware', moves: ['healingwish'] },
-		{ species: 'Latias', ability: 'levitate', moves: ['roost'] },
-		{ species: 'Venusaur', ability: 'overgrow', moves: ['synthesis'] },
-	], [
-		{ species: 'Charmander', ability: 'blaze', moves: ['scratch'] },
-		{ species: 'Clefable', ability: 'unaware', moves: ['recover'] },
-		{ species: 'Latias', ability: 'blaze', moves: ['roost'] },
-	]],
-};
-
 let battle;
 
 describe('Choices', () => {
@@ -228,78 +193,8 @@ describe('Choices', () => {
 			assert.species(battle.p2.active[0], 'Charmeleon');
 		});
 
-		it('should allow shifting the Pokémon on the left to the center', () => {
-			battle = common.gen(5).createBattle({ gameType: 'triples' });
-			battle.setPlayer('p1', { team: [
-				{ species: "Pineco", ability: 'sturdy', moves: ['harden'] },
-				{ species: "Geodude", ability: 'sturdy', moves: ['defensecurl'] },
-				{ species: "Gastly", ability: 'levitate', moves: ['spite'] },
-			] });
-			battle.setPlayer('p2', { team: [
-				{ species: "Skarmory", ability: 'sturdy', moves: ['roost'] },
-				{ species: "Aggron", ability: 'sturdy', moves: ['irondefense'] },
-				{ species: "Golem", ability: 'sturdy', moves: ['defensecurl'] },
-			] });
-			const [p1, p2] = battle.sides;
-			battle.makeChoices('move harden, move defensecurl, shift', 'move roost, move irondefense, shift');
 
-			for (const [index, species] of ['Pineco', 'Gastly', 'Geodude'].entries()) {
-				assert.species(p1.active[index], species);
-			}
-			for (const [index, species] of ['Skarmory', 'Golem', 'Aggron'].entries()) {
-				assert.species(p2.active[index], species);
-			}
-		});
 
-		it('should allow shifting the Pokémon on the right to the center', () => {
-			battle = common.gen(5).createBattle({ gameType: 'triples' });
-			battle.setPlayer('p1', { team: [
-				{ species: "Pineco", ability: 'sturdy', moves: ['harden'] },
-				{ species: "Geodude", ability: 'sturdy', moves: ['defensecurl'] },
-				{ species: "Gastly", ability: 'levitate', moves: ['spite'] },
-			] });
-			battle.setPlayer('p2', { team: [
-				{ species: "Skarmory", ability: 'sturdy', moves: ['roost'] },
-				{ species: "Aggron", ability: 'sturdy', moves: ['irondefense'] },
-				{ species: "Golem", ability: 'sturdy', moves: ['defensecurl'] },
-			] });
-			battle.makeChoices('shift, default, default', 'shift, default, default');
-
-			for (const [index, species] of ['Geodude', 'Pineco', 'Gastly'].entries()) {
-				assert.species(battle.p1.active[index], species);
-			}
-			for (const [index, species] of ['Aggron', 'Skarmory', 'Golem'].entries()) {
-				assert.species(battle.p2.active[index], species);
-			}
-		});
-
-		it('should shift the Pokémon as a standard priority move action', () => {
-			battle = common.gen(5).createBattle({ gameType: 'triples' });
-			battle.setPlayer('p1', { team: [
-				{ species: "Pineco", ability: 'sturdy', moves: ['harden'] },
-				{ species: "Geodude", ability: 'sturdy', moves: ['suckerpunch'] },
-				{ species: "Gastly", ability: 'levitate', moves: ['spite'] },
-			] });
-			battle.setPlayer('p2', { team: [
-				{ species: "Skarmory", ability: 'sturdy', moves: ['roost'] },
-				{ species: "Aggron", ability: 'sturdy', moves: ['earthquake'] },
-				{ species: "Golem", ability: 'sturdy', moves: ['defensecurl'] },
-			] });
-			battle.makeChoices('shift, move suckerpunch 2, shift', 'shift, move earthquake, shift');
-
-			for (const [index, species] of ['Gastly', 'Pineco', 'Geodude'].entries()) {
-				assert.species(battle.p1.active[index], species);
-			}
-			for (const [index, species] of ['Aggron', 'Golem', 'Skarmory'].entries()) {
-				assert.species(battle.p2.active[index], species);
-			}
-			// Geodude's sucker punch should have processed first,
-			// while Aggron was still in slot 2.
-			assert.notEqual(battle.p2.active[0].hp, battle.p2.active[0].maxhp);
-			// Aggron's Earthquake should process after Skarmory shifted
-			// but before Golem shifted, so it didn't hit Golem.
-			assert.equal(battle.p2.active[1].hp, battle.p2.active[1].maxhp);
-		});
 
 		it('should force Struggle usage on move attempt for no valid moves', () => {
 			battle = common.createBattle();
@@ -434,31 +329,6 @@ describe('Choices', () => {
 			assert.fainted(battle.p2.active[1]);
 		});
 
-		it('should allow passing when there are not enough available switch-ins even if an active Pokémon is not fainted', () => {
-			battle = common.gen(5).createBattle({ gameType: 'triples' }, [[
-				{ species: 'Bulbasaur', ability: 'overgrow', moves: ['tackle'] },
-				{ species: 'Clefable', ability: 'unaware', moves: ['healingwish'] },
-				{ species: 'Latias', ability: 'levitate', moves: ['lunardance'] },
-				{ species: 'Venusaur', ability: 'overgrow', moves: ['tackle'] },
-			], [
-				{ species: 'Charmander', ability: 'blaze', moves: ['scratch'] },
-				{ species: 'Clefable', ability: 'unaware', moves: ['healingwish'] },
-				{ species: 'Latias', ability: 'blaze', moves: ['lunardance'] },
-				{ species: 'Charizard', ability: 'blaze', moves: ['scratch'] },
-			]]);
-
-			battle.makeChoices('move tackle 2, move healingwish, move lunardance', 'move scratch 2, move healingwish, move lunardance');
-			assert.sets(() => battle.turn, battle.turn + 1, () => {
-				battle.makeChoices('pass, pass, switch 4', 'pass, switch 4, pass');
-			}, "The turn should be resolved");
-
-			for (const [index, species] of ['Bulbasaur', 'Clefable', 'Venusaur'].entries()) {
-				assert.species(battle.p1.active[index], species);
-			}
-			for (const [index, species] of ['Charmander', 'Charizard', 'Latias'].entries()) {
-				assert.species(battle.p2.active[index], species);
-			}
-		});
 
 		it('should disallow passing when there are enough available switch-ins', () => {
 			battle = common.createBattle({ gameType: 'doubles' }, [[
@@ -571,20 +441,6 @@ describe('Choices', () => {
 			}
 		});
 
-		it('should allow specifying the team order in a slot-per-slot basis in Triples', () => {
-			for (let i = 0; i < 5; i++) {
-				battle = common.gen(5).createBattle({ preview: true, gameType: 'triples' }, TRIPLES_TEAMS.full);
-				const teamOrder = Utils.shuffle(BASE_TEAM_ORDER.slice());
-
-				battle.makeChoices(`team ${teamOrder.join('')}`, 'default');
-
-				for (const [index, oSlot] of teamOrder.entries()) {
-					assert.species(battle.p1.pokemon[index], TRIPLES_TEAMS.full[0][oSlot - 1].species);
-				}
-
-				if (i < 4) battle.destroy();
-			}
-		});
 
 		it('should autocomplete multi-slot choices', () => {
 			for (let i = 0; i < 5; i++) {
@@ -708,44 +564,7 @@ describe('Choices', () => {
 			assert(logText.includes(subString), `${logText} does not include ${subString}`);
 		});
 
-		it('should privately log shifting decisions for the Pokémon on the left', () => {
-			battle = common.gen(5).createBattle({ gameType: 'triples' });
-			battle.setPlayer('p1', { team: [
-				{ species: "Pineco", ability: 'sturdy', moves: ['harden'] },
-				{ species: "Geodude", ability: 'sturdy', moves: ['defensecurl'] },
-				{ species: "Gastly", ability: 'levitate', moves: ['haze'] },
-			] });
-			battle.setPlayer('p2', { team: [
-				{ species: "Skarmory", ability: 'sturdy', moves: ['roost'] },
-				{ species: "Aggron", ability: 'sturdy', moves: ['irondefense'] },
-				{ species: "Golem", ability: 'sturdy', moves: ['defensecurl'] },
-			] });
-			battle.makeChoices('shift, move defensecurl, move haze', 'move roost, move irondefense, move defensecurl');
 
-			const logText = battle.inputLog.join('\n');
-			const subString = '>p1 shift, move defensecurl, move haze\n>p2 move roost, move irondefense, move defensecurl';
-			assert(logText.includes(subString), `${logText} does not include ${subString}`);
-		});
-
-		it('should privately log shifting decisions for the Pokémon on the right', () => {
-			battle = common.gen(5).createBattle({ gameType: 'triples' });
-			battle.setPlayer('p1', { team: [
-				{ species: "Pineco", ability: 'sturdy', moves: ['harden'] },
-				{ species: "Geodude", ability: 'sturdy', moves: ['defensecurl'] },
-				{ species: "Gastly", ability: 'levitate', moves: ['haze'] },
-			] });
-			battle.setPlayer('p2', { team: [
-				{ species: "Skarmory", ability: 'sturdy', moves: ['roost'] },
-				{ species: "Aggron", ability: 'sturdy', moves: ['irondefense'] },
-				{ species: "Golem", ability: 'sturdy', moves: ['defensecurl'] },
-			] });
-
-			battle.makeChoices('move harden, move defensecurl, shift', 'move roost, move irondefense, move defensecurl');
-
-			const logText = battle.inputLog.join('\n');
-			const subString = '>p1 move harden, move defensecurl, shift\n>p2 move roost, move irondefense, move defensecurl';
-			assert(logText.includes(subString), `${logText} does not include ${subString}`);
-		});
 	});
 });
 
@@ -943,79 +762,7 @@ describe('Choice extensions', () => {
 				}
 			});
 
-			it(`should support to ${mode} shift decisions on move requests`, () => {
-				const TEAMS = [[
-					{ species: 'Bulbasaur', ability: 'overgrow', moves: ['synthesis'] },
-					{ species: 'Ivysaur', ability: 'overgrow', moves: ['synthesis'] },
-					{ species: 'Venusaur', ability: 'overgrow', moves: ['synthesis'] },
-				], [
-					{ species: 'Aggron', ability: 'sturdy', moves: ['irondefense'] },
-					{ species: 'Aggron', ability: 'sturdy', moves: ['irondefense'] },
-					{ species: 'Aggron', ability: 'sturdy', moves: ['irondefense'] },
-				]];
-				battle = common.gen(5).createBattle({ gameType: 'triples', cancel: true }, TEAMS);
 
-				battle.choose('p1', 'shift, move 1, move 1');
-				assert(!battle.p1.activeRequest.noCancel);
-				if (mode === 'revoke') battle.undoChoice('p1');
-				battle.makeChoices('move 1, move 1, move 1', 'move 1, move 1, move 1');
-
-				for (const [index, species] of ['Bulbasaur', 'Ivysaur', 'Venusaur'].entries()) {
-					assert.species(battle.p1.active[index], species);
-				}
-				assert.equal(battle.p1.active[0].lastMove.id, 'synthesis');
-
-				battle.destroy();
-				battle = common.gen(5).createBattle({ gameType: 'triples', cancel: true }, TEAMS);
-
-				battle.choose('p1', 'move 1, move 1, shift');
-				assert(!battle.p1.activeRequest.noCancel);
-				if (mode === 'revoke') battle.undoChoice('p1');
-				battle.makeChoices('move 1, move 1, move 1', 'move 1, move 1, move 1');
-
-				for (const [index, species] of ['Bulbasaur', 'Ivysaur', 'Venusaur'].entries()) {
-					assert.species(battle.p1.active[index], species);
-				}
-				assert.equal(battle.p1.active[2].lastMove.id, 'synthesis');
-			});
-
-			it(`should disallow to ${mode} shift decisions by default`, () => {
-				const TEAMS = [[
-					{ species: 'Bulbasaur', ability: 'overgrow', moves: ['synthesis'] },
-					{ species: 'Ivysaur', ability: 'overgrow', moves: ['growth'] },
-					{ species: 'Venusaur', ability: 'overgrow', moves: ['synthesis'] },
-				], [
-					{ species: 'Aggron', ability: 'sturdy', moves: ['irondefense'] },
-					{ species: 'Aggron', ability: 'sturdy', moves: ['irondefense'] },
-					{ species: 'Aggron', ability: 'sturdy', moves: ['irondefense'] },
-				]];
-				battle = common.gen(5).createBattle({ gameType: 'triples' }, TEAMS);
-
-				battle.choose('p1', 'shift, move 1, move 1');
-				assert(battle.p1.activeRequest.noCancel);
-				if (mode === 'revoke') assert.cantUndo(() => battle.undoChoice('p1'));
-				assert.cantUndo(() => battle.choose('p1', 'move 1, move 1, move 1'));
-				battle.choose('p2', 'move 1, move 1, move 1');
-
-				for (const [index, species] of ['Ivysaur', 'Bulbasaur', 'Venusaur'].entries()) {
-					assert.species(battle.p1.active[index], species);
-				}
-				assert.equal(battle.p1.active[0].lastMove.id, 'growth');
-
-				battle.destroy();
-				battle = common.gen(5).createBattle({ gameType: 'triples' }, TEAMS);
-
-				battle.choose('p1', 'move 1, move 1, shift');
-				assert(battle.p1.activeRequest.noCancel);
-				if (mode === 'revoke') assert.cantUndo(() => battle.undoChoice('p1'));
-				assert.cantUndo(() => battle.choose('p1', 'move 1, move 1, move 1'));
-				battle.choose('p2', 'move 1, move 1, move 1');
-
-				for (const [index, species] of ['Bulbasaur', 'Venusaur', 'Ivysaur'].entries()) {
-					assert.species(battle.p1.active[index], species);
-				}
-				assert.equal(battle.p1.active[2].lastMove.id, 'growth');
-			});
 
 			it(`should support to ${mode} switch decisions on double switch requests`, () => {
 				battle = common.createBattle({ cancel: true });
@@ -1418,30 +1165,4 @@ describe('Choice internals', () => {
 		assert.species(p1.active[1], 'Koffing');
 	});
 
-	it('should empty the actions list when undoing a shift', () => {
-		battle = common.gen(5).createBattle({ gameType: 'triples', cancel: true });
-		battle.supportCancel = true;
-		battle.setPlayer('p1', { team: [
-			{ species: "Pineco", ability: 'sturdy', moves: ['selfdestruct'] },
-			{ species: "Geodude", ability: 'sturdy', moves: ['selfdestruct'] },
-			{ species: "Gastly", ability: 'levitate', moves: ['lick'] },
-		] });
-		battle.setPlayer('p2', { team: [
-			{ species: "Skarmory", ability: 'sturdy', moves: ['roost'] },
-			{ species: "Aggron", ability: 'sturdy', moves: ['irondefense'] },
-			{ species: "Golem", ability: 'sturdy', moves: ['defensecurl'] },
-		] });
-		const p1 = battle.p1;
-
-		p1.chooseShift();
-		assert(p1.choice.actions.length > 0);
-		battle.undoChoice('p1');
-		assert.false(p1.choice.actions.length > 0);
-		battle.makeChoices('move 1, move 1, shift', 'default');
-
-		assert.fainted(p1.active[0]);
-		assert.fainted(p1.active[2]);
-		assert.species(p1.active[1], 'Gastly');
-		assert.false.fainted(p1.active[1]);
-	});
 });

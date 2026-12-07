@@ -28,11 +28,11 @@ https://psim.us/dev
 <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
 <link rel="shortcut icon" href="/favicon.ico" id="dynamic-favicon" />
 <link rel="icon" sizes="256x256" href="/favicon-256.png" />
-<link rel="stylesheet" href="/style/battle.css?0.784053233489885" />
-<link rel="stylesheet" href="/style/client.css?0.9842419596801821" />
-<link rel="stylesheet" href="/style/sim-types.css?0.0159040947085205" />
-<link rel="stylesheet" href="/style/utilichart.css?0.11968909263398797" />
-<link rel="stylesheet" href="/style/font-awesome.css?0.9746755227495442" />
+<link rel="stylesheet" href="/style/battle.css?0.2884992039574007" />
+<link rel="stylesheet" href="/style/client.css?0.8932597002470721" />
+<link rel="stylesheet" href="/style/sim-types.css?0.515620253296854" />
+<link rel="stylesheet" href="/style/utilichart.css?0.1957115332062327" />
+<link rel="stylesheet" href="/style/font-awesome.css?0.5380801224861249" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <link rel="manifest" href="/manifest.json" />
 <!--[if lte IE 8]><script>document.location.replace('http://pokemonshowdown.com/autodownload/win');</script><![endif]-->
@@ -46,19 +46,11 @@ https://psim.us/dev
 	<div class="leftmenu">
 		<div class="activitymenu">
 			<div class="pmbox">
-				<div class="pm-window news-embed" data-newsid="0">
-					<h3><button class="closebutton" tabindex="-1"><i class="fa fa-times-circle"></i></button><button class="minimizebutton" tabindex="-1"><i class="fa fa-minus-circle"></i></button>News</h3>
-					<div class="pm-log" style="max-height:none">
-						[failed to retrieve news]
-					</div>
-				</div>
 			</div>
 		</div>
 		<div class="mainmenu">
 			<div id="loading-message" class="mainmessage">Initializing... <noscript>FAILED<br /><br />Pok&eacute;mon Showdown requires JavaScript.</noscript></div>
 		</div>
-	</div>
-	<div class="rightmenu">
 	</div>
 	<div class="mainmenufooter">
 		<div class="bgcredit"></div>
@@ -70,25 +62,26 @@ https://psim.us/dev
 	LM.innerHTML += ' DONE<br />Loading libraries...';
 </script>
 <script nomodule src="/js/lib/ps-polyfill.js"></script>
-<script src="config/config.js?v1"></script>
+<script src="config/config.js?6b3cf9da"></script>
 <script src="/js/lib/jquery-2.2.4.min.js"></script>
 <script src="/js/lib/jquery-cookie.js"></script>
-<script src="/js/lib/autoresize.jquery.min.js?0.05156086854686126"></script>
-<script src="/js/battle-sound.js?0.35478087440028416"></script>
-<script src="/js/lib/html-css-sanitizer-minified.js?0.21619813177873703"></script>
-<script src="/js/lib/lodash.core.js?0.10896044524051063"></script>
-<script src="/js/lib/backbone.js?0.9734741251624673"></script>
+<script src="/js/lib/autoresize.jquery.min.js?0.4175913116244383"></script>
+<script src="/js/battle-sound.js?0.03287767395164343"></script>
+<script src="/js/lib/html-css-sanitizer-minified.js?0.8449154769800221"></script>
+<script src="/js/lib/lodash.core.js?0.6684523202585697"></script>
+<script src="/js/lib/backbone.js?0.4946777885504339"></script>
 <script src="/js/lib/d3.v3.min.js"></script>
 
 <script>
 	LM.innerHTML += ' DONE<br />Loading data...';
 </script>
 
-<script src="/js/battledata.js?0.37761837359475037"></script>
-<script src="/js/storage.js?0.30137048136533773"></script>
-<script src="/data/pokedex-mini.js?0.6310984548230847"></script>
-<script src="/data/typechart.js?0.8357571630575559"></script>
-<script src="/js/battle.js?0.5560678216312068"></script>
+<script src="/js/battledata.js?0.24350058097277816"></script>
+<script src="/js/storage.js?0.5816579852590853"></script>
+<script src="/data/indigo-size-plan.js?0.0013897022777366042"></script>
+<script src="/data/pokedex-mini.js?0.6352315201117505"></script>
+<script src="/data/typechart.js?0.16996556952488628"></script>
+<script src="/js/battle.js?0.21174213251045526"></script>
 <script src="/js/lib/sockjs-1.4.0-nwjsfix.min.js"></script>
 <script src="/js/lib/color-thief.min.js"></script>
 
@@ -96,19 +89,24 @@ https://psim.us/dev
 	LM.innerHTML += ' DONE<br />Loading client...';
 </script>
 
-<script src="/data/commands.js?0.3904419207728296"></script>
-<script src="/js/client.js?0.39069253656349434"></script>
-<script src="/js/client-topbar.js?0.8759286290964304"></script>
-<script src="/js/client-mainmenu.js?0.8478171067299503"></script>
-<script src="/js/client-teambuilder.js?0.9147702246412769"></script>
-<script src="/js/client-ladder.js?0.9761162748440251"></script>
-<script src="/js/client-chat.js?0.13505294237709742"></script>
-<script src="/js/client-chat-tournament.js?0.12325653666225234"></script>
-<script src="/js/battle-tooltips.js?0.07918359774719752"></script>
-<script src="/js/client-battle.js?0.16544963492595222"></script>
-<script src="/js/client-rooms.js?0.053621793001635165"></script>
-<script src="/js/client-testbattle.js?0.13439822454392825"></script>
-<script src="/data/graphics.js?0.2309615709775672"></script>
+<script src="/data/commands.js?0.2859867012594184"></script>
+<script src="/js/client.js?0.31715168719928566"></script>
+<script src="/js/client-topbar.js?0.530920937622496"></script>
+<script src="/js/client-mainmenu.js?0.20866774194634208"></script>
+<script src="/js/client-teambuilder.js?0.13368553701774444"></script>
+<script src="/js/client-ladder.js?0.5436846746541198"></script>
+<script src="/js/client-dex.js?0.15494055242316784"></script>
+<script src="/js/client-calc.js?0.27800773628235986"></script>
+<script src="/js/client-ytpanel.js?0.49264122480986317"></script>
+<script src="/js/client-battlecalc.js?0.11025990781465922"></script>
+<script src="/js/client-chat.js?0.7067934082953883"></script>
+<script src="/js/client-resources.js?0.8662969419026557"></script>
+<script src="/js/client-chat-tournament.js?0.18999163507889238"></script>
+<script src="/js/battle-tooltips.js?0.9435516730482395"></script>
+<script src="/js/client-battle.js?0.5979592018928384"></script>
+<script src="/js/client-rooms.js?0.6197029306707481"></script>
+<script src="/js/client-testbattle.js?0.012480976305515812"></script>
+<script src="/data/graphics.js?0.472321497973872"></script>
 
 <script>
 	// framebust - see https://owasp.org/www-pdf-archive/OWASP_AppSec_Research_2010_Busting_Frame_Busting_by_Rydstedt.pdf
@@ -122,20 +120,23 @@ https://psim.us/dev
 	}
 </script>
 
-<script src="/data/pokedex.js?0.3695549107442986"></script>
-<script src="/data/moves.js?0.3894072799219712"></script>
-<script src="/data/items.js?0.9466314089902821"></script>
-<script src="/data/abilities.js?0.5659828190734214"></script>
+<script src="/data/pokedex.js?0.7357990478750888"></script>
+<script src="/data/moves.js?0.40189941336188506"></script>
+<script src="/data/items.js?0.8253656672112982"></script>
+<script src="/data/abilities.js?0.3196976056754187"></script>
+<script src="/data/aura-grants.js?0.1866966101070051"></script>
+<script src="/data/flag-interactions.js?0.04387622566660443"></script>
 
-<script src="/data/search-index.js?0.3001040436238379"></script>
-<script src="/data/teambuilder-tables.js?0.15131401761609897"></script>
-<script src="/data/avatars.js?0.42217910591857755"></script>
-<script src="/data/flags.js?0.7704380227153653"></script>
-<script src="/data/tags.js?0.8964951395326123"></script>
-<script src="/data/effectiveness.js?0.5204373176687274"></script>
-<script src="/data/flag-pokemon-index.js?0.7417398529820224"></script>
-<script src="/js/battle-dex-search.js?0.8772588783428787"></script>
-<script src="/js/search.js?0.12800580155898755"></script>
+<script src="/data/search-index.js?0.3542558542698174"></script>
+<script src="/data/teambuilder-tables.js?0.5329618276955262"></script>
+<script src="/data/learnsets.js?0.6798714980482924"></script>
+<script src="/data/avatars.js?0.851090669452117"></script>
+<script src="/data/flags.js?0.2814234792721828"></script>
+<script src="/data/tags.js?0.7170781076282193"></script>
+<script src="/data/effectiveness.js?0.4560912304353534"></script>
+<script src="/data/flag-pokemon-index.js?0.9768159656104459"></script>
+<script src="/js/battle-dex-search.js?0.004302807056342117"></script>
+<script src="/js/search.js?0.7390086977515039"></script>
 
-<script src="/data/aliases.js?0.4490470526000795" async></script>
+<script src="/data/aliases.js?0.9422436119074237" async></script>
 <script src="/js/clean-cookies.php" async></script>

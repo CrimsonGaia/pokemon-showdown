@@ -501,7 +501,8 @@ export class TeamValidator {
 			if (fastReturn) return true;
 			problems.push(`${name} must be at least level ${eventData.level}${etc}.`);
 		}
-		if ((eventData.shiny === true && !set.shiny) || (!eventData.shiny && set.shiny)) {
+		const isShiny = set.appearance === 'shiny' || set.shiny;
+		if ((eventData.shiny === true && !isShiny) || (!eventData.shiny && isShiny)) {
 			if (fastReturn) return true;
 			const shinyReq = eventData.shiny ? ` be shiny` : ` not be shiny`;
 			problems.push(`${name} must${shinyReq}${etc}.`);
